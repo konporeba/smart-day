@@ -485,8 +485,8 @@ function Reminders() {
         set={(habitNudges) => void setPrefs({ habitNudges })}
       />
       <p className="muted small" style={{ marginTop: 14 }}>
-        Times follow {prefs.timeZone.replace('_', ' ')}, the time zone of the device you used last. Reminders
-        arrive within about a minute.
+        Times follow {(prefs.timeZone || 'UTC').replace('_', ' ')}, the time zone of the device you used last.
+        Reminders arrive within about a minute.
       </p>
     </>
   );

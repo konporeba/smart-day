@@ -43,8 +43,16 @@ export function ReminderCards() {
     });
   }, []);
   useEffect(() => {
-    if (data.prefs.timeZone !== zone) void data.setPrefs({ timeZone: zone });
-  }, [data.prefs.timeZone, zone]);
+    // Only when this device comes into use: two open devices in different zones must not keep correcting each other.
+    const claim = () => {
+      const { prefs, setPrefs } = latest.current.data;
+      if (document.visibilityState === 'visible' && prefs.timeZone !== zone)
+        void setPrefs({ timeZone: zone });
+    };
+    claim();
+    document.addEventListener('visibilitychange', claim);
+    return () => document.removeEventListener('visibilitychange', claim);
+  }, [zone]);
   useEffect(() => {
     const message = (e: MessageEvent) => {
       if (typeof e.data?.open === 'string' && e.data.open.startsWith('/')) go(e.data.open);

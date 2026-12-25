@@ -93,7 +93,8 @@ export const DEFAULT_PREFS: Prefs = {
   pomo: { work: 25, short: 5, long: 15, every: 4, auto: false, sound: 'none' },
   calendar: { view: 'week', showDone: true, showHabits: false, showFocus: false, from: 0, to: 24 },
   run: null,
-  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  // Empty until a device saves its own: the server sends reminders by what is stored, not by this default.
+  timeZone: '',
   daily: null,
   habitNudges: true,
 };
