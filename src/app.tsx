@@ -1,4 +1,4 @@
-import { CalendarDays, CheckSquare, CloudOff, Grid2x2, Hourglass, Leaf, ListTodo, PartyPopper, Plus, RefreshCw, Search, Settings, TrendingUp } from 'lucide-react';
+import { CalendarDays, CloudOff, Grid2x2, Hourglass, Leaf, ListTodo, PartyPopper, Plus, RefreshCw, Search, Settings, TrendingUp } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthGate } from './auth';
@@ -10,10 +10,11 @@ import { getSyncState, onSyncState, sync } from './lib/sync';
 import { layersOpen, Modal, toast, Toaster } from './ui';
 import { TasksPage } from './views/tasks';
 
-const later = <K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K) => lazy(async () => ({ default: (await load())[name] }));
-void later;
+const CalendarPage = lazy(async () => ({ default: (await import('./views/calendar')).CalendarPage }));
+const MatrixPage = lazy(async () => ({ default: (await import('./views/matrix')).MatrixPage }));
+const HabitsPage = lazy(async () => ({ default: (await import('./views/habits')).HabitsPage }));
 export function App() {
-  return <AuthGate>{(userId) => <DataProvider userId={userId}><Routes><Route element={<Shell />}><Route path="/tasks/:scope" element={<TasksPage />} /><Route path="*" element={<Navigate to="/tasks/today" replace />} /></Route></Routes><Toaster /></DataProvider>}</AuthGate>;
+  return <AuthGate>{(userId) => <DataProvider userId={userId}><Routes><Route element={<Shell />}><Route path="/tasks/:scope" element={<TasksPage />} /><Route path="/calendar" element={<CalendarPage />} /><Route path="/matrix" element={<MatrixPage />} /><Route path="/habits" element={<HabitsPage />} /><Route path="*" element={<Navigate to="/tasks/today" replace />} /></Route></Routes><Toaster /></DataProvider>}</AuthGate>;
 }
 function Shell() {
   const { prefs } = useData();
@@ -38,4 +39,3 @@ function Shell() {
     {find && <Palette onClose={() => setFind(false)} links={[...links, ['/settings', 'Settings', <Settings key="i" size={18} />, true]]} status={status} onAdd={() => setAdd(true)} />}
     {add && <Modal title="New task" onClose={() => setAdd(false)}><QuickAdd autoFocus onAdded={() => { setAdd(false); toast('Added', true); }} /></Modal>}</div>;
 }
-export { CheckSquare };

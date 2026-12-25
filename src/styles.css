@@ -52,7 +52,7 @@ h1 { font-size: 1.4rem; letter-spacing: -.01em; } h2 { font-size: 1.05rem; } h3 
 .side .title { display: flex; align-items: center; padding: 16px 6px 4px 10px; } .side .title h3 { flex: 1; }
 .swatch { width: 9px; height: 9px; border-radius: 3px; flex: none; }
 .group { margin-top: 14px; } .group > header { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-weight: 700; font-size: .9rem; }
-.group > header button.fold { display: flex; align-items: center; gap: 6px; font-weight: 700; } .group.late > header { color: var(--late); }
+.group > header button.fold { display: flex; align-items: center; gap: 6px; font-weight: 700; } .group.behind > header { color: var(--late); }
 .group.over { outline: 2px dashed var(--brand); outline-offset: 4px; border-radius: 12px; }
 .task { display: flex; gap: 11px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 6px; cursor: pointer; }
 .task:hover { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); } .task.open, .task.picked { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, var(--card)); }
@@ -83,3 +83,8 @@ h1 { font-size: 1.4rem; letter-spacing: -.01em; } h2 { font-size: 1.05rem; } h3 
   .toast { bottom: calc(84px + env(safe-area-inset-bottom)); } .board { padding: 4px 12px 110px; } .board .group { width: 82vw; }
 }
 @media (prefers-reduced-motion: no-preference) { .modal, .pop, .toast { animation: rise .16s ease-out; } @keyframes rise { from { opacity: 0; translate: 0 8px; } } }
+.peek { position: fixed; inset: 0 0 0 auto; width: min(480px, 100vw); z-index: 40; box-shadow: var(--shadow); } .peek .detail { height: 100%; }
+.matrix { flex: 1; min-height: 0; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 12px; padding: 0 20px 20px; } .bars button { pointer-events: auto; }
+.habits { display: grid; height: 100%; grid-template-columns: minmax(0, 1fr); } .habits.open { grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); }
+.group.behind > header { color: var(--late); }
+@media (max-width: 760px) { .matrix { padding: 0 10px 100px; gap: 8px; grid-template: repeat(4, minmax(200px, auto)) / 1fr; overflow-y: auto; } .peek { padding-top: env(safe-area-inset-top); background: var(--card); } .habits.open { grid-template-columns: 1fr; } .habits .detail { position: fixed; inset: 0; z-index: 40; padding-top: env(safe-area-inset-top); } .habits .days > :nth-child(-n+4) { display: none; } }

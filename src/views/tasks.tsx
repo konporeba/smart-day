@@ -40,7 +40,7 @@ function Row({ task: t, kids, depth = 0, ...p }: RowProps) {
 function GroupBox({ group: g, board, children, onPostpone, onAdd, onMenu }: { group: Group; board: boolean; children: React.ReactNode; onPostpone?: () => void; onAdd?: () => void; onMenu?: (p: Point) => void }) {
   const [shut, setShut] = useState(false);
   const { setNodeRef, isOver } = useDroppable({ id: `group:${g.key}`, data: { drop: g.drop }, disabled: !g.drop });
-  return <section ref={setNodeRef} className={`group${g.tone ? ' late' : ''}${isOver ? ' over' : ''}`}>
+  return <section ref={setNodeRef} className={`group${g.tone ? ' behind' : ''}${isOver ? ' over' : ''}`}>
     {(g.title || board) && <header><button className="fold grow" aria-expanded={!shut} onClick={() => setShut(!shut)}>{shut ? <ChevronRight size={16} /> : <ChevronDown size={16} />}{g.title || 'Tasks'} <span className="count muted small">{g.tasks.length}</span></button>
       {onPostpone && <button className="chip" onClick={onPostpone}><Sunrise size={13} />Move to today</button>}{onAdd && <button className="icon-btn" aria-label={`Add to ${g.title}`} onClick={onAdd}><Plus size={16} /></button>}{onMenu && <button className="icon-btn" aria-label={`${g.title} options`} onClick={(e) => onMenu(at(e))}><MoreHorizontal size={16} /></button>}</header>}
     {!shut && children}</section>;
