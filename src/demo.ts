@@ -1,0 +1,34 @@
+// Development only: made-up data for trying the interface without an account (open /?demo).
+import { addDays, allDayIso, fromDay, today } from '@/lib/dates';
+import { build, db, newId } from '@/lib/db';
+import type { Priority, Task } from '@/lib/types';
+
+export const DEMO_ID = '00000000-0000-4000-a000-000000000001';
+export async function seedDemo() {
+  if (await db.rows('tasks').count()) return;
+  const now = today();
+  const at = (day: string, h: number, m = 0) => { const d = fromDay(day); d.setHours(h, m); return d.toISOString(); };
+  const [home, work, garden] = [['Home', '#2d8a96', '🏡'], ['Studio', '#8a55b5', '🎨'], ['Garden', '#7c9a3c', '🌿']].map(([name, color, icon], i) => build('lists', { name, color, icon, sort_order: i })) as [ReturnType<typeof build<'lists'>>, ReturnType<typeof build<'lists'>>, ReturnType<typeof build<'lists'>>];
+  const tags = [['errand', '#d8762a'], ['deep work', '#3f74a8'], ['family', '#b84f86']].map(([name, color], i) => build('tags', { name, color, sort_order: i }));
+  const sections = [build('sections', { name: 'Ideas', list_id: work.id, sort_order: 1 }), build('sections', { name: 'In progress', list_id: work.id, sort_order: 2 })];
+  const t = (title: string, list_id: string | null, day: string | null, priority: Priority, more: Partial<Task> = {}) => build('tasks', { title, list_id, priority, ...(day && { start_at: allDayIso(day), due_at: allDayIso(day) }), ...more });
+  const parent = t('Plan the spring workshop', work.id, addDays(now, 2), 5, { content: 'Room for **twelve** people.\n\n- [x] Pick a date\n- [ ] Ask about chairs', section_id: sections[1]!.id, tag_ids: [tags[1]!.id], progress: 25 });
+  const tasks = [
+    parent, t('Write the invitation', work.id, addDays(now, 1), 3, { parent_id: parent.id }), t('Book the room', work.id, now, 5, { parent_id: parent.id }),
+    t('Return the library books', home.id, addDays(now, -2), 3, { tag_ids: [tags[0]!.id] }), t('Fix the kitchen tap', home.id, addDays(now, -1), 1),
+    t('Water the seedlings', garden.id, now, 1, { repeat_rule: 'FREQ=DAILY;INTERVAL=2', all_day: false, start_at: at(now, 8), due_at: at(now, 8, 20), reminders: ['PT0S'] }),
+    t('Call with Marta', work.id, now, 3, { all_day: false, start_at: at(now, 15), due_at: at(now, 15, 45), tag_ids: [tags[1]!.id] }), t('Sketch the poster', work.id, now, 0, { all_day: false, start_at: at(now, 15, 15), due_at: at(now, 16, 30), section_id: sections[0]!.id }),
+    t('Pack for the mountains', home.id, addDays(now, 3), 5, { kind: 'checklist', items: ['Boots', 'Map', 'Thermos'].map((title, i) => ({ id: newId(), title, done: i === 0 })) }), t('Weekend trip', home.id, null, 1, { start_at: allDayIso(addDays(now, 4)), due_at: allDayIso(addDays(now, 6)), tag_ids: [tags[2]!.id] }),
+    t('Learn to bake rye bread', null, null, 0), t('Paint colours that worked', home.id, null, 0, { kind: 'note', content: 'Hall: warm white' }),
+    ...Array.from({ length: 40 }, (_, i) => t(`Finished thing ${i + 1}`, [home.id, work.id, garden.id][i % 3]!, addDays(now, -(i % 20)), ([0, 1, 3, 5] as const)[i % 4]!, { status: 2, completed_at: at(addDays(now, -(i % 20)), 9 + (i % 9)) })),
+  ];
+  const evening = build('habit_sections', { name: 'Evening', sort_order: 1 });
+  const habits = [build('habits', { name: 'Stretch', color: '#2f8f6b', icon: '🧘', sort_order: 1 }), build('habits', { name: 'Glasses of water', color: '#3f74a8', icon: '💧', kind: 'amount', goal: 8, unit: 'glasses', sort_order: 2 }), build('habits', { name: 'Read', color: '#8a55b5', icon: '📖', section_id: evening.id, kind: 'amount', goal: 20, step: 5, unit: 'pages', sort_order: 3 })];
+  const checkins = habits.flatMap((h, n) => Array.from({ length: 30 }, (_, i) => i).filter((i) => i > 0 && (i + n) % 4).map((i) => build('habit_checkins', { habit_id: h.id, day: addDays(now, -i), value: h.goal, goal: h.goal, status: 2 })));
+  await db.transaction('rw', db.tables, async () => {
+    await Promise.all([db.rows('lists').bulkAdd([home, work, garden]), db.rows('tags').bulkAdd(tags), db.rows('sections').bulkAdd(sections), db.rows('tasks').bulkAdd(tasks.map((x, i) => ({ ...x, sort_order: i * 1024 }))), db.rows('habit_sections').add(evening), db.rows('habits').bulkAdd(habits), db.rows('habit_checkins').bulkAdd(checkins),
+      db.rows('filters').add(build('filters', { name: 'Important this week', color: '#c2452f', rule: { priorities: [5, 3], dates: ['week'] } })),
+      db.rows('focus_sessions').bulkAdd(Array.from({ length: 12 }, (_, i) => build('focus_sessions', { start_at: at(addDays(now, -i), 10), end_at: at(addDays(now, -i), 10, 25), title: 'Sketch the poster' }))),
+      db.rows('countdowns').bulkAdd([build('countdowns', { name: "Mum's birthday", kind: 'birthday', day: '1961-02-14', show_age: true, repeat_rule: 'FREQ=YEARLY;INTERVAL=1', icon: '🎂', color: '#b84f86' }), build('countdowns', { name: 'Summer holiday', day: addDays(now, 190), icon: '⛵', color: '#2d8a96' })])]);
+  });
+}

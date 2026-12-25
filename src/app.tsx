@@ -1,0 +1,41 @@
+import { CalendarDays, CheckSquare, CloudOff, Grid2x2, Hourglass, Leaf, ListTodo, PartyPopper, Plus, RefreshCw, Search, Settings, TrendingUp } from 'lucide-react';
+import { lazy, type ReactNode, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
+import { AuthGate } from './auth';
+import { Palette } from './components/palette';
+import { QuickAdd } from './components/quick-add';
+import { DataProvider, useData } from './data';
+import { redo, undo } from './lib/store';
+import { getSyncState, onSyncState, sync } from './lib/sync';
+import { layersOpen, Modal, toast, Toaster } from './ui';
+import { TasksPage } from './views/tasks';
+
+const later = <K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K) => lazy(async () => ({ default: (await load())[name] }));
+void later;
+export function App() {
+  return <AuthGate>{(userId) => <DataProvider userId={userId}><Routes><Route element={<Shell />}><Route path="/tasks/:scope" element={<TasksPage />} /><Route path="*" element={<Navigate to="/tasks/today" replace />} /></Route></Routes><Toaster /></DataProvider>}</AuthGate>;
+}
+function Shell() {
+  const { prefs } = useData();
+  const go = useNavigate();
+  const [find, setFind] = useState(false);
+  const [add, setAdd] = useState(false);
+  const s = useSyncExternalStore(onSyncState, getSyncState);
+  const f = prefs.features;
+  const links = ([['/tasks/today', 'Tasks', <ListTodo key="i" size={21} />, true], ['/calendar', 'Calendar', <CalendarDays key="i" size={21} />, f.calendar], ['/matrix', 'Matrix', <Grid2x2 key="i" size={21} />, f.matrix], ['/habits', 'Habits', <Leaf key="i" size={21} />, f.habits], ['/focus', 'Focus', <Hourglass key="i" size={21} />, f.focus], ['/countdowns', 'Big days', <PartyPopper key="i" size={21} />, f.countdowns], ['/stats', 'Progress', <TrendingUp key="i" size={21} />, true]] as [string, string, ReactNode, boolean][]).filter((l) => l[3]);
+  useEffect(() => { let g = 0; const key = (e: KeyboardEvent) => { const mod = e.metaKey || e.ctrlKey; const typing = (e.target as HTMLElement).closest('input,textarea,select');
+      if (mod && e.key === 'k') { e.preventDefault(); setFind(true); return; } if (mod && e.key === 's') { e.preventDefault(); void sync().then(() => toast('Synced')); return; } if (typing || layersOpen()) return;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); void (e.shiftKey ? redo() : undo()).then((l) => l && toast(`${e.shiftKey ? 'Redid' : 'Undid'}: ${l}`)); return; } if (mod) return;
+      if (e.key === 'n') { e.preventDefault(); setAdd(true); } if (e.key === '/') { e.preventDefault(); setFind(true); } if (e.key === '?') go('/settings#keys');
+      if (e.key === 'g') { g = Date.now(); return; } if (Date.now() - g < 900) { const to = ({ t: '/tasks/today', i: '/tasks/inbox', w: '/tasks/week', c: '/calendar', m: '/matrix', h: '/habits', f: '/focus', d: '/countdowns', p: '/stats', s: '/settings' } as Record<string, string>)[e.key]; if (to) go(to); g = 0; } };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [go]);
+  const status = s.phase === 'error' ? `Could not sync: ${s.error}` : s.phase === 'offline' ? `Offline${s.pending ? `, ${s.pending} changes waiting` : ''}` : s.pending ? `${s.pending} changes waiting` : 'Synced';
+  const link = ([to, name, icon]: [string, string, ReactNode, boolean], text = false) => <NavLink key={to} to={to} title={name} aria-label={name} className={({ isActive }) => (isActive || (to.startsWith('/tasks') && location.pathname.startsWith('/tasks')) ? 'active' : '')}>{icon}{text && name}</NavLink>;
+  return <div className="shell"><nav className="rail" aria-label="Main"><img src="/icon.svg" alt="SmartDay" />{links.map((l) => link(l))}<button aria-label="Search" title="Search (⌘K)" onClick={() => setFind(true)}><Search size={21} /></button><span className="gap" />
+      <button aria-label={status} title={status} onClick={() => { void sync(); toast(status); }}>{s.phase === 'offline' ? <CloudOff size={20} /> : <RefreshCw size={19} style={{ opacity: s.phase === 'syncing' ? 0.5 : 1 }} />}{(s.pending > 0 || s.phase === 'error') && <span className={`dot${s.phase === 'error' ? ' bad' : ''}`} />}</button>{link(['/settings', 'Settings', <Settings key="i" size={21} />, true])}</nav>
+    <main className="page"><Suspense fallback={null}><Outlet /></Suspense></main>
+    <nav className="bar" aria-label="Main">{links.slice(0, 4).map((l) => link(l, true))}<button onClick={() => setFind(true)}><Search size={21} />More</button></nav><button className="fab" aria-label="New task" onClick={() => setAdd(true)}><Plus size={26} /></button>
+    {find && <Palette onClose={() => setFind(false)} links={[...links, ['/settings', 'Settings', <Settings key="i" size={18} />, true]]} status={status} onAdd={() => setAdd(true)} />}
+    {add && <Modal title="New task" onClose={() => setAdd(false)}><QuickAdd autoFocus onAdded={() => { setAdd(false); toast('Added', true); }} /></Modal>}</div>;
+}
+export { CheckSquare };
