@@ -21,26 +21,26 @@ import { habitStats, nextCheckin } from '@/lib/habits';
 import { describeRule, habitDue, ruleParts, ruleText } from '@/lib/recurrence';
 import { type Change, commit, create, remove, update } from '@/lib/store';
 import type { Checkin, Habit } from '@/lib/types';
-import { at, ColorPick, Empty, Menu, Modal, type Point, toast } from '@/ui';
+import { at, ColorPick, Empty, Menu, Modal, type Point, Title, toast } from '@/ui';
 import { MonthGrid } from '@/components/date-picker';
 
 const IDEAS: Partial<Habit>[] = [
-  { name: 'Drink water', icon: '💧', color: '#3f74a8', kind: 'amount', goal: 8, unit: 'glasses' },
-  { name: 'Move for 30 minutes', icon: '🏃', color: '#d8762a' },
-  { name: 'Read', icon: '📖', color: '#8a55b5', kind: 'amount', goal: 20, step: 5, unit: 'pages' },
-  { name: 'Lights out by 23:00', icon: '🌙', color: '#5a62c4' },
+  { name: 'Drink water', icon: '💧', color: '#5b9bf0', kind: 'amount', goal: 8, unit: 'glasses' },
+  { name: 'Move for 30 minutes', icon: '🏃', color: '#f59a5b' },
+  { name: 'Read', icon: '📖', color: '#9b7cf0', kind: 'amount', goal: 20, step: 5, unit: 'pages' },
+  { name: 'Lights out by 23:00', icon: '🌙', color: '#7b82f0' },
   {
     name: 'Practise a language',
     icon: '🗣️',
-    color: '#2f8f6b',
+    color: '#3fbf85',
     kind: 'amount',
     goal: 15,
     step: 5,
     unit: 'minutes',
   },
-  { name: 'Tidy for 10 minutes', icon: '🧺', color: '#cf9a1d' },
-  { name: 'Phone-free evening', icon: '📵', color: '#b84f86' },
-  { name: 'Write three lines', icon: '✍️', color: '#8a6b52' },
+  { name: 'Tidy for 10 minutes', icon: '🧺', color: '#e8b931' },
+  { name: 'Phone-free evening', icon: '📵', color: '#ec7fb4' },
+  { name: 'Write three lines', icon: '✍️', color: '#b98a6b' },
 ];
 const CODES = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 const FACES = ['😞', '😕', '😐', '🙂', '😄'];
@@ -136,14 +136,14 @@ export function HabitsPage() {
         style={{
           width: size,
           height: size,
-          borderRadius: size / 3,
+          borderRadius: size / 2.6,
           display: 'grid',
           placeItems: 'center',
           background:
             part === 1
               ? color
               : `linear-gradient(to top, color-mix(in srgb, ${color} 55%, transparent) ${part * 100}%, var(--sunk) 0)`,
-          color: '#fff',
+          color: h.color ? '#151a2d' : 'var(--brand-ink)',
           opacity: habitDue(h.repeat_rule, h.start_date, d) ? 1 : 0.4,
           border: d === day ? '2px solid var(--ink)' : '2px solid transparent',
         }}
@@ -160,7 +160,11 @@ export function HabitsPage() {
     <div className={`habits${picked ? ' open' : ''}`}>
       <div className="page">
         <header className="head">
-          <h1>{old ? 'Archived habits' : 'Habits'}</h1>
+          <Title
+            kicker={old ? 'Habits' : `Habits · ${dayLabel(day, today)}`}
+            title={old ? 'Archived habits' : 'Small steps, every day.'}
+            mark={old ? undefined : 'every day.'}
+          />
           <button
             className={`icon-btn${old ? ' on' : ''}`}
             aria-label="Archived habits"
@@ -196,7 +200,8 @@ export function HabitsPage() {
                     gap: 4,
                     padding: '6px 10px',
                     borderRadius: 14,
-                    background: d === day ? 'var(--tint)' : undefined,
+                    background: d === day ? 'var(--card)' : undefined,
+                    boxShadow: d === day ? 'var(--rest)' : undefined,
                   }}
                 >
                   <span className="muted small">
@@ -411,7 +416,7 @@ function HabitDetail({
       </div>
       <div className="body stack" style={{ alignContent: 'start' }}>
         <h1>
-          {h.icon} {h.name}
+          {h.icon} <mark>{h.name}</mark>
         </h1>
         <p className="muted">
           {describeRule(h.repeat_rule)}

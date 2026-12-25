@@ -8,13 +8,13 @@ import { build, db } from '@/lib/db';
 import { describeReminder, describeRule, reminderText } from '@/lib/recurrence';
 import { commit, remove, update } from '@/lib/store';
 import type { Countdown } from '@/lib/types';
-import { at, ColorPick, Empty, Menu, Modal, type Point, toast } from '@/ui';
+import { at, ColorPick, Empty, Menu, Modal, type Point, Title, toast } from '@/ui';
 
 const KINDS: Record<Countdown['kind'], { name: string; icon: string; color: string }> = {
-  countdown: { name: 'Countdown', icon: '⏳', color: '#2d8a96' },
-  birthday: { name: 'Birthday', icon: '🎂', color: '#b84f86' },
-  anniversary: { name: 'Anniversary', icon: '💞', color: '#c2452f' },
-  holiday: { name: 'Holiday', icon: '🎉', color: '#cf9a1d' },
+  countdown: { name: 'Countdown', icon: '⏳', color: '#2bb8a6' },
+  birthday: { name: 'Birthday', icon: '🎂', color: '#ec7fb4' },
+  anniversary: { name: 'Anniversary', icon: '💞', color: '#f06a82' },
+  holiday: { name: 'Holiday', icon: '🎉', color: '#e8b931' },
 };
 const YEARLY = 'FREQ=YEARLY;INTERVAL=1';
 export const bigDayText = (c: Countdown, today: string, unit: Unit = 'days') => {
@@ -75,7 +75,11 @@ export function CountdownsPage() {
   return (
     <>
       <header className="head">
-        <h1>{old ? 'Archived days' : 'Big days'}</h1>
+        <Title
+          kicker="Big days"
+          title={old ? 'Archived days' : 'Worth waiting for.'}
+          mark={old ? undefined : 'waiting for.'}
+        />
         <button
           className={`icon-btn${old ? ' on' : ''}`}
           aria-label="Archived days"
@@ -103,8 +107,7 @@ export function CountdownsPage() {
                   onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpen(c.id)}
                   onClick={() => setOpen(c.id)}
                   style={{
-                    background: `color-mix(in srgb, ${color} 15%, var(--card))`,
-                    borderColor: `color-mix(in srgb, ${color} 40%, var(--line))`,
+                    background: `linear-gradient(135deg, color-mix(in srgb, ${color} 26%, var(--card)), var(--card) 78%)`,
                     cursor: 'pointer',
                   }}
                 >
@@ -195,11 +198,13 @@ function BigDay({ c, onClose, onEdit }: { c: Countdown; onClose: () => void; onE
     <Modal title={KINDS[c.kind].name} onClose={onClose}>
       <div className="stack" style={{ textAlign: 'center', justifyItems: 'center', padding: '10px 0' }}>
         <span style={{ fontSize: '3.4rem' }}>{c.icon ?? KINDS[c.kind].icon}</span>
-        <h1>{c.name}</h1>
+        <h1>
+          <mark>{c.name}</mark>
+        </h1>
         <button
           title="Show it another way"
           onClick={() => setUnit(UNITS[(UNITS.indexOf(unit) + 1) % UNITS.length]!)}
-          style={{ fontSize: '2.2rem', fontWeight: 800, letterSpacing: '-.02em' }}
+          style={{ fontSize: '2.2rem', fontWeight: 700, letterSpacing: '-.035em' }}
         >
           {bigDayText(c, today, unit)}
         </button>

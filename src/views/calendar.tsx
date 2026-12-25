@@ -20,10 +20,11 @@ import {
   toLocal,
 } from '@/lib/dates';
 import { db } from '@/lib/db';
+import { displayName } from '@/lib/list-icons';
 import { habitDue } from '@/lib/recurrence';
 import { update } from '@/lib/store';
 import type { Task } from '@/lib/types';
-import { at, Menu, Modal, type Point, toast, useMedia } from '@/ui';
+import { at, Menu, Modal, type Point, Title, toast, useMedia } from '@/ui';
 
 const VIEWS: [string, string][] = [
   ['day', 'Day'],
@@ -114,25 +115,25 @@ export function CalendarPage() {
   const title =
     view === 'year'
       ? day.slice(0, 4)
-      : fromDay(view === 'month' ? month : day).toLocaleDateString('en-GB', {
-          month: 'long',
-          year: 'numeric',
-        });
+      : fromDay(view === 'month' ? month : day).toLocaleDateString(
+          'en-GB',
+          phone ? { month: 'short' } : { month: 'long', year: 'numeric' },
+        );
   const act = { open, onMenu: (task: Task, point: Point) => setMenu({ task, point }), onAdd: setAdding };
   return (
     <>
       <header className="head">
-        <h1>
-          <span className={view === 'year' ? '' : 'only-wide'}>{title}</span>
-          {view !== 'year' && (
-            <span className="only-phone">
-              {fromDay(view === 'month' ? month : day).toLocaleDateString('en-GB', { month: 'short' })}
-            </span>
-          )}
-          {prefs.weekNumbers && view === 'week' && (
-            <span className="muted small only-wide"> week {isoWeek(addDays(from, 3))}</span>
-          )}
-        </h1>
+        <Title
+          kicker={
+            phone
+              ? undefined
+              : prefs.weekNumbers && view === 'week'
+                ? `Week ${isoWeek(addDays(from, 3))}`
+                : 'Calendar'
+          }
+          title={title}
+          mark={title.split(' ')[0]}
+        />
         <select
           className="field"
           style={{ width: 'auto' }}
@@ -219,7 +220,7 @@ export function CalendarPage() {
             },
             'line',
             ...[{ id: 'inbox', name: 'Inbox' }, ...look.lists.values()].map((l) => ({
-              label: l.name,
+              label: displayName(l.name),
               on: !hide.includes(l.id),
               hint: hide.includes(l.id) ? 'hidden' : '',
               onPick: () => setHide(hide.includes(l.id) ? hide.filter((x) => x !== l.id) : [...hide, l.id]),
@@ -494,7 +495,7 @@ function Grid({
     if (t) void update('tasks', id, moveToDay(t, day), 'Moved');
   };
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <div className="sheet" style={{ display: 'flex', flexDirection: 'column' }}>
       <div
         style={{
           display: 'grid',
@@ -589,7 +590,7 @@ function Grid({
                   style={{
                     position: 'relative',
                     borderLeft: '1px solid var(--line)',
-                    background: day === today ? 'var(--tint)' : undefined,
+                    background: day === today ? 'var(--wash)' : undefined,
                   }}
                 >
                   {extras
@@ -759,16 +760,12 @@ function Month({
   };
   return (
     <div
-      className="scroll"
-      style={{
-        display: 'grid',
-        gridTemplateRows: 'auto repeat(6, minmax(112px, 1fr))',
-        padding: '0 12px 90px',
-      }}
+      className="sheet month"
+      style={{ display: 'grid', gridTemplateRows: 'auto repeat(6, minmax(112px, 1fr))' }}
     >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
         {days.slice(0, 7).map((d) => (
-          <span key={d} className="muted small" style={{ textAlign: 'center' }}>
+          <span key={d} className="muted small" style={{ textAlign: 'center', padding: '8px 0' }}>
             {fromDay(d).toLocaleDateString('en-GB', { weekday: 'short' })}
           </span>
         ))}
@@ -786,9 +783,9 @@ function Month({
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => drop(day, e.dataTransfer.getData('text/task'))}
                 style={{
-                  borderLeft: '1px solid var(--line)',
-                  padding: '3px 6px',
-                  background: day === today ? 'var(--tint)' : undefined,
+                  borderLeft: day === week[0] ? undefined : '1px solid var(--line)',
+                  padding: '3px 8px',
+                  background: day === today ? 'var(--wash)' : undefined,
                   color: day.slice(0, 7) !== month.slice(0, 7) ? 'var(--faint)' : undefined,
                   fontWeight: day === today ? 800 : 500,
                 }}

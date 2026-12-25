@@ -21,7 +21,6 @@ export const SMART = {
 } as const;
 export type SmartId = keyof typeof SMART;
 export type Prefs = {
-  theme: 'system' | 'light' | 'dark';
   text: 'normal' | 'large';
   weekStart: number;
   weekNumbers: boolean;
@@ -58,7 +57,6 @@ export type Prefs = {
   habitNudges: boolean;
 };
 export const DEFAULT_PREFS: Prefs = {
-  theme: 'system',
   text: 'normal',
   weekStart: 0,
   weekNumbers: true,
@@ -199,16 +197,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     };
   }, [small, open, userId, today, now]);
   useEffect(() => {
-    if (!value) return;
-    const dark = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      document.documentElement.dataset.theme =
-        value.prefs.theme === 'system' ? (dark.matches ? 'dark' : 'light') : value.prefs.theme;
-      document.documentElement.dataset.text = value.prefs.text;
-    };
-    apply();
-    dark.addEventListener('change', apply);
-    return () => dark.removeEventListener('change', apply);
-  }, [value?.prefs.theme, value?.prefs.text]);
+    if (value) document.documentElement.dataset.text = value.prefs.text;
+  }, [value?.prefs.text]);
   return value && <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

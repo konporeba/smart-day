@@ -26,18 +26,20 @@ import {
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { QuickAdd, presetDay } from '@/components/quick-add';
+import { ListIcon, TagIcon } from '@/components/item-icon';
 import { inScope } from '@/components/scope';
 import { Sidebar } from '@/components/sidebar';
 import { finish, Meta, TaskMenu, Tick } from '@/components/task-bits';
 import { purge, TaskDetail } from '@/components/task-detail';
 import { SMART, type SmartId, useData } from '@/data';
-import { addDays, allDayIso, dayKey, dayLabel, moveToDay } from '@/lib/dates';
+import { addDays, allDayIso, dayKey, dayLabel, fromDay, moveToDay } from '@/lib/dates';
 import { db } from '@/lib/db';
+import { displayName } from '@/lib/list-icons';
 import { create, remove, update } from '@/lib/store';
 import { moveToList, postpone, setMany, setParent } from '@/lib/tasks';
 import type { Task, ViewMode, ViewOptions } from '@/lib/types';
 import { between, type Group, type GroupBy, groupTasks, nest, type SortBy, sortTasks } from '@/lib/views';
-import { at, Empty, layersOpen, Menu, type Point, toast } from '@/ui';
+import { at, Empty, layersOpen, Menu, type Point, Title, toast } from '@/ui';
 import { Recap } from './recap';
 import { Timeline } from './timeline';
 
@@ -133,6 +135,7 @@ function Row({ task: t, kids, depth = 0, ...p }: RowProps) {
 }
 function GroupBox({
   group: g,
+  icon,
   board,
   children,
   onPostpone,
@@ -140,6 +143,8 @@ function GroupBox({
   onMenu,
 }: {
   group: Group;
+  /** Of the list or tag this group stands for. */
+  icon?: React.ReactNode;
   board: boolean;
   children: React.ReactNode;
   onPostpone?: () => void;
@@ -158,6 +163,7 @@ function GroupBox({
         <header>
           <button className="fold grow" aria-expanded={!shut} onClick={() => setShut(!shut)}>
             {shut ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+            {icon}
             {g.title || 'Tasks'} <span className="count muted small">{g.tasks.length}</span>
           </button>
           {onPostpone && (
@@ -213,7 +219,7 @@ export function TasksPage() {
     setSide(false);
     setPicked(new Set());
   }, [scope]);
-  const title = row?.name ?? SMART[scope as SmartId] ?? 'Tasks';
+  const title = row ? displayName(row.name) : (SMART[scope as SmartId] ?? 'Tasks');
   useEffect(() => {
     document.title = `${title} · SmartDay`;
   }, [title]);
@@ -226,6 +232,18 @@ export function TasksPage() {
     else d.setPrefs({ views: { ...prefs.views, [scope]: { ...prefs.views[scope], ...p } } });
   };
   const list = useMemo(() => d.tasks.filter((t) => inScope(t, scope, d)), [d, scope]);
+  const kicker =
+    closed || scope === 'summary'
+      ? 'Looking back'
+      : [
+          scope === 'today' &&
+            fromDay(today).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }),
+          kind === 'list' && look.lists.get(id)?.kind === 'note'
+            ? `${list.length} note${list.length === 1 ? '' : 's'}`
+            : `${list.length} open`,
+        ]
+          .filter(Boolean)
+          .join(' · ');
   const done =
     useLiveQuery(async () => {
       if (closed || !prefs.showDone || !['list', 'smart'].includes(kind)) return [];
@@ -406,6 +424,13 @@ export function TasksPage() {
     <GroupBox
       key={g.key}
       group={g}
+      icon={
+        g.key === 'pinned' || g.tone ? undefined : group === 'list' ? (
+          <ListIcon list={look.lists.get(g.key)} size={16} />
+        ) : group === 'tag' && look.tags.has(g.key) ? (
+          <TagIcon tag={look.tags.get(g.key)!} size={16} />
+        ) : undefined
+      }
       board={view === 'board'}
       onPostpone={
         g.tone
@@ -464,10 +489,17 @@ export function TasksPage() {
             <button className="icon-btn menu-btn" aria-label="Lists" onClick={() => setSide(true)}>
               <MenuIcon size={20} />
             </button>
-            <h1>
-              {row && 'icon' in row && row.icon ? `${row.icon} ` : ''}
-              {title}
-            </h1>
+            <Title
+              kicker={kicker}
+              title={title}
+              icon={
+                kind === 'list' && row ? (
+                  <ListIcon list={look.lists.get(id)} size={24} />
+                ) : kind === 'tag' && row ? (
+                  <TagIcon tag={look.tags.get(id)!} size={24} />
+                ) : undefined
+              }
+            />
             {!closed && scope !== 'summary' && (
               <button
                 className="icon-btn"
@@ -484,7 +516,7 @@ export function TasksPage() {
             <Closed scope={scope} onOpen={open} openId={openId} />
           ) : (
             <>
-              <div style={{ padding: '0 20px 8px' }}>
+              <div className="adder">
                 <QuickAdd key={scope} preset={preset} />
               </div>
               {view === 'timeline' ? (
@@ -684,7 +716,7 @@ function Closed({
           <option value="">Every list</option>
           {lists.map((l) => (
             <option key={l.id} value={l.id}>
-              {l.name}
+              {displayName(l.name)}
             </option>
           ))}
         </select>

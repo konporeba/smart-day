@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { type FormEvent, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { db } from '@/lib/db';
 import { claimDevice, getSyncState, onSyncState, savedSession, startSync, supabase, sync } from '@/lib/sync';
+import { Title } from '@/ui';
 
 /** Signed in once per device; afterwards the app opens offline from the saved session. */
 export function AuthGate({ children }: { children: (userId: string) => ReactNode }) {
@@ -64,7 +65,7 @@ function FirstFill({ children }: { children: ReactNode }) {
     <main className="signin">
       <div className="stack" style={{ textAlign: 'center', justifyItems: 'center' }}>
         <img src="/icon.svg" alt="" style={{ width: 60 }} />
-        <h1>{stuck ? 'Could not fetch your tasks' : 'Fetching your tasks'}</h1>
+        <Title title={stuck ? 'Could not fetch your tasks' : 'Fetching your tasks'} mark="your tasks" />
         <p className="muted" role="status">
           {stuck
             ? (s.error ?? 'You are offline. This is only needed once on each device.')
@@ -110,18 +111,18 @@ function SignIn({ reset, onReset }: { reset: boolean; onReset: () => void }) {
     else if (mode === 'up' && !(data as { session: unknown }).session)
       setNote('Check your email and open the confirmation link, then sign in here.');
   };
-  const title = reset
-    ? 'Choose a new password'
+  const [title, mark] = reset
+    ? ['Choose a new password.', 'new password.']
     : mode === 'up'
-      ? 'Create your account'
+      ? ['Create your account.', 'your account.']
       : mode === 'forgot'
-        ? 'Reset your password'
-        : 'Welcome back';
+        ? ['Reset your password.', 'password.']
+        : ['Welcome back.', 'back.'];
   return (
     <main className="signin">
       <form onSubmit={submit}>
         <img src="/icon.svg" alt="" />
-        <h1>{title}</h1>
+        <Title kicker="SmartDay" title={title} mark={mark} />
         {!reset && (
           <input
             className="field"

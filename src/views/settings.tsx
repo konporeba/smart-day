@@ -11,11 +11,14 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useLocation } from 'react-router-dom';
+import { AppearanceSettings } from '@/components/appearance-settings';
+import { ListIcon } from '@/components/item-icon';
 import { ListPicker, TagPicker } from '@/components/task-bits';
 import { type Prefs, type Show, SMART, type SmartId, useData } from '@/data';
 import { today as todayKey } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
 import { makeBackup, makeCsv, readBackup, restore, saveFile } from '@/lib/backup';
+import { displayName } from '@/lib/list-icons';
 import { SOUNDS } from '@/lib/noise';
 import { disablePush, enablePush, pushState, type PushState, testPush } from '@/lib/push';
 import { describeReminder, reminderText } from '@/lib/recurrence';
@@ -23,7 +26,7 @@ import { commit, remove } from '@/lib/store';
 import { getSyncState, onSyncState, signOutHere, supabase, sync } from '@/lib/sync';
 import type { Priority, Template } from '@/lib/types';
 import { PRIORITIES } from '@/lib/views';
-import { at, Modal, type Point, Seg, toast } from '@/ui';
+import { at, Modal, type Point, Seg, Title, toast } from '@/ui';
 
 const ImportPanel = lazy(async () => ({ default: (await import('./import')).ImportPanel }));
 const PARTS: [string, string][] = [
@@ -93,7 +96,8 @@ export function SettingsPage() {
       </nav>
       <div className="scroll" style={{ paddingTop: 16 }}>
         <div style={{ maxWidth: 720 }}>
-          <h1 style={{ marginBottom: 8 }}>{PARTS.find(([id]) => id === part)?.[1] ?? 'Settings'}</h1>
+          <Title kicker="Settings" title={PARTS.find(([id]) => id === part)?.[1] ?? 'Look'} />
+          <div style={{ height: 10 }} />
           {body[part] ?? body.look}
         </div>
       </div>
@@ -172,18 +176,7 @@ function Look() {
   const { prefs, setPrefs } = useData();
   return (
     <>
-      <Opt name="Theme">
-        <Seg
-          label="Theme"
-          value={prefs.theme}
-          options={[
-            ['system', 'Like my device'],
-            ['light', 'Light'],
-            ['dark', 'Dark'],
-          ]}
-          onChange={(theme) => void setPrefs({ theme })}
-        />
-      </Opt>
+      <AppearanceSettings />
       <Opt name="Text size">
         <Seg
           label="Text size"
@@ -310,7 +303,8 @@ function Tasks() {
       <p className="muted">What a new task starts with, unless you say otherwise.</p>
       <Opt name="List" hint="Used from Today, the calendar and other smart places">
         <button className="btn" onClick={(e) => setList(at(e))}>
-          {look.lists.get(prefs.defaultList ?? '')?.name ?? 'Inbox'}
+          <ListIcon list={look.lists.get(prefs.defaultList ?? '')} size={16} />
+          {displayName(look.lists.get(prefs.defaultList ?? '')?.name ?? 'Inbox')}
         </button>
       </Opt>
       <Opt name="Date">
@@ -351,7 +345,7 @@ function Tasks() {
       <Opt name="Tags">
         <button className="btn" onClick={(e) => setTags(at(e))}>
           {prefs.defaultTags
-            .map((id) => look.tags.get(id)?.name)
+            .map((id) => displayName(look.tags.get(id)?.name ?? ''))
             .filter(Boolean)
             .join(', ') || 'None'}
         </button>

@@ -1,11 +1,14 @@
-import { Filter, Hash, Layers, Plus } from 'lucide-react';
+import { Filter, Moon, Plus, Sun } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '@/data';
+import { toggleScheme, useAppearance } from '@/lib/appearance-store';
 import { db } from '@/lib/db';
+import { displayName } from '@/lib/list-icons';
 import type { Task } from '@/lib/types';
 import { fold } from '@/lib/views';
 import { Modal } from '@/ui';
+import { ListIcon, TagIcon } from './item-icon';
 import { Meta, Tick } from './task-bits';
 
 /** Finds pages, lists, tags and every task on the device, finished ones included. */
@@ -22,6 +25,7 @@ export function Palette({
 }) {
   const { lists, tags, filters } = useData();
   const go = useNavigate();
+  const { scheme } = useAppearance();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<Task[]>([]);
   const [closed, setClosed] = useState(false);
@@ -64,9 +68,17 @@ export function Palette({
   };
   const places = [
     ...links.map(([path, name, icon]) => ({ path, name, icon })),
-    ...lists.map((l) => ({ path: `/tasks/list-${l.id}`, name: l.name, icon: <Layers size={17} /> })),
+    ...lists.map((l) => ({
+      path: `/tasks/list-${l.id}`,
+      name: displayName(l.name),
+      icon: <ListIcon list={l} />,
+    })),
     ...filters.map((f) => ({ path: `/tasks/filter-${f.id}`, name: f.name, icon: <Filter size={17} /> })),
-    ...tags.map((t) => ({ path: `/tasks/tag-${t.id}`, name: t.name, icon: <Hash size={17} /> })),
+    ...tags.map((t) => ({
+      path: `/tasks/tag-${t.id}`,
+      name: displayName(t.name),
+      icon: <TagIcon tag={t} />,
+    })),
   ]
     .filter((p) => fold(p.name).includes(fold(q.trim())))
     .slice(0, q ? 6 : 9);
@@ -103,6 +115,12 @@ export function Palette({
           >
             <Plus size={17} />
             New task
+          </button>
+        )}
+        {!q && (
+          <button className="item" onClick={toggleScheme}>
+            {scheme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            Switch to {scheme === 'dark' ? 'light' : 'dark'}
           </button>
         )}
       </div>

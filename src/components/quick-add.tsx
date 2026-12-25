@@ -1,16 +1,18 @@
-import { CalendarDays, FileText, Flag, Inbox, Plus } from 'lucide-react';
+import { CalendarDays, FileText, Flag, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useData } from '@/data';
 import { addDays, allDayIso, startDay } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
+import { displayName } from '@/lib/list-icons';
 import { parsedDates, parseQuickAdd } from '@/lib/quickadd';
 import { type Change, commit } from '@/lib/store';
 import type { Priority, Task } from '@/lib/types';
 import { fold } from '@/lib/views';
 import { at, Menu, type Point, toast } from '@/ui';
 import { DatePicker, type When } from './date-picker';
-import { ListPicker, pColor, whenText } from './task-bits';
+import { ListIcon } from './item-icon';
+import { ListPicker, pColor, tagNamed, whenText } from './task-bits';
 
 export function QuickAdd({
   preset = {},
@@ -86,7 +88,7 @@ export function QuickAdd({
     const changes: Change[] = [];
     const tagIds = [...new Set([...(preset.tag_ids ?? prefs.defaultTags), ...(extra.tag_ids ?? [])])];
     for (const name of parsed.tags) {
-      let id = tags.find((t) => fold(t.name) === fold(name))?.id;
+      let id = tags.find((t) => tagNamed(t, name))?.id;
       if (!id) {
         const row = build('tags', { name, sort_order: (tags.at(-1)?.sort_order ?? 0) + 1024 });
         changes.push({ table: 'tags', id: row.id, patch: row });
@@ -127,7 +129,8 @@ export function QuickAdd({
   };
   const show = (kind: NonNullable<typeof open>['kind']) => (e: { currentTarget: Element }) =>
     setOpen({ kind, point: at(e) });
-  const listName = lists.find((l) => l.id === chosen.list_id)?.name ?? 'Inbox';
+  const into = lists.find((l) => l.id === chosen.list_id);
+  const listName = into ? displayName(into.name) : 'Inbox';
   const preview = chosen.start_at ? whenText(build('tasks', chosen), today) : '';
   return (
     <>
@@ -182,7 +185,7 @@ export function QuickAdd({
           title={listName}
           onClick={show('list')}
         >
-          <Inbox size={17} />
+          <ListIcon list={into} size={17} />
         </button>
         {templates.length > 0 && (
           <button type="button" className="icon-btn" aria-label="Use a template" onClick={show('template')}>

@@ -7,9 +7,10 @@ import { addDays, dayKey, dayLabel, fromDay } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { hours, sessionMinutes } from '@/lib/focus';
 import { habitStats } from '@/lib/habits';
+import { displayName } from '@/lib/list-icons';
 import { averagePerDay, buckets, level, period, type Period, shiftPeriod, tally, timing } from '@/lib/stats';
 import { PRIORITIES } from '@/lib/views';
-import { Seg } from '@/ui';
+import { Seg, Title } from '@/ui';
 
 const NAMES: [Period, string][] = [
   ['week', 'Week'],
@@ -132,7 +133,8 @@ export function StatsPage() {
     }
     return [...rows.values()].sort((a, b) => b.value - a.value);
   };
-  const listName = (id: string) => (id ? look.lists.get(id)?.name : 'Inbox');
+  const shownName = (x?: { name: string }) => x && displayName(x.name);
+  const listName = (id: string) => (id ? shownName(look.lists.get(id)) : 'Inbox');
   const listColor = (id: string) => look.lists.get(id)?.color ?? 'var(--faint)';
   const byHour = tally(done, (t) => [String(new Date(t.completed_at!).getHours())]);
   const clock = Array.from({ length: 24 }, (_, h) => ({
@@ -154,7 +156,7 @@ export function StatsPage() {
   return (
     <>
       <header className="head">
-        <h1>Progress</h1>
+        <Title kicker="Progress" title="Your progress, in numbers." mark="in numbers." />
       </header>
       <div
         className="scroll stack"
@@ -240,7 +242,7 @@ export function StatsPage() {
                   done.filter((t) => t.tag_ids.length),
                   (t) => t.tag_ids,
                 ),
-                (id) => look.tags.get(id)?.name,
+                (id) => shownName(look.tags.get(id)),
                 (id) => look.tags.get(id)?.color,
               )}
             />
@@ -297,7 +299,7 @@ export function StatsPage() {
             style={{
               height: 10,
               borderRadius: 9,
-              background: `linear-gradient(90deg, var(--chart) ${(100 * (lvl.points - lvl.from)) / (lvl.to - lvl.from)}%, var(--sunk) 0)`,
+              background: `linear-gradient(90deg, var(--chart), var(--q2)) 0 / ${(100 * (lvl.points - lvl.from)) / (lvl.to - lvl.from)}% 100% no-repeat var(--sunk)`,
             }}
           />
           <p className="muted small" style={{ marginTop: 8 }}>
