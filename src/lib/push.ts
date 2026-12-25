@@ -38,8 +38,21 @@ export async function enablePush(): Promise<PushState> {
   const sub =
     (await reg.pushManager.getSubscription()) ??
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }));
-  await saveDevice(sub);
+  try {
+    await saveDevice(sub);
+  } catch (e) {
+    // Without the server's record nothing would ever arrive, so this device must not go on saying "on".
+    await sub.unsubscribe();
+    throw e;
+  }
   return 'on';
+}
+/** Run at start-up: the server may have lost this device, or the browser may have given it a new address. */
+export async function renewDevice(): Promise<PushState> {
+  const state = await pushState();
+  const sub = state === 'on' && (await (await registration())?.pushManager.getSubscription());
+  if (sub) await saveDevice(sub);
+  return state;
 }
 export async function disablePush() {
   const sub = await (await registration())?.pushManager.getSubscription();

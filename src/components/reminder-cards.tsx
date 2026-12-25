@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useData } from '@/data';
 import { db } from '@/lib/db';
 import { type Notice, showNotice } from '@/lib/notices';
-import { pushState } from '@/lib/push';
+import { renewDevice } from '@/lib/push';
 import { due, snooze } from '@/lib/reminders';
 import { update } from '@/lib/store';
 import { at, Menu, type Point, toast } from '@/ui';
@@ -38,9 +38,14 @@ export function ReminderCards() {
   latest.current = { data, rows };
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   useEffect(() => {
-    void pushState().then((s) => {
-      push.current = s === 'on';
-    });
+    renewDevice().then(
+      (s) => {
+        push.current = s === 'on';
+      },
+      () => {
+        /* Offline, or the server refused: this app rings by itself. */
+      },
+    );
   }, []);
   useEffect(() => {
     // Only when this device comes into use: two open devices in different zones must not keep correcting each other.
