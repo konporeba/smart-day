@@ -13,18 +13,18 @@ export async function seedDemo() {
     return d.toISOString();
   };
   const [home, work, garden] = [
-    ['Home', '#2d8a96', '🏡'],
-    ['Studio', '#8a55b5', '🎨'],
-    ['Garden', '#7c9a3c', '🌿'],
+    ['Home', '#2bb8a6', '🏡'],
+    ['Studio', '#9b7cf0', '🎨'],
+    ['Garden', '#8dbb4a', '🌿'],
   ].map(([name, color, icon], i) => build('lists', { name, color, icon, sort_order: i })) as [
     ReturnType<typeof build<'lists'>>,
     ReturnType<typeof build<'lists'>>,
     ReturnType<typeof build<'lists'>>,
   ];
   const tags = [
-    ['errand', '#d8762a'],
-    ['deep work', '#3f74a8'],
-    ['family', '#b84f86'],
+    ['errand', '#f59a5b'],
+    ['deep work', '#5b9bf0'],
+    ['family', '#ec7fb4'],
   ].map(([name, color], i) => build('tags', { name, color, sort_order: i }));
   const sections = [
     build('sections', { name: 'Ideas', list_id: work.id, sort_order: 1 }),
@@ -98,10 +98,10 @@ export async function seedDemo() {
   ];
   const evening = build('habit_sections', { name: 'Evening', sort_order: 1 });
   const habits = [
-    build('habits', { name: 'Stretch', color: '#2f8f6b', icon: '🧘', sort_order: 1 }),
+    build('habits', { name: 'Stretch', color: '#3fbf85', icon: '🧘', sort_order: 1 }),
     build('habits', {
       name: 'Glasses of water',
-      color: '#3f74a8',
+      color: '#5b9bf0',
       icon: '💧',
       kind: 'amount',
       goal: 8,
@@ -110,7 +110,7 @@ export async function seedDemo() {
     }),
     build('habits', {
       name: 'Read',
-      color: '#8a55b5',
+      color: '#9b7cf0',
       icon: '📖',
       section_id: evening.id,
       kind: 'amount',
@@ -147,7 +147,7 @@ export async function seedDemo() {
         .add(
           build('filters', {
             name: 'Important this week',
-            color: '#c2452f',
+            color: '#f06a82',
             rule: { priorities: [5, 3], dates: ['week'] },
           }),
         ),
@@ -172,13 +172,13 @@ export async function seedDemo() {
             show_age: true,
             repeat_rule: 'FREQ=YEARLY;INTERVAL=1',
             icon: '🎂',
-            color: '#b84f86',
+            color: '#ec7fb4',
           }),
           build('countdowns', {
             name: 'Summer holiday',
             day: addDays(now, 190),
             icon: '⛵',
-            color: '#2d8a96',
+            color: '#2bb8a6',
           }),
         ]),
     ]);

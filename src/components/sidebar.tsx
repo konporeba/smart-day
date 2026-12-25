@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Filter as FilterIcon,
   FolderPlus,
-  Hash,
   Inbox,
   Layers,
   NotebookText,
@@ -28,6 +27,8 @@ import { type Change, commit, update } from '@/lib/store';
 import type { Filter, FilterRule, Folder, List, Priority, Tag, Task } from '@/lib/types';
 import { DATE_CHOICES, matchesRule, PRIORITIES } from '@/lib/views';
 import { ColorPick, Menu, Modal, type Point, toast } from '@/ui';
+import { displayName, iconFor } from '@/lib/list-icons';
+import { IconPick, ListIcon, TagIcon } from './item-icon';
 import { inScope } from './scope';
 
 export type Editing =
@@ -53,7 +54,6 @@ function Item({
   icon,
   name,
   count,
-  color,
   drop,
   onMenu,
   depth = 0,
@@ -62,7 +62,6 @@ function Item({
   icon: ReactNode;
   name: string;
   count?: number;
-  color?: string | null;
   drop?: Partial<Task>;
   onMenu?: (p: Point) => void;
   depth?: number;
@@ -83,7 +82,6 @@ function Item({
     >
       {icon}
       <span className="name">{name}</span>
-      {color && <span className="swatch" style={{ background: color }} />}
       {!!count && <span className="count">{count}</span>}
     </NavLink>
   );
@@ -128,13 +126,8 @@ export function Sidebar({ shown }: { shown: boolean }) {
       key={l.id}
       depth={depth}
       to={`list-${l.id}`}
-      icon={
-        <span style={{ width: 18, textAlign: 'center' }}>
-          {l.icon || (l.kind === 'note' ? <NotebookText size={17} /> : <Layers size={17} />)}
-        </span>
-      }
-      name={l.name}
-      color={l.color}
+      icon={<ListIcon list={l} />}
+      name={displayName(l.name)}
       count={counts[l.id]}
       drop={{ list_id: l.id, section_id: null }}
       onMenu={(point) => setMenu({ point, edit: { kind: 'list', row: l } })}
@@ -145,9 +138,8 @@ export function Sidebar({ shown }: { shown: boolean }) {
       key={t.id}
       depth={depth}
       to={`tag-${t.id}`}
-      icon={<Hash size={17} />}
-      name={t.name}
-      color={t.color}
+      icon={<TagIcon tag={t} />}
+      name={displayName(t.name)}
       count={counts[t.id]}
       drop={{ tag_ids: [t.id] }}
       onMenu={(point) => setMenu({ point, edit: { kind: 'tag', row: t } })}
@@ -158,9 +150,8 @@ export function Sidebar({ shown }: { shown: boolean }) {
     <Item
       key={f.id}
       to={`filter-${f.id}`}
-      icon={<FilterIcon size={17} />}
+      icon={<FilterIcon size={18} className="glyph" style={{ color: f.color ?? undefined }} />}
       name={f.name}
-      color={f.color}
       count={counts[f.id]}
       onMenu={(point) => setMenu({ point, edit: { kind: 'filter', row: f } })}
     />
@@ -175,9 +166,8 @@ export function Sidebar({ shown }: { shown: boolean }) {
         <Item
           key={t.id}
           to={`tag-${t.id}`}
-          icon={<Hash size={17} />}
-          name={t.name}
-          color={t.color}
+          icon={<TagIcon tag={t} />}
+          name={displayName(t.name)}
           count={counts[t.id]}
         />
       )),
@@ -291,11 +281,11 @@ async function removeRow(e: NonNullable<Editing>, tasks: Task[], lists: List[]) 
   const mine = e.kind === 'list' ? tasks.filter((t) => t.list_id === row.id) : [];
   const text =
     e.kind === 'list'
-      ? `Delete "${row.name}"?${mine.length ? ` Its ${mine.length} open tasks go to Trash.` : ''}`
+      ? `Delete "${displayName(row.name)}"?${mine.length ? ` Its ${mine.length} open tasks go to Trash.` : ''}`
       : e.kind === 'folder'
         ? `Remove the folder "${row.name}"? Its lists stay.`
         : e.kind === 'tag'
-          ? `Delete the tag "${row.name}"? Tasks keep everything else.`
+          ? `Delete the tag "${displayName(row.name)}"? Tasks keep everything else.`
           : `Delete the filter "${row.name}"?`;
   if (!confirm(text)) return;
   const changes: Change[] = [
@@ -319,7 +309,7 @@ async function removeRow(e: NonNullable<Editing>, tasks: Task[], lists: List[]) 
         })),
     );
   await commit('Deleted', changes);
-  toast(`${row.name} deleted`, true);
+  toast(`${displayName(row.name)} deleted`, true);
 }
 export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; onClose: () => void }) {
   const { folders, tags, lists, look } = useData();
@@ -345,7 +335,7 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
     if (!name) return;
     const keep: Record<string, string[]> = {
       list: ['name', 'icon', 'color', 'kind', 'folder_id', 'hidden_from_smart', 'view_mode'],
-      tag: ['name', 'color', 'parent_id'],
+      tag: ['name', 'color', 'parent_id', ...(v.icon === undefined ? [] : ['icon'])],
       filter: ['name', 'color', 'rule'],
       folder: ['name'],
     };
@@ -362,20 +352,10 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
     <Modal title={`${editing.row ? 'Edit' : 'New'} ${kind}`} onClose={onClose}>
       <form className="stack" onSubmit={save}>
         <div className="row">
-          {kind === 'list' && (
-            <input
-              className="field"
-              style={{ width: 62, textAlign: 'center' }}
-              aria-label="Icon (emoji)"
-              placeholder="🙂"
-              value={String(v.icon ?? '')}
-              onChange={(e) =>
-                set({ icon: [...new Intl.Segmenter().segment(e.target.value)].at(-1)?.segment ?? null })
-              }
-            />
-          )}
+          {kind === 'list' && <ListIcon list={v as unknown as List} size={22} />}
+          {kind === 'tag' && <TagIcon tag={v as unknown as Tag} size={22} />}
           <input
-            className="field grow"
+            className="field"
             autoFocus
             aria-label="Name"
             placeholder="Name"
@@ -383,6 +363,13 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
             onChange={(e) => set({ name: e.target.value })}
           />
         </div>
+        {(kind === 'list' || kind === 'tag') && (
+          <IconPick
+            value={iconFor(v as { name: string; icon?: string }, v.kind === 'note' ? 'note' : kind)}
+            color={(v.color as string) ?? null}
+            onChange={(icon) => set({ icon })}
+          />
+        )}
         {kind !== 'folder' && (
           <ColorPick value={(v.color as string) ?? null} onChange={(color) => set({ color })} />
         )}
@@ -437,7 +424,7 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
                 .filter((t) => t.id !== v.id && !t.parent_id)
                 .map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name}
+                    {displayName(t.name)}
                   </option>
                 ))}
             </select>
@@ -508,13 +495,13 @@ export function RuleEditor({
       )}
       {chips(
         'Lists',
-        [['inbox', 'Inbox'], ...lists.map((l): [string, string] => [l.id, l.name])],
+        [['inbox', 'Inbox'], ...lists.map((l): [string, string] => [l.id, displayName(l.name)])],
         rule.lists,
         (x) => onChange({ ...rule, lists: x }),
       )}
       {chips(
         'Tags',
-        tags.map((t) => [t.id, t.name]),
+        tags.map((t) => [t.id, displayName(t.name)]),
         rule.tags,
         (x) => onChange({ ...rule, tags: x }),
       )}

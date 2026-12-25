@@ -26,9 +26,9 @@ import {
   quadrantOf,
   sortTasks,
 } from '@/lib/views';
-import { Modal, type Point, toast } from '@/ui';
+import { Modal, type Point, Title, toast } from '@/ui';
 
-const TONES = ['var(--p5)', 'var(--p3)', 'var(--p1)', 'var(--p0)'];
+const TONES = ['q1', 'q2', 'q3', 'q4'];
 /** The smallest change that makes a task fit a quadrant's rule. */
 export function fit(t: Task, q: Quadrant, today: string): Partial<Task> {
   const { priorities, dates } = q.rule;
@@ -64,10 +64,10 @@ function Box({
     <section
       ref={setNodeRef}
       style={{
-        background: 'color-mix(in srgb, var(--sunk) 55%, transparent)',
-        border: `1.5px solid ${isOver ? 'var(--brand)' : 'var(--line)'}`,
-        borderTop: `4px solid ${TONES[i]}`,
-        borderRadius: 16,
+        background: `color-mix(in srgb, var(--${TONES[i]}-soft) 45%, var(--card))`,
+        border: `1px solid ${isOver ? 'var(--brand)' : 'var(--line)'}`,
+        boxShadow: isOver ? 'var(--ring)' : 'var(--rest)',
+        borderRadius: 20,
         padding: 12,
         display: 'flex',
         flexDirection: 'column',
@@ -75,8 +75,11 @@ function Box({
       }}
     >
       <div className="row">
-        <h2 className="grow">
-          {q.name} <span className="muted small">{count}</span>
+        <h2 className="grow row" style={{ color: `var(--${TONES[i]})` }}>
+          {q.name}
+          <span className="chip" style={{ background: `var(--${TONES[i]}-soft)` }}>
+            {count}
+          </span>
         </h2>
         <button className="icon-btn" aria-label={`Edit ${q.name}`} onClick={onEdit}>
           <Pencil size={15} />
@@ -154,9 +157,13 @@ export function MatrixPage() {
       }}
     >
       <header className="head">
-        <h1>Matrix</h1>
+        <Title
+          kicker={`${sets.reduce((n, x) => n + x.length, 0)} open tasks`}
+          title="What matters most."
+          mark="matters most."
+        />
       </header>
-      <div style={{ padding: '0 20px 10px' }}>
+      <div className="adder">
         <QuickAdd />
       </div>
       <div className="matrix">

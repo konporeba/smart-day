@@ -24,12 +24,14 @@ import { useNavigate } from 'react-router-dom';
 import { type Data, useData } from '@/data';
 import { addDays, dayLabel, dueDay, hasDuration, isOverdue, startDay, time, toLocal } from '@/lib/dates';
 import { build } from '@/lib/db';
+import { displayName } from '@/lib/list-icons';
 import { commit } from '@/lib/store';
 import { close, duplicate, moveToList, reopen, setDay, setMany, skip, trash } from '@/lib/tasks';
-import type { Priority, Task } from '@/lib/types';
+import type { List, Priority, Tag, Task } from '@/lib/types';
 import { fold, PRIORITIES } from '@/lib/views';
 import { Menu, type MenuItem, type Point, Popover, toast } from '@/ui';
 import { DatePicker } from './date-picker';
+import { ListIcon, TagIcon } from './item-icon';
 
 export const pColor = (p: Priority) => `var(--p${p})`;
 let audio: AudioContext | null = null;
@@ -96,6 +98,19 @@ export function whenText(t: Task, today: string): string {
   if (a !== b) return `${dayLabel(a, today)} – ${dayLabel(b, today)}`;
   return `${dayLabel(a, today)}${t.all_day ? '' : ` ${clock(t.start_at)}${hasDuration(t) ? `–${clock(t.due_at!)}` : ''}`}`;
 }
+/** A tag as a pastel pill in its own colour. */
+export function TagChip({ tag, children }: { tag: Tag; children?: ReactNode }) {
+  return (
+    <span
+      className="chip"
+      style={{ background: `color-mix(in srgb, ${tag.color ?? 'var(--faint)'} 18%, transparent)` }}
+    >
+      <TagIcon tag={tag} size={12} />
+      {displayName(tag.name)}
+      {children}
+    </span>
+  );
+}
 export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boolean; kids?: Task[] }) {
   const { look, today, now, listOf, prefs } = useData();
   const list = listOf(t);
@@ -127,22 +142,13 @@ export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boole
   if (!hideList)
     bits.push(
       <span key="l" className="row" style={{ gap: 4 }}>
-        <span className="swatch" style={{ background: list?.color ?? 'var(--faint)' }} />
-        {list?.name ?? 'Inbox'}
+        <ListIcon list={list} size={13} />
+        {list ? displayName(list.name) : 'Inbox'}
       </span>,
     );
   for (const id of t.tag_ids) {
     const tag = look.tags.get(id);
-    if (tag)
-      bits.push(
-        <span
-          key={id}
-          className="chip"
-          style={{ background: `color-mix(in srgb, ${tag.color ?? 'var(--faint)'} 26%, transparent)` }}
-        >
-          {tag.name}
-        </span>,
-      );
+    if (tag) bits.push(<TagChip key={id} tag={tag} />);
   }
   if (prefs.showDetails && t.content)
     bits.push(
@@ -167,9 +173,10 @@ export function ListPicker({
 }) {
   const { lists } = useData();
   const [q, setQ] = useState('');
-  const all = [{ id: null, name: 'Inbox', color: null, icon: null }, ...lists].filter((l) =>
-    fold(l.name).includes(fold(q)),
-  );
+  const all: { id: string | null; name: string; list?: List }[] = [
+    { id: null, name: 'Inbox' },
+    ...lists.map((list) => ({ id: list.id, name: displayName(list.name), list })),
+  ].filter((l) => fold(l.name).includes(fold(q)));
   return (
     <Popover point={point} onClose={onClose}>
       <input
@@ -194,13 +201,16 @@ export function ListPicker({
             onClose();
           }}
         >
-          <span className="swatch" style={{ background: l.color ?? 'var(--faint)' }} />
-          {l.icon} {l.name}
+          <ListIcon list={l.list} />
+          {l.name}
         </button>
       ))}
     </Popover>
   );
 }
+/** Whether a typed name means this tag, with or without the emoji its stored name may start with. */
+export const tagNamed = (t: Tag, name: string) =>
+  fold(t.name) === fold(name) || fold(displayName(t.name)) === fold(name);
 export function TagPicker({
   point,
   value,
@@ -227,7 +237,7 @@ export function TagPicker({
     set([...picked, row.id]);
     setQ('');
   };
-  const exact = tags.some((t) => fold(t.name) === fold(name));
+  const exact = tags.some((t) => tagNamed(t, name));
   return (
     <Popover point={point} onClose={onClose}>
       <input
@@ -253,8 +263,8 @@ export function TagPicker({
           aria-pressed={picked.includes(t.id)}
           onClick={() => set(picked.includes(t.id) ? picked.filter((x) => x !== t.id) : [...picked, t.id])}
         >
-          <Hash size={15} style={{ color: t.color ?? undefined }} />
-          <span className="grow">{t.name}</span>
+          <TagIcon tag={t} size={16} />
+          <span className="grow">{displayName(t.name)}</span>
           {picked.includes(t.id) && <Check size={15} />}
         </button>
       ))}

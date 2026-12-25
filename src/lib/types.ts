@@ -27,6 +27,8 @@ export type Tag = Base &
   ViewOptions & {
     parent_id: string | null;
     name: string;
+    /** Only there once an icon was picked, so other tags never depend on the column. */
+    icon?: string | null;
     color: string | null;
     pinned: boolean;
     sort_order: number;

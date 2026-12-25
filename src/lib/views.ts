@@ -1,4 +1,5 @@
 import { addDays, dayLabel, dueDay, isOverdue, startDay, touches } from './dates';
+import { displayName } from './list-icons';
 import type { FilterRule, List, Priority, Section, Tag, Task } from './types';
 
 export type Group = { key: string; title: string; tasks: Task[]; tone?: 'late'; drop?: Partial<Task> };
@@ -132,7 +133,7 @@ export function groupTasks(
       rest
         .filter((t) => (look.lists.has(t.list_id ?? '') ? t.list_id : null) === id)
         .forEach((t) =>
-          add(id ?? 'inbox', look.lists.get(id ?? '')?.name ?? 'Inbox', t, {
+          add(id ?? 'inbox', id ? displayName(look.lists.get(id)!.name) : 'Inbox', t, {
             drop: { list_id: id, section_id: null },
           }),
         );
@@ -141,7 +142,7 @@ export function groupTasks(
     for (const tag of [...look.tags.values()].sort((a, b) => a.sort_order - b.sort_order))
       rest
         .filter((t) => t.tag_ids[0] === tag.id)
-        .forEach((t) => add(tag.id, tag.name, t, { drop: { tag_ids: [tag.id] } }));
+        .forEach((t) => add(tag.id, displayName(tag.name), t, { drop: { tag_ids: [tag.id] } }));
     rest
       .filter((t) => !look.tags.has(t.tag_ids[0] ?? ''))
       .forEach((t) => add('none', 'No tags', t, { drop: { tag_ids: [] } }));

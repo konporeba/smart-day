@@ -231,28 +231,56 @@ export function Seg<T extends string>({
     </div>
   );
 }
+/** A page's heading: a small line in mono above it, and a highlighter stroke under the words that matter. */
+export function Title({
+  kicker,
+  title,
+  mark = title,
+  icon,
+}: {
+  kicker?: string;
+  title: string;
+  /** The part of `title` to highlight. */
+  mark?: string;
+  icon?: ReactNode;
+}) {
+  const from = title.lastIndexOf(mark);
+  return (
+    <div className="titles">
+      {kicker && <p className="kicker">{kicker}</p>}
+      <h1>
+        {icon}
+        <span>
+          {title.slice(0, from)}
+          <mark key={title}>{mark}</mark>
+          {title.slice(from + mark.length)}
+        </span>
+      </h1>
+    </div>
+  );
+}
 export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="empty">
-      {icon}
+      <span className="disc">{icon}</span>
       <h2>{title}</h2>
       {children && <p>{children}</p>}
     </div>
   );
 }
 export const COLORS = [
-  '#c2452f',
-  '#d8762a',
-  '#cf9a1d',
-  '#7c9a3c',
-  '#2f8f6b',
-  '#2d8a96',
-  '#3f74a8',
-  '#5a62c4',
-  '#8a55b5',
-  '#b84f86',
-  '#8a6b52',
-  '#7a857d',
+  '#f06a82',
+  '#f59a5b',
+  '#e8b931',
+  '#8dbb4a',
+  '#3fbf85',
+  '#2bb8a6',
+  '#5b9bf0',
+  '#7b82f0',
+  '#9b7cf0',
+  '#ec7fb4',
+  '#b98a6b',
+  '#98a0b3',
 ];
 export function ColorPick({
   value,
@@ -273,7 +301,7 @@ export function ColorPick({
           style={{
             width: 28,
             height: 28,
-            borderRadius: 9,
+            borderRadius: 99,
             background: c ?? 'transparent',
             border: `2px solid ${value === c ? 'var(--ink)' : (c ?? 'var(--line)')}`,
           }}
@@ -282,7 +310,7 @@ export function ColorPick({
       <input
         type="color"
         aria-label="Custom colour"
-        value={value ?? '#1f5c4d'}
+        value={value ?? '#0f766e'}
         onChange={(e) => onChange(e.target.value)}
         style={{ width: 34, height: 28, padding: 0, border: 0, background: 'none' }}
       />

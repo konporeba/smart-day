@@ -5,11 +5,13 @@ import {
   Hourglass,
   Leaf,
   ListTodo,
+  Moon,
   PartyPopper,
   Plus,
   RefreshCw,
   Search,
   Settings,
+  Sun,
   TrendingUp,
 } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
@@ -20,6 +22,7 @@ import { Palette } from './components/palette';
 import { QuickAdd } from './components/quick-add';
 import { ReminderCards } from './components/reminder-cards';
 import { DataProvider, useData } from './data';
+import { toggleScheme, useAppearance } from './lib/appearance-store';
 import { redo, undo } from './lib/store';
 import { getSyncState, onSyncState, sync } from './lib/sync';
 import { layersOpen, Modal, toast, Toaster } from './ui';
@@ -65,6 +68,7 @@ function Shell() {
   const [find, setFind] = useState(false);
   const [add, setAdd] = useState(false);
   const s = useSyncExternalStore(onSyncState, getSyncState);
+  const { scheme } = useAppearance();
   const f = prefs.features;
   const links = (
     [
@@ -146,29 +150,28 @@ function Shell() {
           : s.phase === 'syncing'
             ? 'Syncing'
             : 'Synced';
-  const link = ([to, name, icon]: [string, string, ReactNode, boolean], text = false) => (
+  const link = ([to, name, icon]: [string, string, ReactNode, boolean]) => (
     <NavLink
       key={to}
       to={to}
-      title={name}
-      aria-label={name}
       className={({ isActive }) =>
         isActive || (to.startsWith('/tasks') && location.pathname.startsWith('/tasks')) ? 'active' : ''
       }
     >
       {icon}
-      {text && name}
+      {name}
     </NavLink>
   );
   return (
     <div className="shell">
       <nav className="rail" aria-label="Main">
         <img src="/icon.svg" alt="SmartDay" />
-        {links.map((l) => link(l))}
-        <button aria-label="Search" title="Search (⌘K)" onClick={() => setFind(true)}>
-          <Search size={21} />
-        </button>
+        {links.map(link)}
         <span className="gap" />
+        <button title="Search (⌘K)" onClick={() => setFind(true)}>
+          <Search size={21} />
+          Search
+        </button>
         <button
           aria-label={status}
           title={status}
@@ -178,13 +181,22 @@ function Shell() {
           }}
         >
           {s.phase === 'offline' ? (
-            <CloudOff size={20} />
+            <CloudOff size={21} />
           ) : (
-            <RefreshCw size={19} style={{ opacity: s.phase === 'syncing' ? 0.5 : 1 }} />
+            <RefreshCw size={21} style={{ opacity: s.phase === 'syncing' ? 0.5 : 1 }} />
           )}
           {(s.pending > 0 || s.phase === 'error') && (
             <span className={`dot${s.phase === 'error' ? ' bad' : ''}`} />
           )}
+          Sync
+        </button>
+        <button
+          aria-label={`Switch to ${scheme === 'dark' ? 'light' : 'dark'}`}
+          title={`Switch to ${scheme === 'dark' ? 'light' : 'dark'}`}
+          onClick={toggleScheme}
+        >
+          {scheme === 'dark' ? <Sun size={21} /> : <Moon size={21} />}
+          {scheme === 'dark' ? 'Light' : 'Dark'}
         </button>
         {link(['/settings', 'Settings', <Settings key="i" size={21} />, true])}
       </nav>
@@ -194,7 +206,7 @@ function Shell() {
         </Suspense>
       </main>
       <nav className="bar" aria-label="Main">
-        {links.slice(0, 4).map((l) => link(l, true))}
+        {links.slice(0, 4).map(link)}
         <button onClick={() => setFind(true)}>
           <Search size={21} />
           {s.phase === 'error' && <span className="dot bad" />}More

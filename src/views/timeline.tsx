@@ -90,7 +90,8 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
             display: 'flex',
             position: 'sticky',
             top: 0,
-            background: 'var(--paper)',
+            background: 'color-mix(in srgb, var(--card) 80%, transparent)',
+            backdropFilter: 'blur(10px)',
             zIndex: 2,
             borderBottom: '1px solid var(--line)',
           }}

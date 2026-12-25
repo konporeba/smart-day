@@ -10,6 +10,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 - **Repeats and reminders:** daily to yearly rules, workdays, chosen dates, repeat after completion, several reminders per task, snooze, push notifications when the app is closed.
 - **Calendar:** day, 3 days, week, month, year and agenda. Drag to move or resize.
 - **Matrix, habits, focus, big days, progress, recap.**
+- **Light and dark:** light from 07:00 and dark from 19:00 by default. Change the times, or choose always light, always dark or the device's own setting, under Settings, Look. The sun and moon button switches until the next scheduled change. Each device keeps its own choice.
 - **Import and backup:** imports a TickTick backup; saves and restores everything as one file; exports tasks as CSV.
 
 ## How it works
@@ -24,6 +25,11 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 | Server that sends push notifications | `server/`, built into `supabase/functions/remind/` |
 | Database tables and access rules | `supabase/migrations/` |
 | TickTick import | `src/lib/ticktick.ts`, `src/views/import.tsx` |
+| Colours, type and shapes (the Daylight design system, shared with Kairos) | `src/styles.css` |
+| Light and dark by time of day | `src/lib/appearance.ts`; `public/theme.js` repeats the rule for the first paint |
+| Icons for lists and tags | `src/lib/list-icons.ts`, `src/components/item-icon.tsx` |
+
+Lists and tags show an interface icon: the one picked in their editor, else one guessed from an emoji or a word in the name. Stored names and emoji are left as they are, because a later TickTick import finds lists and tags by them.
 
 Every change is saved on the device first, then sent to Supabase. When two devices change the same task, each field keeps its latest value. All rows are private to their owner through row-level security.
 
@@ -50,6 +56,8 @@ npm test
 ```bash
 npm run deploy
 ```
+
+Apply new files in `supabase/migrations/` to the database before deploying: an app that sends a column the database does not have cannot sync.
 
 `npm run deploy` builds the app and publishes it to Cloudflare Workers. After changing `server/` or `src/lib/reminders.ts`, run `npm run build:remind` and deploy the `remind` function to Supabase.
 

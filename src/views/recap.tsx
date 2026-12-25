@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useData } from '@/data';
 import { addDays, dayKey, dayLabel, fromDay, startDay, startOfWeek } from '@/lib/dates';
 import { db } from '@/lib/db';
+import { displayName } from '@/lib/list-icons';
 import { Seg, toast } from '@/ui';
 
 const RANGES = [
@@ -55,7 +56,7 @@ export function Recap() {
     lines.push(
       '',
       `Done, ${dayLabel(day, today)}`,
-      ...rows.map((t) => `- ${t.title}${listOf(t) ? ` (${listOf(t)!.name})` : ''}`),
+      ...rows.map((t) => `- ${t.title}${listOf(t) ? ` (${displayName(listOf(t)!.name)})` : ''}`),
     );
   const left = tasks.filter((t) => mine(t) && t.kind !== 'note' && startDay(t) && startDay(t)! <= to);
   if (open && left.length)
@@ -75,7 +76,7 @@ export function Recap() {
           <option value="">Every list</option>
           {[...look.lists.values()].map((l) => (
             <option key={l.id} value={l.id}>
-              {l.name}
+              {displayName(l.name)}
             </option>
           ))}
         </select>

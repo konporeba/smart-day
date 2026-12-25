@@ -169,6 +169,14 @@ describe('the plan', () => {
     expect(tasks(p)).toHaveLength(3);
     expect(tasks(p)[0]).toMatchObject({ list_id: 'L', tag_ids: [expect.any(String), 'T'] });
   });
+  it('still knows a list whose emoji was replaced by a picked icon', () => {
+    const p = plan(file({ 'List Name': '🏠Home', Title: 'a', taskId: '1' }), null, {
+      ...here,
+      lists: [{ id: 'L', name: 'Home', icon: 'rocket' }] as never,
+    });
+    expect(p.changes.filter((c) => c.table === 'lists')).toEqual([]);
+    expect(tasks(p)[0]!.list_id).toBe('L');
+  });
   it('makes sections only where a list really has several', () => {
     const p = plan(
       file(

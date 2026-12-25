@@ -20,6 +20,7 @@ import { marked } from 'marked';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '@/data';
 import { build, db, newId } from '@/lib/db';
+import { displayName } from '@/lib/list-icons';
 import { commit, create, remove, update, write } from '@/lib/store';
 import { supabase } from '@/lib/sync';
 import { convertKind, setMany } from '@/lib/tasks';
@@ -27,7 +28,8 @@ import type { ChecklistItem, Priority, Task } from '@/lib/types';
 import { PRIORITIES, sortTasks } from '@/lib/views';
 import { at, Menu, type Point, toast } from '@/ui';
 import { DatePicker } from './date-picker';
-import { ListPicker, pColor, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
+import { ListIcon } from './item-icon';
+import { ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
 import { moveToList } from '@/lib/tasks';
 
 type Open = {
@@ -287,19 +289,14 @@ function Editor({
             .map((x) => look.tags.get(x))
             .filter((x) => !!x)
             .map((tag) => (
-              <span
-                key={tag.id}
-                className="chip"
-                style={{ background: `color-mix(in srgb, ${tag.color ?? 'var(--faint)'} 26%, transparent)` }}
-              >
-                {tag.name}
+              <TagChip key={tag.id} tag={tag}>
                 <button
-                  aria-label={`Remove ${tag.name}`}
+                  aria-label={`Remove ${displayName(tag.name)}`}
                   onClick={() => save({ tag_ids: t.tag_ids.filter((x) => x !== tag.id) })}
                 >
                   <X size={12} />
                 </button>
-              </span>
+              </TagChip>
             ))}
           <button className="chip" onClick={show('tags')}>
             <Hash size={13} />
@@ -320,8 +317,8 @@ function Editor({
         }}
       >
         <button className="chip" onClick={show('list')}>
-          <span className="swatch" style={{ background: list?.color ?? 'var(--faint)' }} />
-          {list?.name ?? 'Inbox'}
+          <ListIcon list={list} size={14} />
+          {list ? displayName(list.name) : 'Inbox'}
         </button>
         <span className="grow" />
         <button

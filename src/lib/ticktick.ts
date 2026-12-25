@@ -1,6 +1,7 @@
 import type { Prefs } from '@/data';
 import { addDays, allDayIso, daysBetween } from './dates';
 import { build, stableId } from './db';
+import { isIconName } from './list-icons';
 import { dayIn, safeZone } from './reminders';
 import { reminderMinutes, reminderText, ruleParts } from './recurrence';
 import type { Change } from './store';
@@ -354,6 +355,8 @@ export function planImport(
 
   const known = new Map((extras?.lists ?? []).map((l) => [lower(l.name), l]));
   const mine = new Map(here.lists.map((l) => [lower(`${l.icon ?? ''}${l.name}`), l.id]));
+  // An interface icon picked here took the place of the emoji, so those lists are known by name alone.
+  const repicked = new Map(here.lists.filter((l) => isIconName(l.icon)).map((l) => [lower(l.name), l.id]));
   const names = [
     ...new Set([...rows.map((r) => r.list), ...(extras?.lists ?? []).map((l) => l.name)]),
   ].filter((n) => !isInbox(n));
@@ -364,7 +367,10 @@ export function planImport(
     const x = known.get(lower(name));
     const first = rows.find((r) => r.list === name);
     const look = splitIcon(name);
-    const had = mine.get(lower(`${look.icon ?? ''}${look.name}`)) ?? mine.get(lower(name));
+    const had =
+      mine.get(lower(`${look.icon ?? ''}${look.name}`)) ??
+      mine.get(lower(name)) ??
+      repicked.get(lower(look.name));
     const id = had ?? own(x?.id ?? lower(name), 'list');
     listId.set(name, id);
     let folder_id: string | null = null;

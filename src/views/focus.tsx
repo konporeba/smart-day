@@ -204,13 +204,17 @@ export function FocusPage() {
         </button>
         <div className="dial" role="timer" aria-label={`${PHASE[shown.phase]}, ${digits}`}>
           <svg viewBox="0 0 100 100" aria-hidden>
+            <linearGradient id="dial" x1="1" x2="0">
+              <stop offset="0" stopColor="var(--chart)" />
+              <stop offset="1" stopColor="var(--q2)" />
+            </linearGradient>
             <circle cx="50" cy="50" r={R} fill="none" stroke="var(--line)" strokeWidth="3" />
             <circle
               cx="50"
               cy="50"
               r={R}
               fill="none"
-              stroke={shown.phase === 'work' ? 'var(--chart)' : 'var(--sun)'}
+              stroke={shown.phase === 'work' ? 'url(#dial)' : 'var(--sun)'}
               strokeWidth="3.6"
               strokeLinecap="round"
               strokeDasharray={`${around * part} ${around}`}
@@ -290,12 +294,12 @@ export function FocusPage() {
         createPortal(
           <div
             style={{
-              font: '700 34px ui-rounded, system-ui',
+              font: '650 34px Geist, system-ui',
               display: 'grid',
               placeItems: 'center',
               height: '100vh',
               margin: -8,
-              background: '#1f5c4d',
+              background: '#151a2d',
               color: '#fff',
               textAlign: 'center',
             }}
