@@ -1,0 +1,94 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { allDayIso } from '@/lib/dates';
+import { build, db } from '@/lib/db';
+import { undo } from '@/lib/store';
+import { close, convertKind, duplicate, moveToList, setParent, trash } from '@/lib/tasks';
+import type { Task } from '@/lib/types';
+import { batches } from '@/lib/sync';
+import { DEFAULT_QUADRANTS, groupTasks, matchesRule, nest, quadrantOf, sortTasks } from '@/lib/views';
+
+const today = '2026-12-25';
+const now = new Date(2026, 11, 25, 10);
+const on = (day: string | null, more: Partial<Task> = {}) => build('tasks', { ...(day && { start_at: allDayIso(day), due_at: allDayIso(day) }), ...more });
+const look = { lists: new Map(), tags: new Map(), sections: [], today };
+const get = async (id: string) => (await db.rows('tasks').get(id))!;
+beforeEach(async () => { await db.rows('tasks').clear(); await db.outbox.clear(); });
+
+describe('views', () => {
+  it('groups by date, with overdue first and undated last', () => {
+    const g = groupTasks([on(null), on('2027-03-01'), on('2026-12-26'), on(today), on('2026-12-20')], 'date', look);
+    expect(g.map((x) => x.title)).toEqual(['Overdue', 'Today', 'Tomorrow', 'Later', 'No date']);
+  });
+  it('shows a task that spans today under Today', () => {
+    expect(groupTasks([build('tasks', { start_at: allDayIso('2026-12-20'), due_at: allDayIso('2026-12-31') })], 'date', look)[0]!.title).toBe('Today');
+  });
+  it('puts every task in exactly one default quadrant', () => {
+    for (const priority of [0, 1, 3, 5] as const) for (const day of [null, '2026-12-20', today, '2026-12-26', '2027-05-01'])
+      expect(quadrantOf(on(day, { priority }), DEFAULT_QUADRANTS, today)).toBe((priority >= 3 ? 0 : 2) + (day && day <= today ? 0 : 1));
+  });
+  it('matches filters with all or any', () => {
+    const t = on(today, { title: 'Łódź trip', priority: 5, list_id: 'a' });
+    expect(matchesRule(t, { priorities: [5], dates: ['today'], lists: ['a'] }, today, undefined, now)).toBe(true);
+    expect(matchesRule(t, { priorities: [1], dates: ['today'] }, today, undefined, now)).toBe(false);
+    expect(matchesRule(t, { match: 'any', priorities: [1], dates: ['today'] }, today, undefined, now)).toBe(true);
+    expect(matchesRule(t, { keyword: 'lodz' }, today, undefined, now)).toBe(true);
+    expect(matchesRule(t, { tags: ['parent'] }, today, () => ['child'], now)).toBe(false);
+  });
+  it('sorts pinned tasks first', () => {
+    expect(sortTasks([on(today, { title: 'b', priority: 5 }), on(null, { title: 'a', pinned: true })], 'priority', look)[0]!.title).toBe('a');
+  });
+  it('keeps a subtask visible when its parent is not shown', () => {
+    expect(nest([on(today, { parent_id: 'elsewhere' })]).top).toHaveLength(1);
+  });
+});
+
+describe('task actions', () => {
+  it('leaves a finished copy when a repeating task is completed, and undoes both', async () => {
+    const t = on(today, { title: 'Pills', repeat_rule: 'FREQ=DAILY;INTERVAL=1' });
+    await db.rows('tasks').add(t);
+    await close([t], 2, now);
+    const all = await db.rows('tasks').toArray();
+    expect(all).toHaveLength(2);
+    expect((await get(t.id)).start_at).toBe(allDayIso('2026-12-26'));
+    expect(all.find((x) => x.id !== t.id)).toMatchObject({ status: 2, repeat_rule: null, start_at: allDayIso(today) });
+    await undo();
+    expect((await get(t.id)).start_at).toBe(allDayIso(today));
+    expect((await db.rows('tasks').toArray()).filter((x) => !x.deleted_at)).toHaveLength(1);
+  });
+  it('completes, moves and trashes subtasks with their parent', async () => {
+    const parent = on(null); const child = on(null, { parent_id: parent.id }); const grand = on(null, { parent_id: child.id });
+    await db.rows('tasks').bulkAdd([parent, child, grand]);
+    await moveToList([parent], 'L');
+    expect((await get(grand.id)).list_id).toBe('L');
+    await close([await get(parent.id)], 2, now);
+    expect((await get(grand.id)).status).toBe(2);
+    await trash([await get(parent.id)]);
+    expect((await get(grand.id)).deleted_at).toBeTruthy();
+  });
+  it('refuses loops', async () => {
+    const parent = on(null); const child = on(null, { parent_id: parent.id });
+    await db.rows('tasks').bulkAdd([parent, child]);
+    expect(await setParent(parent, child)).toMatch(/inside itself/);
+  });
+  it('duplicates a task with its subtasks', async () => {
+    const parent = on(null, { title: 'P' }); const child = on(null, { parent_id: parent.id });
+    await db.rows('tasks').bulkAdd([parent, child]);
+    const id = await duplicate(parent);
+    expect(await db.rows('tasks').where('parent_id').equals(id).count()).toBe(1);
+  });
+  it('turns text into a checklist and back', () => {
+    const t = on(null, { content: '- [x] one\ntwo' });
+    const c = convertKind(t, 'checklist');
+    expect(c.items!.map((i) => [i.title, i.done])).toEqual([['one', true], ['two', false]]);
+    expect(convertKind({ ...t, ...c }, 'text').content).toBe('- [x] one\n- [ ] two');
+  });
+});
+
+it('sends one merged patch per row and never mixes column sets', () => {
+  const b = batches([
+    { table: 'tasks', id: '1', patch: { title: 'a' } }, { table: 'tasks', id: '1', patch: { title: 'b', priority: 1 } },
+    { table: 'tasks', id: '2', patch: { title: 'c' } }, { table: 'tasks', id: '3', patch: { title: 'd' } },
+  ]);
+  expect(b.map((x) => x.rows)).toEqual([[{ id: '1', title: 'b', priority: 1 }], [{ id: '2', title: 'c' }, { id: '3', title: 'd' }]]);
+});
