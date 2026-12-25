@@ -1,0 +1,64 @@
+# SmartDay
+
+A personal day planner: tasks, calendar, priority matrix, habits, focus timer and countdowns in one app. It runs in the browser on a computer or a phone, works offline, and syncs between devices.
+
+Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved email addresses.
+
+## What it does
+
+- **Tasks:** lists, folders, sections, tags (nested), saved filters, subtasks, checklists, notes, priorities, progress, comments, files, templates, history, Trash and undo. List, board and timeline views. Dates can be typed in English or Polish ("tomorrow 9:15", "jutro o 15").
+- **Repeats and reminders:** daily to yearly rules, workdays, chosen dates, repeat after completion, several reminders per task, snooze, push notifications when the app is closed.
+- **Calendar:** day, 3 days, week, month, year and agenda. Drag to move or resize.
+- **Matrix, habits, focus, big days, progress, recap.**
+- **Import and backup:** imports a TickTick backup; saves and restores everything as one file; exports tasks as CSV.
+
+## How it works
+
+| Part | Where |
+| --- | --- |
+| App (React, TypeScript, Vite) | `src/` |
+| Local database and list of unsent changes (Dexie) | `src/lib/db.ts`, `src/lib/store.ts` |
+| Sync with Supabase | `src/lib/sync.ts` |
+| Offline cache and notifications | `src/sw.ts` |
+| Reminder logic shared by app and server | `src/lib/reminders.ts` |
+| Server that sends push notifications | `server/`, built into `supabase/functions/remind/` |
+| Database tables and access rules | `supabase/migrations/` |
+| TickTick import | `src/lib/ticktick.ts`, `src/views/import.tsx` |
+
+Every change is saved on the device first, then sent to Supabase. When two devices change the same task, each field keeps its latest value. All rows are private to their owner through row-level security.
+
+## Working on it
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:5199/?demo to try it with made-up data and no account (development only).
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run deploy
+```
+
+`npm run deploy` builds the app and publishes it to Cloudflare Workers. After changing `server/` or `src/lib/reminders.ts`, run `npm run build:remind` and deploy the `remind` function to Supabase.
+
+The address and key in `.env` are the public ones that every browser receives. Exports from other apps go in `import-data/`, which Git ignores.
+
+## Letting someone sign up
+
+Add their address in the Supabase SQL editor:
+
+```sql
+insert into private.allowed_emails values ('name@example.com');
+```
