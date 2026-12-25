@@ -53,15 +53,21 @@ npm run typecheck
 npm test
 ```
 
+The address and key in `.env` are the public ones that every browser receives. Exports from other apps go in `import-data/`, which Git ignores.
+
+### Putting it live
+
+Every merge to `main` is built and published by Cloudflare. The connection is set in the Cloudflare dashboard, on the `smartday` Worker under Settings, Builds: repository `konporeba/SmartDay`, branch `main`, build command `npm run build`, deploy command `npx wrangler deploy`. The build's log is there too.
+
+Apply new files in `supabase/migrations/` to the database before merging: an app that sends a column the database does not have cannot sync.
+
+To publish by hand from a computer that is signed in to Cloudflare:
+
 ```bash
 npm run deploy
 ```
 
-Apply new files in `supabase/migrations/` to the database before deploying: an app that sends a column the database does not have cannot sync.
-
-`npm run deploy` builds the app and publishes it to Cloudflare Workers. After changing `server/` or `src/lib/reminders.ts`, run `npm run build:remind` and deploy the `remind` function to Supabase.
-
-The address and key in `.env` are the public ones that every browser receives. Exports from other apps go in `import-data/`, which Git ignores.
+After changing `server/` or `src/lib/reminders.ts`, run `npm run build:remind` and deploy the `remind` function to Supabase.
 
 ## Letting someone sign up
 
