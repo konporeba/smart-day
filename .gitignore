@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.wrangler
+.DS_Store
+.env.local
+*.log
+# Personal data exported from other apps: never commit
+/import-data
