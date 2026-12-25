@@ -1,5 +1,5 @@
 import { RRule } from 'rrule';
-import { addDays, dayKey, daysBetween, fromDay, moveToDay, startDay, startOfWeek, toLocal, weekday } from './dates';
+import { addDays, dayKey, daysBetween, moveToDay, startDay, startOfWeek, weekday } from './dates';
 import type { Task } from './types';
 
 const CODES = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
@@ -57,6 +57,8 @@ export function daysWithin(rule: string, start: string, from: string, to: string
   return out;
 }
 
+/** A one-off extra reminder; it goes away when the task moves to its next date. */
+export const isSnooze = (r: string) => r.startsWith('SNOOZE:');
 /** What a repeating task becomes when this occurrence is completed; null when it was the last one. */
 export function advance(t: Task, now = new Date()): Partial<Task> | null {
   if (!t.repeat_rule) return null;
@@ -69,7 +71,7 @@ export function advance(t: Task, now = new Date()): Partial<Task> | null {
   if (!day) return null;
   return {
     ...moveToDay(t, day), progress: 0,
-    items: t.items.map((i) => ({ ...i, done: false })),
+    items: t.items.map((i) => ({ ...i, done: false })), reminders: t.reminders.filter((r) => !isSnooze(r)),
     ...(count !== null && { repeat_rule: ruleText({ ...p, COUNT: String(count - 1) }) }),
   };
 }
@@ -111,7 +113,7 @@ export function habitDue(rule: string, start: string | null, day: string): boole
 // --- Reminders: an offset from the start (or, for all-day tasks, from midnight of that day) ------
 /** Minutes from the anchor; negative is before. Reads -PT5M, P0DT9H0M0S, TRIGGER:-P1DT15H… */
 export function reminderMinutes(trigger: string): number | null {
-  const m = /^(?:TRIGGER(?:;RELATED=(?:START|END))?:)?(-)?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(trigger.trim());
+  const m = /^(?:TRIGGER(?:;RELATED=(?:START|END))?:|SNOOZE:)?(-)?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(trigger.trim());
   if (!m) return null;
   const n = (i: number) => Number(m[i] ?? 0);
   const total = n(2) * 10080 + n(3) * 1440 + n(4) * 60 + n(5) + n(6) / 60;
@@ -124,6 +126,7 @@ export function reminderText(minutes: number): string {
 export function describeReminder(trigger: string, allDay: boolean): string {
   const m = reminderMinutes(trigger);
   if (m === null) return trigger;
+  if (isSnooze(trigger)) return 'Snoozed';
   if (allDay) {
     const days = -Math.floor(m / 1440);
     const at = ((m % 1440) + 1440) % 1440;
@@ -134,15 +137,4 @@ export function describeReminder(trigger: string, allDay: boolean): string {
   const a = Math.abs(m);
   const [n, unit] = a % 1440 === 0 ? [a / 1440, 'day'] : a % 60 === 0 ? [a / 60, 'hour'] : [a, 'minute'];
   return `${n} ${unit}${n === 1 ? '' : 's'} ${m < 0 ? 'before' : 'after'}`;
-}
-export function reminderTimes(t: Pick<Task, 'start_at' | 'due_at' | 'all_day' | 'floating' | 'reminders'>): Date[] {
-  if (!t.start_at) return [];
-  const anchor = t.all_day ? fromDay(startDay(t)!) : toLocal(t.start_at, t);
-  return t.reminders.flatMap((r) => {
-    const m = reminderMinutes(r);
-    if (m === null) return [];
-    const d = new Date(anchor);
-    d.setMinutes(d.getMinutes() + m);
-    return [d];
-  });
 }

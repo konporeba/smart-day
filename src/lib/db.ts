@@ -23,7 +23,9 @@ export class SmartDayDB extends Dexie {
     return this.table(name);
   }
 }
-export const db = new SmartDayDB();
+/** The made-up demo data keeps to its own database, so it can never reach a real account. */
+const demo = import.meta.env?.DEV && typeof sessionStorage !== 'undefined' && (location.search.includes('demo') || sessionStorage.getItem('demo') === '1');
+export const db = new SmartDayDB(demo ? 'smartday-demo' : 'smartday');
 export const newId = () => crypto.randomUUID();
 
 /** The same words always give the same id, so two offline devices agree on "this habit, this day". */

@@ -2,8 +2,10 @@ import { CalendarDays, CloudOff, Grid2x2, Hourglass, Leaf, ListTodo, PartyPopper
 import { lazy, type ReactNode, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthGate } from './auth';
+import { FocusEngine } from './components/focus-run';
 import { Palette } from './components/palette';
 import { QuickAdd } from './components/quick-add';
+import { ReminderCards } from './components/reminder-cards';
 import { DataProvider, useData } from './data';
 import { redo, undo } from './lib/store';
 import { getSyncState, onSyncState, sync } from './lib/sync';
@@ -13,8 +15,12 @@ import { TasksPage } from './views/tasks';
 const CalendarPage = lazy(async () => ({ default: (await import('./views/calendar')).CalendarPage }));
 const MatrixPage = lazy(async () => ({ default: (await import('./views/matrix')).MatrixPage }));
 const HabitsPage = lazy(async () => ({ default: (await import('./views/habits')).HabitsPage }));
+const FocusPage = lazy(async () => ({ default: (await import('./views/focus')).FocusPage }));
+const CountdownsPage = lazy(async () => ({ default: (await import('./views/countdowns')).CountdownsPage }));
+const StatsPage = lazy(async () => ({ default: (await import('./views/stats')).StatsPage }));
+const SettingsPage = lazy(async () => ({ default: (await import('./views/settings')).SettingsPage }));
 export function App() {
-  return <AuthGate>{(userId) => <DataProvider userId={userId}><Routes><Route element={<Shell />}><Route path="/tasks/:scope" element={<TasksPage />} /><Route path="/calendar" element={<CalendarPage />} /><Route path="/matrix" element={<MatrixPage />} /><Route path="/habits" element={<HabitsPage />} /><Route path="*" element={<Navigate to="/tasks/today" replace />} /></Route></Routes><Toaster /></DataProvider>}</AuthGate>;
+  return <AuthGate>{(userId) => <DataProvider userId={userId}><Routes><Route element={<Shell />}><Route path="/tasks/:scope" element={<TasksPage />} /><Route path="/calendar" element={<CalendarPage />} /><Route path="/matrix" element={<MatrixPage />} /><Route path="/habits" element={<HabitsPage />} /><Route path="/focus" element={<FocusPage />} /><Route path="/countdowns" element={<CountdownsPage />} /><Route path="/stats" element={<StatsPage />} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<Navigate to="/tasks/today" replace />} /></Route></Routes><FocusEngine /><ReminderCards /><Toaster /></DataProvider>}</AuthGate>;
 }
 function Shell() {
   const { prefs } = useData();

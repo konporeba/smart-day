@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 import { today as todayKey } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { write } from '@/lib/store';
+import type { Run } from '@/lib/focus';
 import type { Filter, Folder, List, Priority, Section, Tag, Task, ViewOptions } from '@/lib/types';
 import { DEFAULT_QUADRANTS, type Lookup, type Quadrant } from '@/lib/views';
 
@@ -17,6 +18,7 @@ export type Prefs = {
   dateWords: boolean; keepDateText: boolean; showDetails: boolean; showDone: boolean; quadrants: Quadrant[];
   views: Record<string, Partial<ViewOptions>>; pomo: { work: number; short: number; long: number; every: number; auto: boolean; sound: string };
   calendar: { view: string; showDone: boolean; showHabits: boolean; showFocus: boolean; from: number; to: number };
+  run: Run | null; timeZone: string; daily: string | null; habitNudges: boolean;
 };
 export const DEFAULT_PREFS: Prefs = {
   theme: 'system', text: 'normal', weekStart: 0, weekNumbers: true, completionSound: true,
@@ -25,9 +27,20 @@ export const DEFAULT_PREFS: Prefs = {
   defaultList: null, defaultDate: 'none', defaultMinutes: 30, defaultPriority: 0, defaultTags: [], timedReminders: ['PT0S'], allDayReminders: [],
   addTo: 'top', overdueAt: 'top', dateWords: true, keepDateText: false, showDetails: true, showDone: false, quadrants: DEFAULT_QUADRANTS, views: {},
   pomo: { work: 25, short: 5, long: 15, every: 4, auto: false, sound: 'none' }, calendar: { view: 'week', showDone: true, showHabits: false, showFocus: false, from: 0, to: 24 },
+  run: null, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, daily: null, habitNudges: true,
 };
+let saving: Promise<unknown> = Promise.resolve();
+/** One at a time, so two quick changes never overwrite each other. */
+export function savePrefs(userId: string, p: Partial<Prefs> | ((now: Partial<Prefs>) => Partial<Prefs>)): Promise<void> {
+  const next = saving.then(async () => {
+    const now = ((await db.rows('preferences').get(userId))?.data ?? {}) as Partial<Prefs>;
+    await write([{ table: 'preferences', id: userId, patch: { data: { ...now, ...(typeof p === 'function' ? p(now) : p) } } }]);
+  });
+  saving = next.catch(() => {});
+  return next;
+}
 export type Data = {
-  userId: string; today: string; now: number; prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void;
+  userId: string; today: string; now: number; prefs: Prefs; setPrefs: (p: Partial<Prefs> | ((now: Partial<Prefs>) => Partial<Prefs>)) => Promise<void>;
   folders: Folder[]; lists: List[]; allLists: List[]; sections: Section[]; tags: Tag[]; filters: Filter[]; tasks: Task[];
   look: Lookup; childTags: (id: string) => string[]; listOf: (t: Pick<Task, 'list_id'>) => List | undefined;
 };
@@ -57,7 +70,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     for (const t of rest.tags) if (t.parent_id) kids.set(t.parent_id, [...(kids.get(t.parent_id) ?? []), t.id]);
     return {
       ...rest, allLists, lists: allLists.filter((l) => !l.archived_at), tasks: open.filter((t) => !shut.has(t.list_id ?? '')), userId, today, now, prefs,
-      setPrefs: (p) => { void db.rows('preferences').get(userId).then((r) => write([{ table: 'preferences', id: userId, patch: { data: { ...r?.data, ...p } } }])); },
+      setPrefs: (p) => savePrefs(userId, p),
       look: { lists: byId, tags: new Map(rest.tags.map((t) => [t.id, t])), sections: rest.sections, today },
       childTags: (id) => kids.get(id) ?? [], listOf: (t) => byId.get(t.list_id ?? ''),
     };

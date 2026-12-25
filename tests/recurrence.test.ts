@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { allDayIso, isoWeek, moveToDay } from '@/lib/dates';
 import { build } from '@/lib/db';
-import { advance, daysWithin, describeRule, habitDue, nextDay, reminderMinutes, reminderText, reminderTimes } from '@/lib/recurrence';
+import { advance, daysWithin, describeRule, habitDue, nextDay, reminderMinutes, reminderText } from '@/lib/recurrence';
+import { reminderAt } from '@/lib/reminders';
 
 const task = (day: string, rule: string, more = {}) =>
   build('tasks', { start_at: allDayIso(day), due_at: allDayIso(day), repeat_rule: rule, ...more });
@@ -66,7 +67,8 @@ describe('reminders', () => {
     for (const m of [-5, 0, 540, -9540]) expect(reminderMinutes(reminderText(m))).toBe(m);
   });
   it('places all-day reminders on the local clock', () => {
-    const [at] = reminderTimes({ start_at: allDayIso('2026-12-25'), due_at: allDayIso('2026-12-25'), all_day: true, floating: false, reminders: ['TRIGGER:P0DT9H0M0S'] });
-    expect([at!.getDate(), at!.getHours()]).toEqual([25, 9]);
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const at = new Date(reminderAt({ start_at: allDayIso('2026-12-25'), all_day: true, floating: false }, 'TRIGGER:P0DT9H0M0S', zone)!);
+    expect([at.getDate(), at.getHours()]).toEqual([25, 9]);
   });
 });

@@ -1,6 +1,8 @@
 import type { Session } from '@supabase/supabase-js';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { startSync, supabase } from '@/lib/sync';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { type FormEvent, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { db } from '@/lib/db';
+import { claimDevice, getSyncState, onSyncState, startSync, supabase, sync } from '@/lib/sync';
 
 /** Signed in once per device; afterwards the app opens offline from the saved session. */
 export function AuthGate({ children }: { children: (userId: string) => ReactNode }) {
@@ -12,14 +14,30 @@ export function AuthGate({ children }: { children: (userId: string) => ReactNode
     return () => data.subscription.unsubscribe();
   }, []);
   const id = session?.user.id;
-  useEffect(() => (id ? startSync() : undefined), [id]);
+  const [ready, setReady] = useState('');
+  useEffect(() => {
+    if (!id) return;
+    let stop: (() => void) | undefined; let gone = false;
+    void claimDevice(id).then(() => { if (gone) return; stop = startSync(); setReady(id); });
+    return () => { gone = true; stop?.(); };
+  }, [id]);
   const demo = import.meta.env.DEV && (location.search.includes('demo') || sessionStorage.getItem('demo') === '1');
   const [demoId, setDemoId] = useState('');
   useEffect(() => { if (import.meta.env.DEV && demo) { sessionStorage.setItem('demo', '1'); void import('./demo').then(async (m) => { await m.seedDemo(); setDemoId(m.DEMO_ID); }); } }, [demo]);
   if (demo) return demoId ? children(demoId) : null;
   if (session === undefined) return null;
   if (!id || reset) return <SignIn reset={reset} onReset={() => setReset(false)} />;
-  return children(id);
+  return ready === id ? <FirstFill>{children(id)}</FirstFill> : null;
+}
+/** A new device first fetches everything once; only then can changes be made safely. */
+function FirstFill({ children }: { children: ReactNode }) {
+  const filled = useLiveQuery(async () => !!(await db.meta.get('filled')), []);
+  const count = useLiveQuery(() => db.rows('tasks').count(), []) ?? 0;
+  const s = useSyncExternalStore(onSyncState, getSyncState);
+  if (filled) return children;
+  if (filled === undefined) return null;
+  const stuck = s.phase === 'error' || s.phase === 'offline';
+  return <main className="signin"><div className="stack" style={{ textAlign: 'center', justifyItems: 'center' }}><img src="/icon.svg" alt="" style={{ width: 60 }} /><h1>{stuck ? 'Could not fetch your tasks' : 'Fetching your tasks'}</h1><p className="muted" role="status">{stuck ? (s.error ?? 'You are offline. This is only needed once on each device.') : count ? `${count.toLocaleString('en-GB')} so far` : 'Only this first time takes a moment.'}</p>{stuck && <button className="btn main" onClick={() => void sync()}>Try again</button>}</div></main>;
 }
 function SignIn({ reset, onReset }: { reset: boolean; onReset: () => void }) {
   const [mode, setMode] = useState<'in' | 'up' | 'forgot'>('in');

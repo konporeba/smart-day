@@ -3,7 +3,13 @@ import { db, type OutboxEntry, TABLES } from './db';
 import { setOnWrite } from './store';
 import type { TableName } from './types';
 
-export const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY);
+/** The session is kept next to the data, where the service worker can reach it too. */
+const storage = {
+  getItem: async (key: string) => ((await db.meta.get(`auth:${key}`))?.value as string | undefined) ?? null,
+  setItem: async (key: string, value: string) => { await db.meta.put({ key: `auth:${key}`, value }); },
+  removeItem: async (key: string) => { await db.meta.delete(`auth:${key}`); },
+};
+export const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY, { auth: { storage } });
 
 export type SyncState = { phase: 'idle' | 'syncing' | 'offline' | 'error'; pending: number; error?: string; at?: number };
 let state: SyncState = { phase: 'idle', pending: 0 };
@@ -98,6 +104,7 @@ export function sync(): Promise<void> {
       try {
         await push();
         await Promise.all(TABLES.map(pull));
+        await db.meta.put({ key: 'filled', value: true });
         setState({ phase: 'idle', at: Date.now(), pending: await db.outbox.count() });
       } catch (e) {
         setState({ phase: navigator.onLine ? 'error' : 'offline', error: e instanceof Error ? e.message : String(e) });
@@ -111,6 +118,14 @@ export function sync(): Promise<void> {
 let timer: ReturnType<typeof setTimeout> | undefined;
 const soon = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => void sync(), ms); };
 
+/** Another person's data must not stay on the device when a new account signs in. */
+export async function claimDevice(userId: string): Promise<void> {
+  const owner = (await db.meta.get('owner'))?.value;
+  if (owner && owner !== userId) {
+    await db.transaction('rw', db.tables, async () => { for (const t of db.tables) if (t.name !== 'meta') await t.clear(); await db.meta.where('key').startsWith('cursor:').delete(); await db.meta.delete('filled'); });
+  }
+  await db.meta.put({ key: 'owner', value: userId });
+}
 export function startSync() {
   setOnWrite(() => soon(600));
   const wake = () => { if (document.visibilityState === 'visible') soon(0); };
@@ -132,4 +147,5 @@ export function startSync() {
 export async function signOutHere() {
   await supabase.auth.signOut({ scope: 'local' });
   await db.delete();
+  location.assign('/');
 }
