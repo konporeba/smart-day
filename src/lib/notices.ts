@@ -3,7 +3,13 @@ export type Notice = { title: string; body?: string; tag: string; url: string; t
 export async function showNotice(n: Notice) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const reg = await navigator.serviceWorker?.getRegistration();
-  const options = { body: n.body, tag: n.tag, icon: '/icon-192.png', badge: '/icon-192.png', data: { url: n.url, taskId: n.taskId } };
+  const options = {
+    body: n.body,
+    tag: n.tag,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: { url: n.url, taskId: n.taskId },
+  };
   if (reg) await reg.showNotification(n.title, options);
   else new Notification(n.title, options);
 }

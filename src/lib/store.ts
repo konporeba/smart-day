@@ -8,8 +8,15 @@ const undoStack: Step[] = [];
 const redoStack: Step[] = [];
 const listeners = new Set<() => void>();
 let onWrite: () => void = () => {};
-export const setOnWrite = (fn: () => void) => { onWrite = fn; };
-export const onHistory = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const setOnWrite = (fn: () => void) => {
+  onWrite = fn;
+};
+export const onHistory = (fn: () => void) => {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+};
 export const lastStep = () => undoStack.at(-1)?.label ?? null;
 
 /** Saves changes on the device and queues them for the server, in one transaction. Returns the inverse. */
@@ -47,7 +54,11 @@ export async function commit(label: string, changes: Change[]): Promise<void> {
 async function move(from: Step[], to: Step[], side: 'undo' | 'redo') {
   const step = from.pop();
   if (!step) return null;
-  await write(side === 'redo' ? step.redo.map((c) => ({ ...c, patch: { deleted_at: null, ...c.patch } }) as Change) : step.undo);
+  await write(
+    side === 'redo'
+      ? step.redo.map((c) => ({ ...c, patch: { deleted_at: null, ...c.patch } }) as Change)
+      : step.undo,
+  );
   to.push(step);
   listeners.forEach((fn) => fn());
   return step.label;
@@ -55,32 +66,55 @@ async function move(from: Step[], to: Step[], side: 'undo' | 'redo') {
 export const undo = () => move(undoStack, redoStack, 'undo');
 export const redo = () => move(redoStack, undoStack, 'redo');
 
-export async function create<T extends TableName>(table: T, values: Partial<Tables[T]>, label = 'Added'): Promise<Tables[T]> {
+export async function create<T extends TableName>(
+  table: T,
+  values: Partial<Tables[T]>,
+  label = 'Added',
+): Promise<Tables[T]> {
   const row = build(table, values);
   await commit(label, [{ table, id: row.id, patch: row } as Change]);
   return row;
 }
-export const update = <T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>, label = 'Changed') =>
-  commit(label, [{ table, id, patch } as Change]);
+export const update = <T extends TableName>(
+  table: T,
+  id: string,
+  patch: Partial<Tables[T]>,
+  label = 'Changed',
+) => commit(label, [{ table, id, patch } as Change]);
 export const remove = (table: TableName, id: string, label = 'Deleted') =>
   commit(label, [{ table, id, patch: { deleted_at: new Date().toISOString() } } as Change]);
 
 /** Many changes at once, for imports: much faster than write(), and without an undo step. */
 export async function writeMany(changes: Change[], store: SmartDayDB = db): Promise<void> {
   const byTable = new Map<TableName, Change[]>();
-  for (const c of changes) { const a = byTable.get(c.table); if (a) a.push(c); else byTable.set(c.table, [c]); }
-  await store.transaction('rw', [...[...byTable.keys()].map((n) => store.table(n)), store.outbox], async () => {
-    for (const [table, list] of byTable) {
-      const rows = store.table(table);
-      const before = (await rows.bulkGet(list.map((c) => c.id))) as (Record<string, unknown> | undefined)[];
-      const after = list.map((c, i) => (before[i] ? { ...before[i], ...c.patch } : build(table, { ...c.patch, id: c.id } as never)) as Record<string, unknown>);
-      await rows.bulkPut(after);
-      await store.outbox.bulkAdd(list.map((c, i) => {
-        const patch: Record<string, unknown> = before[i] ? { ...c.patch } : { ...after[i] };
-        delete patch.updated_at;
-        return { table, id: c.id, patch } as OutboxEntry;
-      }));
-    }
-  });
+  for (const c of changes) {
+    const a = byTable.get(c.table);
+    if (a) a.push(c);
+    else byTable.set(c.table, [c]);
+  }
+  await store.transaction(
+    'rw',
+    [...[...byTable.keys()].map((n) => store.table(n)), store.outbox],
+    async () => {
+      for (const [table, list] of byTable) {
+        const rows = store.table(table);
+        const before = (await rows.bulkGet(list.map((c) => c.id))) as (Record<string, unknown> | undefined)[];
+        const after = list.map(
+          (c, i) =>
+            (before[i]
+              ? { ...before[i], ...c.patch }
+              : build(table, { ...c.patch, id: c.id } as never)) as Record<string, unknown>,
+        );
+        await rows.bulkPut(after);
+        await store.outbox.bulkAdd(
+          list.map((c, i) => {
+            const patch: Record<string, unknown> = before[i] ? { ...c.patch } : { ...after[i] };
+            delete patch.updated_at;
+            return { table, id: c.id, patch } as OutboxEntry;
+          }),
+        );
+      }
+    },
+  );
   onWrite();
 }

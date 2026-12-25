@@ -14,15 +14,27 @@ export function ruleParts(rule: string): Parts {
   }
   return parts;
 }
-export const ruleText = (parts: Parts) => Object.entries(parts).map(([k, v]) => `${k}=${v}`).join(';');
-const customDates = (p: Parts) => p.BYDATE?.split(',').map((d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`).sort();
+export const ruleText = (parts: Parts) =>
+  Object.entries(parts)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(';');
+const customDates = (p: Parts) =>
+  p.BYDATE?.split(',')
+    .map((d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`)
+    .sort();
 
 /** The part of a rule the RRULE standard knows; "first/last workday" becomes its standard form. */
 function standard(p: Parts): string {
-  const keep = Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith('TT_') && k !== 'NAME' && k !== 'COUNT'));
+  const keep = Object.fromEntries(
+    Object.entries(p).filter(([k]) => !k.startsWith('TT_') && k !== 'NAME' && k !== 'COUNT'),
+  );
   if (p.TT_WORKDAY) {
     delete keep.BYMONTHDAY;
-    Object.assign(keep, { FREQ: 'MONTHLY', BYDAY: 'MO,TU,WE,TH,FR', BYSETPOS: p.TT_WORKDAY.startsWith('-') ? '-1' : '1' });
+    Object.assign(keep, {
+      FREQ: 'MONTHLY',
+      BYDAY: 'MO,TU,WE,TH,FR',
+      BYSETPOS: p.TT_WORKDAY.startsWith('-') ? '-1' : '1',
+    });
   }
   return ruleText(keep);
 }
@@ -70,13 +82,16 @@ export function advance(t: Task, now = new Date()): Partial<Task> | null {
   const day = nextDay(t.repeat_rule, from, from < now0 ? now0 : from);
   if (!day) return null;
   return {
-    ...moveToDay(t, day), progress: 0,
-    items: t.items.map((i) => ({ ...i, done: false })), reminders: t.reminders.filter((r) => !isSnooze(r)),
+    ...moveToDay(t, day),
+    progress: 0,
+    items: t.items.map((i) => ({ ...i, done: false })),
+    reminders: t.reminders.filter((r) => !isSnooze(r)),
     ...(count !== null && { repeat_rule: ruleText({ ...p, COUNT: String(count - 1) }) }),
   };
 }
 
-const ordinal = (n: number) => (n === -1 ? 'last' : `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`);
+const ordinal = (n: number) =>
+  n === -1 ? 'last' : `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 export function describeRule(rule: string | null): string {
   if (!rule) return 'Never';
   const p = ruleParts(rule);
@@ -89,8 +104,17 @@ export function describeRule(rule: string | null): string {
   else if (p.BYDAY) {
     const days = p.BYDAY.split(',');
     if (days.join() === 'MO,TU,WE,TH,FR') text = n === 1 ? 'Every weekday' : `${text} on weekdays`;
-    else if (days.length < 7) text += ` on ${days.map((d) => { const m = /^(-?\d+)?(\w\w)$/.exec(d)!; return `${m[1] ? `the ${ordinal(Number(m[1]))} ` : ''}${NAMES[CODES.indexOf(m[2]!)]}`; }).join(', ')}`;
-  } else if (p.FREQ === 'MONTHLY' && p.BYMONTHDAY) text += ` on the ${p.BYMONTHDAY.split(',').map((d) => (d === '-1' ? 'last day' : ordinal(Number(d)))).join(', ')}`;
+    else if (days.length < 7)
+      text += ` on ${days
+        .map((d) => {
+          const m = /^(-?\d+)?(\w\w)$/.exec(d)!;
+          return `${m[1] ? `the ${ordinal(Number(m[1]))} ` : ''}${NAMES[CODES.indexOf(m[2]!)]}`;
+        })
+        .join(', ')}`;
+  } else if (p.FREQ === 'MONTHLY' && p.BYMONTHDAY)
+    text += ` on the ${p.BYMONTHDAY.split(',')
+      .map((d) => (d === '-1' ? 'last day' : ordinal(Number(d))))
+      .join(', ')}`;
   if (p.TT_SKIP?.includes('WEEKEND')) text += ', skipping weekends';
   if (p.UNTIL) text += ` until ${p.UNTIL.slice(0, 4)}-${p.UNTIL.slice(4, 6)}-${p.UNTIL.slice(6, 8)}`;
   if (p.COUNT) text += `, ${p.COUNT} more`;
@@ -105,7 +129,10 @@ export function habitDue(rule: string, start: string | null, day: string): boole
   const every = Number(p.INTERVAL ?? 1);
   if (p.FREQ === 'WEEKLY') {
     const onDay = !p.BYDAY || p.BYDAY.split(',').includes(CODES[weekday(day)]!);
-    return onDay && (every === 1 || !start || (daysBetween(startOfWeek(start), startOfWeek(day)) / 7) % every === 0);
+    return (
+      onDay &&
+      (every === 1 || !start || (daysBetween(startOfWeek(start), startOfWeek(day)) / 7) % every === 0)
+    );
   }
   return every === 1 || !start || daysBetween(start, day) % every === 0;
 }
@@ -113,7 +140,10 @@ export function habitDue(rule: string, start: string | null, day: string): boole
 // --- Reminders: an offset from the start (or, for all-day tasks, from midnight of that day) ------
 /** Minutes from the anchor; negative is before. Reads -PT5M, P0DT9H0M0S, TRIGGER:-P1DT15H… */
 export function reminderMinutes(trigger: string): number | null {
-  const m = /^(?:TRIGGER(?:;RELATED=(?:START|END))?:|SNOOZE:)?(-)?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(trigger.trim());
+  const m =
+    /^(?:TRIGGER(?:;RELATED=(?:START|END))?:|SNOOZE:)?(-)?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(
+      trigger.trim(),
+    );
   if (!m) return null;
   const n = (i: number) => Number(m[i] ?? 0);
   const total = n(2) * 10080 + n(3) * 1440 + n(4) * 60 + n(5) + n(6) / 60;

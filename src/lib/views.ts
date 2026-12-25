@@ -7,13 +7,22 @@ export type SortBy = 'manual' | 'date' | 'priority' | 'title' | 'tag' | 'created
 export type Lookup = { lists: Map<string, List>; tags: Map<string, Tag>; sections: Section[]; today: string };
 
 export const PRIORITIES: { value: Priority; name: string }[] = [
-  { value: 5, name: 'High' }, { value: 3, name: 'Medium' }, { value: 1, name: 'Low' }, { value: 0, name: 'None' },
+  { value: 5, name: 'High' },
+  { value: 3, name: 'Medium' },
+  { value: 1, name: 'Low' },
+  { value: 0, name: 'None' },
 ];
 
 /** Date choices a filter can hold, besides "in:N" (due within N days) and "from..to". */
 export const DATE_CHOICES: [string, string][] = [
-  ['overdue', 'Overdue'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['week', 'Next 7 days'], ['month', 'Next 30 days'],
-  ['later', 'After 7 days'], ['none', 'No date'], ['repeat', 'Repeating'],
+  ['overdue', 'Overdue'],
+  ['today', 'Today'],
+  ['tomorrow', 'Tomorrow'],
+  ['week', 'Next 7 days'],
+  ['month', 'Next 30 days'],
+  ['later', 'After 7 days'],
+  ['none', 'No date'],
+  ['repeat', 'Repeating'],
 ];
 export function matchesDate(t: Task, choice: string, today: string, now = new Date()): boolean {
   if (choice === 'none') return !t.due_at;
@@ -31,7 +40,13 @@ export function matchesDate(t: Task, choice: string, today: string, now = new Da
 }
 
 export const fold = (s: string) => s.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '');
-export function matchesRule(t: Task, r: FilterRule, today: string, childTags: (id: string) => string[] = () => [], now = new Date()): boolean {
+export function matchesRule(
+  t: Task,
+  r: FilterRule,
+  today: string,
+  childTags: (id: string) => string[] = () => [],
+  now = new Date(),
+): boolean {
   const tests: boolean[] = [];
   if (r.lists?.length) tests.push(r.lists.includes(t.list_id ?? 'inbox'));
   if (r.tags?.length || r.noTags) {
@@ -41,7 +56,12 @@ export function matchesRule(t: Task, r: FilterRule, today: string, childTags: (i
   if (r.priorities?.length) tests.push(r.priorities.includes(t.priority));
   if (r.dates?.length) tests.push(r.dates.some((d) => matchesDate(t, d, today, now)));
   if (r.kinds?.length) tests.push(r.kinds.includes(t.kind === 'note' ? 'note' : 'task'));
-  if (r.keyword?.trim()) tests.push(fold(`${t.title} ${t.content} ${t.items.map((i) => i.title).join(' ')}`).includes(fold(r.keyword.trim())));
+  if (r.keyword?.trim())
+    tests.push(
+      fold(`${t.title} ${t.content} ${t.items.map((i) => i.title).join(' ')}`).includes(
+        fold(r.keyword.trim()),
+      ),
+    );
   if (!tests.length) return true;
   return r.match === 'any' ? tests.some(Boolean) : tests.every(Boolean);
 }
@@ -54,25 +74,39 @@ export const DEFAULT_QUADRANTS: Quadrant[] = [
   { name: 'Maybe later', rule: { priorities: [1, 0], dates: ['tomorrow', 'later', 'week', 'none'] } },
 ];
 /** A task sits in the first quadrant whose rule it meets. */
-export const quadrantOf = (t: Task, quadrants: Quadrant[], today: string, childTags?: (id: string) => string[]) =>
-  quadrants.findIndex((q) => matchesRule(t, q.rule, today, childTags));
+export const quadrantOf = (
+  t: Task,
+  quadrants: Quadrant[],
+  today: string,
+  childTags?: (id: string) => string[],
+) => quadrants.findIndex((q) => matchesRule(t, q.rule, today, childTags));
 
 const text = new Intl.Collator('pl', { numeric: true, sensitivity: 'base' });
 export function sortTasks(tasks: Task[], by: SortBy, look: Lookup): Task[] {
-  const manual = (a: Task, b: Task) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at);
-  const date = (a: Task, b: Task) => (a.start_at ?? '9').localeCompare(b.start_at ?? '9') || Number(b.all_day) - Number(a.all_day);
+  const manual = (a: Task, b: Task) =>
+    a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at);
+  const date = (a: Task, b: Task) =>
+    (a.start_at ?? '9').localeCompare(b.start_at ?? '9') || Number(b.all_day) - Number(a.all_day);
   const firstTag = (t: Task) => look.tags.get(t.tag_ids[0] ?? '')?.name ?? '\uffff';
   const compare: Record<SortBy, (a: Task, b: Task) => number> = {
-    manual, date: (a, b) => date(a, b) || b.priority - a.priority,
+    manual,
+    date: (a, b) => date(a, b) || b.priority - a.priority,
     priority: (a, b) => b.priority - a.priority || date(a, b),
-    title: (a, b) => text.compare(a.title, b.title), tag: (a, b) => text.compare(firstTag(a), firstTag(b)),
+    title: (a, b) => text.compare(a.title, b.title),
+    tag: (a, b) => text.compare(firstTag(a), firstTag(b)),
     created: (a, b) => b.created_at.localeCompare(a.created_at),
     modified: (a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at),
   };
   return [...tasks].sort((a, b) => Number(b.pinned) - Number(a.pinned) || compare[by](a, b) || manual(a, b));
 }
 
-export function groupTasks(tasks: Task[], by: GroupBy, look: Lookup, listId?: string | null, now = new Date()): Group[] {
+export function groupTasks(
+  tasks: Task[],
+  by: GroupBy,
+  look: Lookup,
+  listId?: string | null,
+  now = new Date(),
+): Group[] {
   const groups = new Map<string, Group>();
   const add = (key: string, title: string, t: Task | null, extra: Partial<Group> = {}) => {
     const g = groups.get(key) ?? { key, title, tasks: [], ...extra };
@@ -84,22 +118,47 @@ export function groupTasks(tasks: Task[], by: GroupBy, look: Lookup, listId?: st
   for (const t of pinned) add('pinned', 'Pinned', t);
   const { today } = look;
   if (by === 'none') rest.forEach((t) => add('all', '', t));
-  if (by === 'priority') for (const p of PRIORITIES) rest.filter((t) => t.priority === p.value).forEach((t) => add(`p${p.value}`, `${p.name} priority`, t, { drop: { priority: p.value } }));
+  if (by === 'priority')
+    for (const p of PRIORITIES)
+      rest
+        .filter((t) => t.priority === p.value)
+        .forEach((t) => add(`p${p.value}`, `${p.name} priority`, t, { drop: { priority: p.value } }));
   if (by === 'list') {
-    const order = [null, ...[...look.lists.values()].sort((a, b) => a.sort_order - b.sort_order).map((l) => l.id)];
-    for (const id of order) rest.filter((t) => (look.lists.has(t.list_id ?? '') ? t.list_id : null) === id).forEach((t) => add(id ?? 'inbox', look.lists.get(id ?? '')?.name ?? 'Inbox', t, { drop: { list_id: id, section_id: null } }));
+    const order = [
+      null,
+      ...[...look.lists.values()].sort((a, b) => a.sort_order - b.sort_order).map((l) => l.id),
+    ];
+    for (const id of order)
+      rest
+        .filter((t) => (look.lists.has(t.list_id ?? '') ? t.list_id : null) === id)
+        .forEach((t) =>
+          add(id ?? 'inbox', look.lists.get(id ?? '')?.name ?? 'Inbox', t, {
+            drop: { list_id: id, section_id: null },
+          }),
+        );
   }
   if (by === 'tag') {
-    for (const tag of [...look.tags.values()].sort((a, b) => a.sort_order - b.sort_order)) rest.filter((t) => t.tag_ids[0] === tag.id).forEach((t) => add(tag.id, tag.name, t, { drop: { tag_ids: [tag.id] } }));
-    rest.filter((t) => !look.tags.has(t.tag_ids[0] ?? '')).forEach((t) => add('none', 'No tags', t, { drop: { tag_ids: [] } }));
+    for (const tag of [...look.tags.values()].sort((a, b) => a.sort_order - b.sort_order))
+      rest
+        .filter((t) => t.tag_ids[0] === tag.id)
+        .forEach((t) => add(tag.id, tag.name, t, { drop: { tag_ids: [tag.id] } }));
+    rest
+      .filter((t) => !look.tags.has(t.tag_ids[0] ?? ''))
+      .forEach((t) => add('none', 'No tags', t, { drop: { tag_ids: [] } }));
   }
   if (by === 'section') {
-    const mine = look.sections.filter((s) => s.list_id === (listId ?? null)).sort((a, b) => a.sort_order - b.sort_order);
+    const mine = look.sections
+      .filter((s) => s.list_id === (listId ?? null))
+      .sort((a, b) => a.sort_order - b.sort_order);
     const known = new Set(mine.map((s) => s.id));
     const loose = rest.filter((t) => !known.has(t.section_id ?? ''));
-    if (loose.length || !mine.length) add('loose', mine.length ? 'No section' : '', null, { drop: { section_id: null } });
+    if (loose.length || !mine.length)
+      add('loose', mine.length ? 'No section' : '', null, { drop: { section_id: null } });
     loose.forEach((t) => add('loose', '', t));
-    for (const s of mine) { add(s.id, s.name, null, { drop: { section_id: s.id } }); rest.filter((t) => t.section_id === s.id).forEach((t) => add(s.id, s.name, t)); }
+    for (const s of mine) {
+      add(s.id, s.name, null, { drop: { section_id: s.id } });
+      rest.filter((t) => t.section_id === s.id).forEach((t) => add(s.id, s.name, t));
+    }
   }
   if (by === 'date') {
     const place = (t: Task): [string, string, Partial<Group>] => {
@@ -124,7 +183,8 @@ export function nest(tasks: Task[]) {
   const children = new Map<string, Task[]>();
   const top: Task[] = [];
   for (const t of tasks) {
-    if (t.parent_id && t.parent_id !== t.id && shown.has(t.parent_id)) children.set(t.parent_id, [...(children.get(t.parent_id) ?? []), t]);
+    if (t.parent_id && t.parent_id !== t.id && shown.has(t.parent_id))
+      children.set(t.parent_id, [...(children.get(t.parent_id) ?? []), t]);
     else top.push(t);
   }
   return { top, children };

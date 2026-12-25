@@ -6,11 +6,18 @@ import postgres from 'npm:postgres@3';
 import { due, safeZone, type Watched } from '../src/lib/reminders';
 import { type Device, type Keys, makeKeys, send } from './push';
 
-declare const Deno: { env: { get(name: string): string | undefined }; serve(fn: (r: Request) => Promise<Response>): void };
+declare const Deno: {
+  env: { get(name: string): string | undefined };
+  serve(fn: (r: Request) => Promise<Response>): void;
+};
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 2, idle_timeout: 20 });
 const HOME = Deno.env.get('SUPABASE_URL')!;
 const LATEST = 60 * 60_000;
-const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'content-type': 'application/json' };
+const headers = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info',
+  'content-type': 'application/json',
+};
 const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers });
 
 async function keys(): Promise<Keys> {
@@ -21,11 +28,17 @@ async function keys(): Promise<Keys> {
     await sql`update private.push_state set public_key = ${k.publicKey}, private_key = ${JSON.stringify(k.privateKey)} where public_key is null`;
     row = await read();
   }
-  return { publicKey: row.public_key as string, privateKey: JSON.parse(row.private_key as string) as JsonWebKey };
+  return {
+    publicKey: row.public_key as string,
+    privateKey: JSON.parse(row.private_key as string) as JsonWebKey,
+  };
 }
 type Row = Record<string, unknown>;
 /** Dates arrive as Date objects; the shared code reads the app's plain ISO text. */
-const plain = (rows: Iterable<Row>) => [...rows].map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v])));
+const plain = (rows: Iterable<Row>) =>
+  [...rows].map((r) =>
+    Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v])),
+  );
 
 async function watched(user: string): Promise<Watched> {
   const [prefs, tasks, habits, checkins, countdowns] = await Promise.all([
@@ -36,24 +49,50 @@ async function watched(user: string): Promise<Watched> {
     sql`select habit_id, day::text, status from public.habit_checkins where user_id = ${user} and deleted_at is null and day > current_date - 10`,
     sql`select id, name, icon, kind, day::text, ignore_year, show_age, repeat_rule, reminders from public.countdowns where user_id = ${user} and deleted_at is null and archived_at is null and cardinality(reminders) > 0`,
   ]);
-  const p = (prefs[0]?.data ?? {}) as { timeZone?: string; daily?: string | null; habitNudges?: boolean; run?: Watched['run'] };
-  return { tasks: plain(tasks), habits: plain(habits), checkins: plain(checkins), countdowns: plain(countdowns), run: p.run ?? null, daily: p.daily ?? null, habitNudges: p.habitNudges !== false, zone: safeZone(p.timeZone) } as unknown as Watched;
+  const p = (prefs[0]?.data ?? {}) as {
+    timeZone?: string;
+    daily?: string | null;
+    habitNudges?: boolean;
+    run?: Watched['run'];
+  };
+  return {
+    tasks: plain(tasks),
+    habits: plain(habits),
+    checkins: plain(checkins),
+    countdowns: plain(countdowns),
+    run: p.run ?? null,
+    daily: p.daily ?? null,
+    habitNudges: p.habitNudges !== false,
+    zone: safeZone(p.timeZone),
+  } as unknown as Watched;
 }
 async function push(user: string, messages: object[]) {
-  const devices = await sql<(Device & { id: string })[]>`select id, endpoint, p256dh, auth from public.push_devices where user_id = ${user}`;
+  const devices = await sql<
+    (Device & { id: string })[]
+  >`select id, endpoint, p256dh, auth from public.push_devices where user_id = ${user}`;
   const k = await keys();
   let sent = 0;
-  await Promise.all(devices.flatMap((d) => messages.map(async (m) => {
-    try {
-      const status = await send(m, d, k, HOME);
-      if (status === 404 || status === 410) await sql`delete from public.push_devices where id = ${d.id}`;
-      else if (status < 300) sent += 1;
-      else console.error('push refused', status);
-    } catch (e) { console.error('push failed', e instanceof Error ? e.message : e); }
-  })));
+  await Promise.all(
+    devices.flatMap((d) =>
+      messages.map(async (m) => {
+        try {
+          const status = await send(m, d, k, HOME);
+          if (status === 404 || status === 410) await sql`delete from public.push_devices where id = ${d.id}`;
+          else if (status < 300) sent += 1;
+          else console.error('push refused', status);
+        } catch (e) {
+          console.error('push failed', e instanceof Error ? e.message : e);
+        }
+      }),
+    ),
+  );
   return sent;
 }
-const same = (a: string, b: string) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i += 1) d |= a.charCodeAt(i) ^ (b.charCodeAt(i) || 0); return d === 0; };
+const same = (a: string, b: string) => {
+  let d = a.length ^ b.length;
+  for (let i = 0; i < a.length; i += 1) d |= a.charCodeAt(i) ^ (b.charCodeAt(i) || 0);
+  return d === 0;
+};
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers });
@@ -63,8 +102,10 @@ Deno.serve(async (req) => {
     const [state] = await sql`select tick_secret from private.push_state`;
     if (!same(tick, state!.tick_secret as string)) return reply({ error: 'no' }, 401);
     // Moving last_run in the same statement that reads it means two overlapping runs never send twice.
-    const [span] = await sql`with old as (select last_run from private.push_state for update) update private.push_state s set last_run = now() from old returning old.last_run as a, s.last_run as b`;
-    const to = (span!.b as Date).getTime(); const last = (span!.a as Date).getTime();
+    const [span] =
+      await sql`with old as (select last_run from private.push_state for update) update private.push_state s set last_run = now() from old returning old.last_run as a, s.last_run as b`;
+    const to = (span!.b as Date).getTime();
+    const last = (span!.a as Date).getTime();
     // After a long pause (no devices, a paused project) start fresh instead of sending old reminders.
     const from = to - last > LATEST ? to - 60_000 : last;
     let sent = 0;
@@ -74,8 +115,22 @@ Deno.serve(async (req) => {
     }
     return reply({ sent });
   }
-  const who = await fetch(`${HOME}/auth/v1/user`, { headers: { authorization: req.headers.get('authorization') ?? '', apikey: req.headers.get('apikey') ?? '' } });
+  const who = await fetch(`${HOME}/auth/v1/user`, {
+    headers: {
+      authorization: req.headers.get('authorization') ?? '',
+      apikey: req.headers.get('apikey') ?? '',
+    },
+  });
   if (!who.ok) return reply({ error: 'Sign in first.' }, 401);
   const { id } = (await who.json()) as { id: string };
-  return reply({ sent: await push(id, [{ title: 'SmartDay reminders work', body: 'You will see your tasks here.', tag: 'test', url: '/tasks/today' }]) });
+  return reply({
+    sent: await push(id, [
+      {
+        title: 'SmartDay reminders work',
+        body: 'You will see your tasks here.',
+        tag: 'test',
+        url: '/tasks/today',
+      },
+    ]),
+  });
 });

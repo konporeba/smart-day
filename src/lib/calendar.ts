@@ -8,17 +8,25 @@ const minutes = (d: Date) => d.getHours() * 60 + d.getMinutes();
 
 /** Timed tasks as blocks within a day; all-day and several-day tasks as bars. Repeats show as ghosts. */
 export function spread(tasks: Task[], from: string, to: string): { blocks: Block[]; bars: Bar[] } {
-  const blocks: Block[] = []; const bars: Bar[] = [];
+  const blocks: Block[] = [];
+  const bars: Bar[] = [];
   for (const t of tasks) {
     if (!t.start_at || !t.due_at) continue;
-    const a = startDay(t)!; const length = Math.round((Date.parse(`${dueDay(t)}T00:00Z`) - Date.parse(`${a}T00:00Z`)) / 86_400_000);
+    const a = startDay(t)!;
+    const length = Math.round((Date.parse(`${dueDay(t)}T00:00Z`) - Date.parse(`${a}T00:00Z`)) / 86_400_000);
     const starts: [string, boolean][] = [[a, false]];
-    if (t.repeat_rule && t.status === 0) for (const d of daysWithin(t.repeat_rule, a, addDays(from, -length), to, 100)) starts.push([d, true]);
+    if (t.repeat_rule && t.status === 0)
+      for (const d of daysWithin(t.repeat_rule, a, addDays(from, -length), to, 100)) starts.push([d, true]);
     for (const [day, ghost] of starts) {
-      const last = addDays(day, length); const key = `${t.id}/${day}`;
+      const last = addDays(day, length);
+      const key = `${t.id}/${day}`;
       if (day > to || last < from) continue;
       if (t.all_day || length > 0) bars.push({ key, task: t, from: day, to: last, ghost });
-      else { const s = minutes(toLocal(t.start_at, t)); const e = hasDuration(t) ? minutes(toLocal(t.due_at, t)) : s; blocks.push({ key, task: t, day, from: s, to: Math.max(e, s + 20), ghost }); }
+      else {
+        const s = minutes(toLocal(t.start_at, t));
+        const e = hasDuration(t) ? minutes(toLocal(t.due_at, t)) : s;
+        blocks.push({ key, task: t, day, from: s, to: Math.max(e, s + 20), ghost });
+      }
     }
   }
   return { blocks, bars };
@@ -26,26 +34,44 @@ export function spread(tasks: Task[], from: string, to: string): { blocks: Block
 /** Side-by-side columns for blocks that overlap. */
 export function columns(blocks: Block[]): Map<string, { col: number; of: number }> {
   const out = new Map<string, { col: number; of: number }>();
-  let cluster: Block[] = []; let ends: number[] = []; let until = -1;
-  const flush = () => { for (const b of cluster) out.get(b.key)!.of = ends.length; cluster = []; ends = []; };
+  let cluster: Block[] = [];
+  let ends: number[] = [];
+  let until = -1;
+  const flush = () => {
+    for (const b of cluster) out.get(b.key)!.of = ends.length;
+    cluster = [];
+    ends = [];
+  };
   for (const b of [...blocks].sort((x, y) => x.from - y.from || y.to - x.to)) {
-    if (b.from >= until) { flush(); until = -1; }
+    if (b.from >= until) {
+      flush();
+      until = -1;
+    }
     let col = ends.findIndex((e) => e <= b.from);
     if (col < 0) col = ends.length;
-    ends[col] = b.to; until = Math.max(until, b.to);
-    out.set(b.key, { col, of: 1 }); cluster.push(b);
+    ends[col] = b.to;
+    until = Math.max(until, b.to);
+    out.set(b.key, { col, of: 1 });
+    cluster.push(b);
   }
   flush();
   return out;
 }
 /** Stacks bars into rows so none overlap; returns each bar's row. */
 export function stack(bars: Bar[]): Map<string, number> {
-  const rows: string[] = []; const out = new Map<string, number>();
+  const rows: string[] = [];
+  const out = new Map<string, number>();
   for (const b of [...bars].sort((x, y) => x.from.localeCompare(y.from) || y.to.localeCompare(x.to))) {
-    let row = rows.findIndex((end) => end < b.from); if (row < 0) row = rows.length;
-    rows[row] = b.to; out.set(b.key, row);
+    let row = rows.findIndex((end) => end < b.from);
+    if (row < 0) row = rows.length;
+    rows[row] = b.to;
+    out.set(b.key, row);
   }
   return out;
 }
-export const atMinute = (day: string, m: number) => { const d = fromDay(day); d.setHours(0, m); return d; };
+export const atMinute = (day: string, m: number) => {
+  const d = fromDay(day);
+  d.setHours(0, m);
+  return d;
+};
 export const dayOfDate = dayKey;

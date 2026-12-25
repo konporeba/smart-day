@@ -1,4 +1,24 @@
-import { AlarmClock, AlignLeft, Ban, CalendarDays, Check, CheckCheck, Copy, CornerDownRight, Flag, Hash, ListChecks, MoveRight, Pin, Play, Repeat, SkipForward, StickyNote, Trash2, Undo2 } from 'lucide-react';
+import {
+  AlarmClock,
+  AlignLeft,
+  Ban,
+  CalendarDays,
+  Check,
+  CheckCheck,
+  Copy,
+  CornerDownRight,
+  Flag,
+  Hash,
+  ListChecks,
+  MoveRight,
+  Pin,
+  Play,
+  Repeat,
+  SkipForward,
+  StickyNote,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { type Data, useData } from '@/data';
@@ -14,23 +34,64 @@ import { DatePicker } from './date-picker';
 export const pColor = (p: Priority) => `var(--p${p})`;
 let audio: AudioContext | null = null;
 /** A short two-note chime made on the spot. */
+/** Notes as one plain line, without the marks that only make sense when formatted. */
+const preview = (text: string) =>
+  text
+    .slice(0, 600)
+    .replace(/^\s*([-*_])\1{2,}\s*$/gm, '')
+    .replace(/^\s*[-*+] (\[[ xX]\] )?/gm, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#*_>`\s]+/g, ' ')
+    .trim()
+    .slice(0, 140);
 export function chime(notes = [660, 880]) {
   try {
     audio ??= new AudioContext();
-    notes.forEach((f, i) => { const o = audio!.createOscillator(); const g = audio!.createGain(); const t = audio!.currentTime + i * 0.09; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28); o.connect(g).connect(audio!.destination); o.start(t); o.stop(t + 0.3); });
-  } catch { /* No sound is fine. */ }
+    notes.forEach((f, i) => {
+      const o = audio!.createOscillator();
+      const g = audio!.createGain();
+      const t = audio!.currentTime + i * 0.09;
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g).connect(audio!.destination);
+      o.start(t);
+      o.stop(t + 0.3);
+    });
+  } catch {
+    /* No sound is fine. */
+  }
 }
-export async function finish(tasks: Task[], data: Pick<Data, 'prefs'>) { if (data.prefs.completionSound) chime(); await close(tasks); toast(tasks.length > 1 ? `${tasks.length} tasks done` : 'Done', true); }
+export async function finish(tasks: Task[], data: Pick<Data, 'prefs'>) {
+  if (data.prefs.completionSound) chime();
+  await close(tasks);
+  toast(tasks.length > 1 ? `${tasks.length} tasks done` : 'Done', true);
+}
 
 export function Tick({ task }: { task: Task }) {
   const data = useData();
-  if (task.kind === 'note') return <StickyNote size={19} style={{ color: 'var(--sun)', flex: 'none', marginTop: 2 }} />;
+  if (task.kind === 'note')
+    return <StickyNote size={19} style={{ color: 'var(--sun)', flex: 'none', marginTop: 2 }} />;
   const done = task.status !== 0;
-  return <button className={`tick${done ? ' done' : ''}${task.kind === 'checklist' ? ' sq' : ''}`} style={{ ['--c' as string]: pColor(task.priority) }} aria-label={done ? `Reopen ${task.title}` : `Complete ${task.title}`} onClick={(e) => { e.stopPropagation(); void (done ? reopen(task) : finish([task], data)); }}>{task.status === -1 ? <Ban size={13} /> : <Check size={14} strokeWidth={3} />}</button>;
+  return (
+    <button
+      className={`tick${done ? ' done' : ''}${task.kind === 'checklist' ? ' sq' : ''}`}
+      style={{ ['--c' as string]: pColor(task.priority) }}
+      aria-label={done ? `Reopen ${task.title}` : `Complete ${task.title}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        void (done ? reopen(task) : finish([task], data));
+      }}
+    >
+      {task.status === -1 ? <Ban size={13} /> : <Check size={14} strokeWidth={3} />}
+    </button>
+  );
 }
 export function whenText(t: Task, today: string): string {
   if (!t.start_at) return '';
-  const a = startDay(t)!; const b = dueDay(t)!;
+  const a = startDay(t)!;
+  const b = dueDay(t)!;
   const clock = (iso: string) => time(toLocal(iso, t));
   if (a !== b) return `${dayLabel(a, today)} – ${dayLabel(b, today)}`;
   return `${dayLabel(a, today)}${t.all_day ? '' : ` ${clock(t.start_at)}${hasDuration(t) ? `–${clock(t.due_at!)}` : ''}`}`;
@@ -39,64 +100,353 @@ export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boole
   const { look, today, now, listOf, prefs } = useData();
   const list = listOf(t);
   const bits: ReactNode[] = [];
-  if (t.start_at) bits.push(<span key="w" className={`row${isOverdue(t, new Date(now)) ? ' late' : ''}`} style={{ gap: 4 }}><CalendarDays size={13} />{whenText(t, today)}{t.repeat_rule && <Repeat size={12} aria-label="Repeats" />}{t.reminders.length > 0 && <AlarmClock size={12} aria-label="Has a reminder" />}</span>);
-  if (t.items.length) bits.push(<span key="c" className="row" style={{ gap: 4 }}><ListChecks size={13} />{t.items.filter((i) => i.done).length}/{t.items.length}</span>);
-  if (kids?.length) bits.push(<span key="k" className="row" style={{ gap: 4 }}><CornerDownRight size={13} />{kids.length}</span>);
+  if (t.start_at)
+    bits.push(
+      <span key="w" className={`row${isOverdue(t, new Date(now)) ? ' late' : ''}`} style={{ gap: 4 }}>
+        <CalendarDays size={13} />
+        {whenText(t, today)}
+        {t.repeat_rule && <Repeat size={12} aria-label="Repeats" />}
+        {t.reminders.length > 0 && <AlarmClock size={12} aria-label="Has a reminder" />}
+      </span>,
+    );
+  if (t.items.length)
+    bits.push(
+      <span key="c" className="row" style={{ gap: 4 }}>
+        <ListChecks size={13} />
+        {t.items.filter((i) => i.done).length}/{t.items.length}
+      </span>,
+    );
+  if (kids?.length)
+    bits.push(
+      <span key="k" className="row" style={{ gap: 4 }}>
+        <CornerDownRight size={13} />
+        {kids.length}
+      </span>,
+    );
   if (t.progress > 0 && t.progress < 100) bits.push(<span key="p">{t.progress}%</span>);
-  if (!hideList) bits.push(<span key="l" className="row" style={{ gap: 4 }}><span className="swatch" style={{ background: list?.color ?? 'var(--faint)' }} />{list?.name ?? 'Inbox'}</span>);
-  for (const id of t.tag_ids) { const tag = look.tags.get(id); if (tag) bits.push(<span key={id} className="chip" style={{ background: `color-mix(in srgb, ${tag.color ?? 'var(--faint)'} 26%, transparent)` }}>{tag.name}</span>); }
-  if (prefs.showDetails && t.content) bits.push(<span key="d" style={{ flexBasis: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}><AlignLeft size={12} style={{ verticalAlign: -1 }} /> {t.content.replace(/[#*_>`\n]+/g, ' ').slice(0, 140)}</span>);
+  if (!hideList)
+    bits.push(
+      <span key="l" className="row" style={{ gap: 4 }}>
+        <span className="swatch" style={{ background: list?.color ?? 'var(--faint)' }} />
+        {list?.name ?? 'Inbox'}
+      </span>,
+    );
+  for (const id of t.tag_ids) {
+    const tag = look.tags.get(id);
+    if (tag)
+      bits.push(
+        <span
+          key={id}
+          className="chip"
+          style={{ background: `color-mix(in srgb, ${tag.color ?? 'var(--faint)'} 26%, transparent)` }}
+        >
+          {tag.name}
+        </span>,
+      );
+  }
+  if (prefs.showDetails && t.content)
+    bits.push(
+      <span
+        key="d"
+        style={{ flexBasis: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}
+      >
+        <AlignLeft size={12} style={{ verticalAlign: -1 }} /> {preview(t.content)}
+      </span>,
+    );
   return bits.length ? <div className="meta">{bits}</div> : null;
 }
 
-export function ListPicker({ point, onPick, onClose }: { point: Point; onPick: (id: string | null) => void; onClose: () => void }) {
+export function ListPicker({
+  point,
+  onPick,
+  onClose,
+}: {
+  point: Point;
+  onPick: (id: string | null) => void;
+  onClose: () => void;
+}) {
   const { lists } = useData();
   const [q, setQ] = useState('');
-  const all = [{ id: null, name: 'Inbox', color: null, icon: null }, ...lists].filter((l) => fold(l.name).includes(fold(q)));
-  return <Popover point={point} onClose={onClose}><input className="field" autoFocus placeholder="Find a list" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && all[0]) { onPick(all[0].id); onClose(); } }} />{all.map((l) => <button key={l.id ?? 'inbox'} className="item" onClick={() => { onPick(l.id); onClose(); }}><span className="swatch" style={{ background: l.color ?? 'var(--faint)' }} />{l.icon} {l.name}</button>)}</Popover>;
+  const all = [{ id: null, name: 'Inbox', color: null, icon: null }, ...lists].filter((l) =>
+    fold(l.name).includes(fold(q)),
+  );
+  return (
+    <Popover point={point} onClose={onClose}>
+      <input
+        className="field"
+        autoFocus
+        placeholder="Find a list"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && all[0]) {
+            onPick(all[0].id);
+            onClose();
+          }
+        }}
+      />
+      {all.map((l) => (
+        <button
+          key={l.id ?? 'inbox'}
+          className="item"
+          onClick={() => {
+            onPick(l.id);
+            onClose();
+          }}
+        >
+          <span className="swatch" style={{ background: l.color ?? 'var(--faint)' }} />
+          {l.icon} {l.name}
+        </button>
+      ))}
+    </Popover>
+  );
 }
-export function TagPicker({ point, value, onChange, onClose }: { point: Point; value: string[]; onChange: (ids: string[]) => void; onClose: () => void }) {
+export function TagPicker({
+  point,
+  value,
+  onChange,
+  onClose,
+}: {
+  point: Point;
+  value: string[];
+  onChange: (ids: string[]) => void;
+  onClose: () => void;
+}) {
   const { tags } = useData();
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState(value);
-  const set = (ids: string[]) => { setPicked(ids); onChange(ids); };
+  const set = (ids: string[]) => {
+    setPicked(ids);
+    onChange(ids);
+  };
   const name = q.trim().replace(/^#/, '');
   const hits = tags.filter((t) => fold(t.name).includes(fold(name)));
-  const add = async () => { const row = build('tags', { name, sort_order: (tags.at(-1)?.sort_order ?? 0) + 1024 }); await commit('Tag added', [{ table: 'tags', id: row.id, patch: row }]); set([...picked, row.id]); setQ(''); };
+  const add = async () => {
+    const row = build('tags', { name, sort_order: (tags.at(-1)?.sort_order ?? 0) + 1024 });
+    await commit('Tag added', [{ table: 'tags', id: row.id, patch: row }]);
+    set([...picked, row.id]);
+    setQ('');
+  };
   const exact = tags.some((t) => fold(t.name) === fold(name));
-  return <Popover point={point} onClose={onClose}><input className="field" autoFocus placeholder="Find or create a tag" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Enter' || !name) return; if (hits[0]) { set(picked.includes(hits[0].id) ? picked.filter((x) => x !== hits[0]!.id) : [...picked, hits[0].id]); setQ(''); } else void add(); }} />
-    {hits.map((t) => <button key={t.id} className={`item${picked.includes(t.id) ? ' on' : ''}`} aria-pressed={picked.includes(t.id)} onClick={() => set(picked.includes(t.id) ? picked.filter((x) => x !== t.id) : [...picked, t.id])}><Hash size={15} style={{ color: t.color ?? undefined }} /><span className="grow">{t.name}</span>{picked.includes(t.id) && <Check size={15} />}</button>)}{name && !exact && <button className="item" onClick={() => void add()}><Hash size={15} />Create "{name}"</button>}</Popover>;
+  return (
+    <Popover point={point} onClose={onClose}>
+      <input
+        className="field"
+        autoFocus
+        placeholder="Find or create a tag"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || !name) return;
+          if (hits[0]) {
+            set(
+              picked.includes(hits[0].id) ? picked.filter((x) => x !== hits[0]!.id) : [...picked, hits[0].id],
+            );
+            setQ('');
+          } else void add();
+        }}
+      />
+      {hits.map((t) => (
+        <button
+          key={t.id}
+          className={`item${picked.includes(t.id) ? ' on' : ''}`}
+          aria-pressed={picked.includes(t.id)}
+          onClick={() => set(picked.includes(t.id) ? picked.filter((x) => x !== t.id) : [...picked, t.id])}
+        >
+          <Hash size={15} style={{ color: t.color ?? undefined }} />
+          <span className="grow">{t.name}</span>
+          {picked.includes(t.id) && <Check size={15} />}
+        </button>
+      ))}
+      {name && !exact && (
+        <button className="item" onClick={() => void add()}>
+          <Hash size={15} />
+          Create "{name}"
+        </button>
+      )}
+    </Popover>
+  );
 }
 
 /** The menu for one task or a selection: right-click, long press, or the ⋯ button. */
-export function TaskMenu({ tasks, point, onClose, onOpen }: { tasks: Task[]; point: Point; onClose: () => void; onOpen?: (id: string) => void }) {
+export function TaskMenu({
+  tasks,
+  point,
+  onClose,
+  onOpen,
+}: {
+  tasks: Task[];
+  point: Point;
+  onClose: () => void;
+  onOpen?: (id: string) => void;
+}) {
   const data = useData();
   const go = useNavigate();
   const [step, setStep] = useState<'menu' | 'date' | 'list' | 'tags' | 'gone'>('menu');
   const one = tasks.length === 1 ? tasks[0]! : null;
   const first = tasks[0];
   if (!first || step === 'gone') return null;
-  if (step === 'date') return <DatePicker value={first} onClose={onClose} onSave={(w) => { void setMany(tasks, w, 'Date changed'); toast('Date changed', true); }} />;
-  if (step === 'list') return <ListPicker point={point} onClose={onClose} onPick={(id) => { void moveToList(tasks, id); toast('Moved', true); }} />;
-  if (step === 'tags') return <TagPicker point={point} onClose={onClose} value={tasks.map((t) => t.tag_ids).reduce((a, b) => a.filter((x) => b.includes(x)))} onChange={(ids) => void setMany(tasks, { tag_ids: ids }, 'Tags changed')} />;
+  if (step === 'date')
+    return (
+      <DatePicker
+        value={first}
+        onClose={onClose}
+        onSave={(w) => {
+          void setMany(tasks, w, 'Date changed');
+          toast('Date changed', true);
+        }}
+      />
+    );
+  if (step === 'list')
+    return (
+      <ListPicker
+        point={point}
+        onClose={onClose}
+        onPick={(id) => {
+          void moveToList(tasks, id);
+          toast('Moved', true);
+        }}
+      />
+    );
+  if (step === 'tags')
+    return (
+      <TagPicker
+        point={point}
+        onClose={onClose}
+        value={tasks.map((t) => t.tag_ids).reduce((a, b) => a.filter((x) => b.includes(x)))}
+        onChange={(ids) => void setMany(tasks, { tag_ids: ids }, 'Tags changed')}
+      />
+    );
   const { today } = data;
-  const day = (name: string, d: string | null) => <button className="btn small" key={name} onClick={() => { void setDay(tasks, d); toast(d ? `Moved to ${dayLabel(d, today)}` : 'Date cleared', true); onClose(); }}>{name}</button>;
+  const day = (name: string, d: string | null) => (
+    <button
+      className="btn small"
+      key={name}
+      onClick={() => {
+        void setDay(tasks, d);
+        toast(d ? `Moved to ${dayLabel(d, today)}` : 'Date cleared', true);
+        onClose();
+      }}
+    >
+      {name}
+    </button>
+  );
   const items: MenuItem[] = [
-    { label: tasks.every((t) => t.pinned) ? 'Unpin' : 'Pin to top', icon: <Pin size={16} />, onPick: () => void setMany(tasks, { pinned: !tasks.every((t) => t.pinned) }, 'Pinned') },
-    { label: "Won't do", icon: <Ban size={16} />, onPick: () => { void close(tasks, -1); toast("Marked as won't do", true); } },
-    !!one?.repeat_rule && { label: 'Skip this time', icon: <SkipForward size={16} />, onPick: () => { void skip(one); toast('Skipped to the next date', true); } },
-    data.prefs.features.focus && !!one && one.kind !== 'note' && { label: 'Focus on this', icon: <Play size={16} />, onPick: () => go(`/focus?task=${one.id}`) },
-    !!one && { label: 'Duplicate', icon: <Copy size={16} />, onPick: () => void duplicate(one).then((id) => { onOpen?.(id); toast('Duplicated', true); }) },
-    !!one && { label: 'Copy link', icon: <CheckCheck size={16} />, onPick: () => void navigator.clipboard.writeText(`${location.origin}/tasks/all?task=${one.id}`).then(() => toast('Link copied')) },
-    'line', { label: 'Move to Trash', icon: <Trash2 size={16} />, bad: true, onPick: () => { void trash(tasks); toast('Moved to Trash', true); } },
+    {
+      label: tasks.every((t) => t.pinned) ? 'Unpin' : 'Pin to top',
+      icon: <Pin size={16} />,
+      onPick: () => void setMany(tasks, { pinned: !tasks.every((t) => t.pinned) }, 'Pinned'),
+    },
+    {
+      label: "Won't do",
+      icon: <Ban size={16} />,
+      onPick: () => {
+        void close(tasks, -1);
+        toast("Marked as won't do", true);
+      },
+    },
+    !!one?.repeat_rule && {
+      label: 'Skip this time',
+      icon: <SkipForward size={16} />,
+      onPick: () => {
+        void skip(one);
+        toast('Skipped to the next date', true);
+      },
+    },
+    data.prefs.features.focus &&
+      !!one &&
+      one.kind !== 'note' && {
+        label: 'Focus on this',
+        icon: <Play size={16} />,
+        onPick: () => go(`/focus?task=${one.id}`),
+      },
+    !!one && {
+      label: 'Duplicate',
+      icon: <Copy size={16} />,
+      onPick: () =>
+        void duplicate(one).then((id) => {
+          onOpen?.(id);
+          toast('Duplicated', true);
+        }),
+    },
+    !!one && {
+      label: 'Copy link',
+      icon: <CheckCheck size={16} />,
+      onPick: () =>
+        void navigator.clipboard
+          .writeText(`${location.origin}/tasks/all?task=${one.id}`)
+          .then(() => toast('Link copied')),
+    },
+    'line',
+    {
+      label: 'Move to Trash',
+      icon: <Trash2 size={16} />,
+      bad: true,
+      onPick: () => {
+        void trash(tasks);
+        toast('Moved to Trash', true);
+      },
+    },
   ];
-  return <Popover point={point} onClose={onClose}>
-    {tasks.length > 1 && <p className="muted small" style={{ padding: '4px 10px' }}>{tasks.length} tasks</p>}
-    <div className="row wrap" style={{ padding: 6, maxWidth: 290 }}>{day('Today', today)}{day('Tomorrow', addDays(today, 1))}{day('+1 week', addDays(today, 7))}<button className="btn small" onClick={() => setStep('date')}>Pick…</button>{tasks.some((t) => t.start_at) && day('Clear', null)}</div>
-    <div className="row" style={{ padding: '2px 8px 6px' }} role="group" aria-label="Priority">{PRIORITIES.map((p) => <button key={p.value} className={`icon-btn${tasks.every((t) => t.priority === p.value) ? ' on' : ''}`} title={`${p.name} priority`} aria-label={`${p.name} priority`} onClick={() => { void setMany(tasks, { priority: p.value }, 'Priority changed'); onClose(); }}><Flag size={18} style={{ color: pColor(p.value) }} fill={p.value ? 'currentColor' : 'none'} /></button>)}</div>
-    <button className="item" onClick={() => setStep('list')}><MoveRight size={16} />Move to list…</button><button className="item" onClick={() => setStep('tags')}><Hash size={16} />Tags…</button>
-    {items.map((it, i) => !it ? null : it === 'line' ? <hr key={i} /> : <button key={i} className={`item${it.bad ? ' bad' : ''}`} onClick={() => { it.onPick?.(); onClose(); }}>{it.icon}{it.label}</button>)}
-  </Popover>;
+  return (
+    <Popover point={point} onClose={onClose}>
+      {tasks.length > 1 && (
+        <p className="muted small" style={{ padding: '4px 10px' }}>
+          {tasks.length} tasks
+        </p>
+      )}
+      <div className="row wrap" style={{ padding: 6, maxWidth: 290 }}>
+        {day('Today', today)}
+        {day('Tomorrow', addDays(today, 1))}
+        {day('+1 week', addDays(today, 7))}
+        <button className="btn small" onClick={() => setStep('date')}>
+          Pick…
+        </button>
+        {tasks.some((t) => t.start_at) && day('Clear', null)}
+      </div>
+      <div className="row" style={{ padding: '2px 8px 6px' }} role="group" aria-label="Priority">
+        {PRIORITIES.map((p) => (
+          <button
+            key={p.value}
+            className={`icon-btn${tasks.every((t) => t.priority === p.value) ? ' on' : ''}`}
+            title={`${p.name} priority`}
+            aria-label={`${p.name} priority`}
+            onClick={() => {
+              void setMany(tasks, { priority: p.value }, 'Priority changed');
+              onClose();
+            }}
+          >
+            <Flag size={18} style={{ color: pColor(p.value) }} fill={p.value ? 'currentColor' : 'none'} />
+          </button>
+        ))}
+      </div>
+      <button className="item" onClick={() => setStep('list')}>
+        <MoveRight size={16} />
+        Move to list…
+      </button>
+      <button className="item" onClick={() => setStep('tags')}>
+        <Hash size={16} />
+        Tags…
+      </button>
+      {items.map((it, i) =>
+        !it ? null : it === 'line' ? (
+          <hr key={i} />
+        ) : (
+          <button
+            key={i}
+            className={`item${it.bad ? ' bad' : ''}`}
+            onClick={() => {
+              it.onPick?.();
+              onClose();
+            }}
+          >
+            {it.icon}
+            {it.label}
+          </button>
+        ),
+      )}
+    </Popover>
+  );
 }
 export const RestoreIcon = Undo2;
 export { Menu };

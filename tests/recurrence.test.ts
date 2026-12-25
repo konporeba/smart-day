@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { allDayIso, isoWeek, moveToDay } from '@/lib/dates';
 import { build } from '@/lib/db';
-import { advance, daysWithin, describeRule, habitDue, nextDay, reminderMinutes, reminderText } from '@/lib/recurrence';
+import {
+  advance,
+  daysWithin,
+  describeRule,
+  habitDue,
+  nextDay,
+  reminderMinutes,
+  reminderText,
+} from '@/lib/recurrence';
 import { reminderAt } from '@/lib/reminders';
 
 const task = (day: string, rule: string, more = {}) =>
@@ -21,25 +29,45 @@ describe('repeats', () => {
     expect(nextDay('ERULE:NAME=CUSTOM;BYDATE=20260325', '2026-03-25')).toBeNull();
   });
   it('moves an overdue repeat to today or later, never into the past', () => {
-    expect(advance(task('2026-12-20', 'FREQ=DAILY;INTERVAL=1'), noon('2026-12-25'))?.start_at).toBe(allDayIso('2026-12-25'));
-    expect(advance(task('2026-12-25', 'FREQ=DAILY;INTERVAL=1'), noon('2026-12-25'))?.start_at).toBe(allDayIso('2026-12-26'));
+    expect(advance(task('2026-12-20', 'FREQ=DAILY;INTERVAL=1'), noon('2026-12-25'))?.start_at).toBe(
+      allDayIso('2026-12-25'),
+    );
+    expect(advance(task('2026-12-25', 'FREQ=DAILY;INTERVAL=1'), noon('2026-12-25'))?.start_at).toBe(
+      allDayIso('2026-12-26'),
+    );
   });
   it('counts from the completion day when asked', () => {
-    expect(advance(task('2026-12-20', 'FREQ=DAILY;INTERVAL=3', { repeat_from: 'completion' }), noon('2026-12-25'))?.start_at).toBe(allDayIso('2026-12-28'));
+    expect(
+      advance(task('2026-12-20', 'FREQ=DAILY;INTERVAL=3', { repeat_from: 'completion' }), noon('2026-12-25'))
+        ?.start_at,
+    ).toBe(allDayIso('2026-12-28'));
   });
   it('uses up COUNT and stops', () => {
-    expect(advance(task('2026-12-25', 'FREQ=DAILY;INTERVAL=1;COUNT=2'), noon('2026-12-25'))?.repeat_rule).toBe('FREQ=DAILY;INTERVAL=1;COUNT=1');
+    expect(
+      advance(task('2026-12-25', 'FREQ=DAILY;INTERVAL=1;COUNT=2'), noon('2026-12-25'))?.repeat_rule,
+    ).toBe('FREQ=DAILY;INTERVAL=1;COUNT=1');
     expect(advance(task('2026-12-25', 'FREQ=DAILY;INTERVAL=1;COUNT=1'), noon('2026-12-25'))).toBeNull();
   });
   it('keeps the clock time and length across the spring clock change', () => {
-    const t = build('tasks', { start_at: new Date(2027, 2, 27, 9, 0).toISOString(), due_at: new Date(2027, 2, 27, 9, 30).toISOString(), all_day: false });
+    const t = build('tasks', {
+      start_at: new Date(2027, 2, 27, 9, 0).toISOString(),
+      due_at: new Date(2027, 2, 27, 9, 30).toISOString(),
+      all_day: false,
+    });
     const m = moveToDay(t, '2027-03-29');
     expect(new Date(m.start_at!).getHours()).toBe(9);
     expect(new Date(m.due_at!).getMinutes()).toBe(30);
   });
   it('lists the repeats inside a calendar range', () => {
-    expect(daysWithin('FREQ=DAILY;INTERVAL=1', '2026-12-25', '2026-12-28', '2026-12-30')).toEqual(['2026-12-28', '2026-12-29', '2026-12-30']);
-    expect(daysWithin('FREQ=DAILY;INTERVAL=1;COUNT=3', '2026-12-25', '2026-12-25', '2026-12-31')).toEqual(['2026-12-26', '2026-12-27']);
+    expect(daysWithin('FREQ=DAILY;INTERVAL=1', '2026-12-25', '2026-12-28', '2026-12-30')).toEqual([
+      '2026-12-28',
+      '2026-12-29',
+      '2026-12-30',
+    ]);
+    expect(daysWithin('FREQ=DAILY;INTERVAL=1;COUNT=3', '2026-12-25', '2026-12-25', '2026-12-31')).toEqual([
+      '2026-12-26',
+      '2026-12-27',
+    ]);
   });
   it('describes rules in words', () => {
     expect(describeRule('FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR')).toBe('Every weekday');
@@ -68,7 +96,13 @@ describe('reminders', () => {
   });
   it('places all-day reminders on the local clock', () => {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const at = new Date(reminderAt({ start_at: allDayIso('2026-12-25'), all_day: true, floating: false }, 'TRIGGER:P0DT9H0M0S', zone)!);
+    const at = new Date(
+      reminderAt(
+        { start_at: allDayIso('2026-12-25'), all_day: true, floating: false },
+        'TRIGGER:P0DT9H0M0S',
+        zone,
+      )!,
+    );
     expect([at.getDate(), at.getHours()]).toEqual([25, 9]);
   });
 });

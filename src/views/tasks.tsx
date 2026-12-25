@@ -1,6 +1,28 @@
-import { DndContext, type DragEndEvent, DragOverlay, PointerSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
+import {
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  PointerSensor,
+  pointerWithin,
+  TouchSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowDownUp, CheckSquare, ChevronDown, ChevronRight, Menu as MenuIcon, MoreHorizontal, Plus, Sunrise, Trash2, X } from 'lucide-react';
+import {
+  ArrowDownUp,
+  CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  Menu as MenuIcon,
+  MoreHorizontal,
+  Plus,
+  Sunrise,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { QuickAdd, presetDay } from '@/components/quick-add';
@@ -19,9 +41,33 @@ import { at, Empty, layersOpen, Menu, type Point, toast } from '@/ui';
 import { Recap } from './recap';
 import { Timeline } from './timeline';
 
-const GROUPS: [GroupBy, string][] = [['date', 'Date'], ['section', 'Section'], ['priority', 'Priority'], ['list', 'List'], ['tag', 'Tag'], ['none', 'Nothing']];
-const SORTS: [SortBy, string][] = [['manual', 'My order'], ['date', 'Date'], ['priority', 'Priority'], ['title', 'Title'], ['tag', 'Tag'], ['created', 'Newest first'], ['modified', 'Last changed']];
-type RowProps = { task: Task; kids: Map<string, Task[]>; depth?: number; hideList?: boolean; picked: Set<string>; openId: string | null; onPick: (t: Task, e: MouseEvent) => void; onMenu: (t: Task, p: Point) => void };
+const GROUPS: [GroupBy, string][] = [
+  ['date', 'Date'],
+  ['section', 'Section'],
+  ['priority', 'Priority'],
+  ['list', 'List'],
+  ['tag', 'Tag'],
+  ['none', 'Nothing'],
+];
+const SORTS: [SortBy, string][] = [
+  ['manual', 'My order'],
+  ['date', 'Date'],
+  ['priority', 'Priority'],
+  ['title', 'Title'],
+  ['tag', 'Tag'],
+  ['created', 'Newest first'],
+  ['modified', 'Last changed'],
+];
+type RowProps = {
+  task: Task;
+  kids: Map<string, Task[]>;
+  depth?: number;
+  hideList?: boolean;
+  picked: Set<string>;
+  openId: string | null;
+  onPick: (t: Task, e: MouseEvent) => void;
+  onMenu: (t: Task, p: Point) => void;
+};
 
 function Row({ task: t, kids, depth = 0, ...p }: RowProps) {
   const [fold, setFold] = useState(false);
@@ -29,21 +75,112 @@ function Row({ task: t, kids, depth = 0, ...p }: RowProps) {
   const drag = useDraggable({ id: t.id, data: { task: t }, disabled: t.status !== 0 });
   const drop = useDroppable({ id: `task:${t.id}`, data: { before: t }, disabled: t.status !== 0 });
   const press = useRef<ReturnType<typeof setTimeout>>(undefined);
-  return <>
-    <div ref={(el) => { drag.setNodeRef(el); drop.setNodeRef(el); }} {...drag.listeners} className={`task${t.status ? ' done' : ''}${p.openId === t.id ? ' open' : ''}${p.picked.has(t.id) ? ' picked' : ''}`} role="button" tabIndex={0} data-task={t.id}
-      style={{ marginLeft: depth * 24, opacity: drag.isDragging ? 0.35 : 1, boxShadow: drop.isOver && !drag.isDragging ? '0 -3px 0 var(--brand)' : undefined, touchAction: 'pan-y' }} onClick={(e) => p.onPick(t, e)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) p.onPick(t, e as never); }} onContextMenu={(e) => { e.preventDefault(); p.onMenu(t, { x: e.clientX, y: e.clientY }); }}
-      onTouchStart={(e) => { const x = e.touches[0]!; press.current = setTimeout(() => p.onMenu(t, { x: x.clientX, y: x.clientY }), 650); }} onTouchMove={() => clearTimeout(press.current)} onTouchEnd={() => clearTimeout(press.current)}>
-      <Tick task={t} /><div className="grow"><div className="t">{t.title || 'Untitled'}</div><Meta task={t} hideList={p.hideList} kids={mine} /></div>
-      {mine.length > 0 && <button className="icon-btn" aria-label={fold ? 'Show subtasks' : 'Hide subtasks'} onClick={(e) => { e.stopPropagation(); setFold(!fold); }}>{fold ? <ChevronRight size={16} /> : <ChevronDown size={16} />}</button>}
-    </div>{!fold && mine.map((k) => <Row key={k.id} task={k} kids={kids} depth={Math.min(depth + 1, 4)} {...p} />)}</>;
+  return (
+    <>
+      <div
+        ref={(el) => {
+          drag.setNodeRef(el);
+          drop.setNodeRef(el);
+        }}
+        {...drag.listeners}
+        className={`task${t.status ? ' done' : ''}${p.openId === t.id ? ' open' : ''}${p.picked.has(t.id) ? ' picked' : ''}`}
+        role="button"
+        tabIndex={0}
+        data-task={t.id}
+        style={{
+          marginLeft: depth * 24,
+          opacity: drag.isDragging ? 0.35 : 1,
+          boxShadow: drop.isOver && !drag.isDragging ? '0 -3px 0 var(--brand)' : undefined,
+          touchAction: 'pan-y',
+        }}
+        onClick={(e) => p.onPick(t, e)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && e.target === e.currentTarget) p.onPick(t, e as never);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          p.onMenu(t, { x: e.clientX, y: e.clientY });
+        }}
+        onTouchStart={(e) => {
+          const x = e.touches[0]!;
+          press.current = setTimeout(() => p.onMenu(t, { x: x.clientX, y: x.clientY }), 650);
+        }}
+        onTouchMove={() => clearTimeout(press.current)}
+        onTouchEnd={() => clearTimeout(press.current)}
+      >
+        <Tick task={t} />
+        <div className="grow">
+          <div className="t">{t.title || 'Untitled'}</div>
+          <Meta task={t} hideList={p.hideList} kids={mine} />
+        </div>
+        {mine.length > 0 && (
+          <button
+            className="icon-btn"
+            aria-label={fold ? 'Show subtasks' : 'Hide subtasks'}
+            onClick={(e) => {
+              e.stopPropagation();
+              setFold(!fold);
+            }}
+          >
+            {fold ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+          </button>
+        )}
+      </div>
+      {!fold &&
+        mine.map((k) => <Row key={k.id} task={k} kids={kids} depth={Math.min(depth + 1, 4)} {...p} />)}
+    </>
+  );
 }
-function GroupBox({ group: g, board, children, onPostpone, onAdd, onMenu }: { group: Group; board: boolean; children: React.ReactNode; onPostpone?: () => void; onAdd?: () => void; onMenu?: (p: Point) => void }) {
+function GroupBox({
+  group: g,
+  board,
+  children,
+  onPostpone,
+  onAdd,
+  onMenu,
+}: {
+  group: Group;
+  board: boolean;
+  children: React.ReactNode;
+  onPostpone?: () => void;
+  onAdd?: () => void;
+  onMenu?: (p: Point) => void;
+}) {
   const [shut, setShut] = useState(false);
-  const { setNodeRef, isOver } = useDroppable({ id: `group:${g.key}`, data: { drop: g.drop }, disabled: !g.drop });
-  return <section ref={setNodeRef} className={`group${g.tone ? ' behind' : ''}${isOver ? ' over' : ''}`}>
-    {(g.title || board) && <header><button className="fold grow" aria-expanded={!shut} onClick={() => setShut(!shut)}>{shut ? <ChevronRight size={16} /> : <ChevronDown size={16} />}{g.title || 'Tasks'} <span className="count muted small">{g.tasks.length}</span></button>
-      {onPostpone && <button className="chip" onClick={onPostpone}><Sunrise size={13} />Move to today</button>}{onAdd && <button className="icon-btn" aria-label={`Add to ${g.title}`} onClick={onAdd}><Plus size={16} /></button>}{onMenu && <button className="icon-btn" aria-label={`${g.title} options`} onClick={(e) => onMenu(at(e))}><MoreHorizontal size={16} /></button>}</header>}
-    {!shut && children}</section>;
+  const { setNodeRef, isOver } = useDroppable({
+    id: `group:${g.key}`,
+    data: { drop: g.drop },
+    disabled: !g.drop,
+  });
+  return (
+    <section ref={setNodeRef} className={`group${g.tone ? ' behind' : ''}${isOver ? ' over' : ''}`}>
+      {(g.title || board) && (
+        <header>
+          <button className="fold grow" aria-expanded={!shut} onClick={() => setShut(!shut)}>
+            {shut ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+            {g.title || 'Tasks'} <span className="count muted small">{g.tasks.length}</span>
+          </button>
+          {onPostpone && (
+            <button className="chip" onClick={onPostpone}>
+              <Sunrise size={13} />
+              Move to today
+            </button>
+          )}
+          {onAdd && (
+            <button className="icon-btn" aria-label={`Add to ${g.title}`} onClick={onAdd}>
+              <Plus size={16} />
+            </button>
+          )}
+          {onMenu && (
+            <button className="icon-btn" aria-label={`${g.title} options`} onClick={(e) => onMenu(at(e))}>
+              <MoreHorizontal size={16} />
+            </button>
+          )}
+        </header>
+      )}
+      {!shut && children}
+    </section>
+  );
 }
 
 export function TasksPage() {
@@ -60,105 +197,555 @@ export function TasksPage() {
   const [secMenu, setSecMenu] = useState<{ id: string; point: Point } | null>(null);
   const [dragging, setDragging] = useState<Task | null>(null);
   const last = useRef<string | null>(null);
-  const [kind, id] = scope.includes('-') ? [scope.slice(0, scope.indexOf('-')), scope.slice(scope.indexOf('-') + 1)] : ['smart', scope];
-  const row = kind === 'list' ? look.lists.get(id) : kind === 'tag' ? look.tags.get(id) : kind === 'filter' ? d.filters.find((f) => f.id === id) : undefined;
+  const [kind, id] = scope.includes('-')
+    ? [scope.slice(0, scope.indexOf('-')), scope.slice(scope.indexOf('-') + 1)]
+    : ['smart', scope];
+  const row =
+    kind === 'list'
+      ? look.lists.get(id)
+      : kind === 'tag'
+        ? look.tags.get(id)
+        : kind === 'filter'
+          ? d.filters.find((f) => f.id === id)
+          : undefined;
   const closed = scope === 'completed' || scope === 'wontdo' || scope === 'trash';
-  useEffect(() => { setSide(false); setPicked(new Set()); }, [scope]);
+  useEffect(() => {
+    setSide(false);
+    setPicked(new Set());
+  }, [scope]);
   const title = row?.name ?? SMART[scope as SmartId] ?? 'Tasks';
-  useEffect(() => { document.title = `${title} · SmartDay`; }, [title]);
+  useEffect(() => {
+    document.title = `${title} · SmartDay`;
+  }, [title]);
   const saved: Partial<ViewOptions> = row ?? prefs.views[scope] ?? {};
   const group = (saved.group_by ?? (kind === 'list' || scope === 'inbox' ? 'section' : 'date')) as GroupBy;
   const sort = (saved.sort_by ?? (kind === 'list' || scope === 'inbox' ? 'manual' : 'date')) as SortBy;
   const view: ViewMode = saved.view_mode ?? 'list';
-  const setView = (p: Partial<ViewOptions>) => { if (row) void update(`${kind}s` as 'lists', row.id, p, 'View changed'); else d.setPrefs({ views: { ...prefs.views, [scope]: { ...prefs.views[scope], ...p } } }); };
+  const setView = (p: Partial<ViewOptions>) => {
+    if (row) void update(`${kind}s` as 'lists', row.id, p, 'View changed');
+    else d.setPrefs({ views: { ...prefs.views, [scope]: { ...prefs.views[scope], ...p } } });
+  };
   const list = useMemo(() => d.tasks.filter((t) => inScope(t, scope, d)), [d, scope]);
-  const done = useLiveQuery(async () => { if (closed || !prefs.showDone || !['list', 'smart'].includes(kind)) return [];
-    if (scope === 'today') return (await db.rows('tasks').where('completed_at').aboveOrEqual(new Date(`${today}T00:00`).toISOString()).toArray()).filter((t) => t.status === 2 && !t.deleted_at);
-    if (kind !== 'list') return [];
-    return (await db.rows('tasks').where('list_id').equals(id).filter((t) => t.status !== 0 && !t.deleted_at).toArray()).sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? '')).slice(0, 100); }, [scope, prefs.showDone, today]) ?? [];
+  const done =
+    useLiveQuery(async () => {
+      if (closed || !prefs.showDone || !['list', 'smart'].includes(kind)) return [];
+      if (scope === 'today')
+        return (
+          await db
+            .rows('tasks')
+            .where('completed_at')
+            .aboveOrEqual(new Date(`${today}T00:00`).toISOString())
+            .toArray()
+        ).filter((t) => t.status === 2 && !t.deleted_at);
+      if (kind !== 'list') return [];
+      return (
+        await db
+          .rows('tasks')
+          .where('list_id')
+          .equals(id)
+          .filter((t) => t.status !== 0 && !t.deleted_at)
+          .toArray()
+      )
+        .sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))
+        .slice(0, 100);
+    }, [scope, prefs.showDone, today]) ?? [];
   const { top, children } = useMemo(() => nest(sortTasks(list, sort, look)), [list, sort, look]);
-  const groups = useMemo(() => { const g = groupTasks(top, group, look, kind === 'list' ? id : null); if (prefs.overdueAt === 'bottom') { const i = g.findIndex((x) => x.tone); if (i >= 0) g.push(g.splice(i, 1)[0]!); } return g; }, [top, group, look, kind, id, prefs.overdueAt]);
-  const open = (x: string | null) => setParams((q) => { if (x) q.set('task', x); else q.delete('task'); return q; }, { replace: !!openId === !!x });
-  const flat = useMemo(() => { const out: Task[] = []; const walk = (t: Task) => { out.push(t); children.get(t.id)?.forEach(walk); }; groups.forEach((g) => g.tasks.forEach(walk)); return out; }, [groups, children]);
+  const groups = useMemo(() => {
+    const g = groupTasks(top, group, look, kind === 'list' ? id : null);
+    if (prefs.overdueAt === 'bottom') {
+      const i = g.findIndex((x) => x.tone);
+      if (i >= 0) g.push(g.splice(i, 1)[0]!);
+    }
+    return g;
+  }, [top, group, look, kind, id, prefs.overdueAt]);
+  const open = (x: string | null) =>
+    setParams(
+      (q) => {
+        if (x) q.set('task', x);
+        else q.delete('task');
+        return q;
+      },
+      { replace: !!openId === !!x },
+    );
+  const flat = useMemo(() => {
+    const out: Task[] = [];
+    const walk = (t: Task) => {
+      out.push(t);
+      children.get(t.id)?.forEach(walk);
+    };
+    groups.forEach((g) => g.tasks.forEach(walk));
+    return out;
+  }, [groups, children]);
   const pick = (t: Task, e: MouseEvent) => {
-    if (e.metaKey || e.ctrlKey) { const n = new Set(picked); if (!n.delete(t.id)) n.add(t.id); setPicked(n); last.current = t.id; return; }
-    if (e.shiftKey && last.current) { const a = flat.findIndex((x) => x.id === last.current); const b = flat.findIndex((x) => x.id === t.id); setPicked(new Set(flat.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id))); return; }
-    if (picked.size) { const n = new Set(picked); if (!n.delete(t.id)) n.add(t.id); setPicked(n); return; }
-    last.current = t.id; open(t.id);
+    if (e.metaKey || e.ctrlKey) {
+      const n = new Set(picked);
+      if (!n.delete(t.id)) n.add(t.id);
+      setPicked(n);
+      last.current = t.id;
+      return;
+    }
+    if (e.shiftKey && last.current) {
+      const a = flat.findIndex((x) => x.id === last.current);
+      const b = flat.findIndex((x) => x.id === t.id);
+      setPicked(new Set(flat.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id)));
+      return;
+    }
+    if (picked.size) {
+      const n = new Set(picked);
+      if (!n.delete(t.id)) n.add(t.id);
+      setPicked(n);
+      return;
+    }
+    last.current = t.id;
+    open(t.id);
   };
   const chosen = flat.filter((t) => picked.has(t.id));
-  const preset: Partial<Task> = kind === 'list' ? { list_id: id, ...(look.lists.get(id)?.kind === 'note' && { kind: 'note', start_at: null }) } : scope === 'inbox' ? { list_id: null } : kind === 'tag' ? { tag_ids: [id] } : scope === 'today' || scope === 'week' ? presetDay(today) : scope === 'tomorrow' ? presetDay(addDays(today, 1)) : kind === 'filter' && row && 'rule' in row ? { ...(row.rule.lists?.length === 1 && { list_id: row.rule.lists[0] === 'inbox' ? null : row.rule.lists[0]! }), ...(row.rule.tags?.length && { tag_ids: row.rule.tags.slice(0, 1) }), ...(row.rule.priorities?.length && { priority: row.rule.priorities[0]! }), ...(row.rule.dates?.includes('today') && presetDay(today)) } : {};
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 7 } }), useSensor(TouchSensor, { activationConstraint: { delay: 280, tolerance: 8 } }));
+  const preset: Partial<Task> =
+    kind === 'list'
+      ? { list_id: id, ...(look.lists.get(id)?.kind === 'note' && { kind: 'note', start_at: null }) }
+      : scope === 'inbox'
+        ? { list_id: null }
+        : kind === 'tag'
+          ? { tag_ids: [id] }
+          : scope === 'today' || scope === 'week'
+            ? presetDay(today)
+            : scope === 'tomorrow'
+              ? presetDay(addDays(today, 1))
+              : kind === 'filter' && row && 'rule' in row
+                ? {
+                    ...(row.rule.lists?.length === 1 && {
+                      list_id: row.rule.lists[0] === 'inbox' ? null : row.rule.lists[0]!,
+                    }),
+                    ...(row.rule.tags?.length && { tag_ids: row.rule.tags.slice(0, 1) }),
+                    ...(row.rule.priorities?.length && { priority: row.rule.priorities[0]! }),
+                    ...(row.rule.dates?.includes('today') && presetDay(today)),
+                  }
+                : {};
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 7 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 280, tolerance: 8 } }),
+  );
   const onDrop = async ({ active, over, delta }: DragEndEvent) => {
     setDragging(null);
-    const t = active.data.current?.task as Task | undefined; if (!t || !over) return;
+    const t = active.data.current?.task as Task | undefined;
+    if (!t || !over) return;
     const moving = picked.has(t.id) ? chosen : [t];
     const before = over.data.current?.before as Task | undefined;
     if (before) {
       if (before.id === t.id) return;
-      if (delta.x > 40 && Math.abs(delta.x) > Math.abs(delta.y)) { const problem = await setParent(t, before); if (problem) toast(problem); return; }
+      if (delta.x > 40 && Math.abs(delta.x) > Math.abs(delta.y)) {
+        const problem = await setParent(t, before);
+        if (problem) toast(problem);
+        return;
+      }
       const g = groups.find((x) => x.tasks.some((y) => y.id === before.id));
-      const siblings = (g?.tasks ?? []).filter((x) => x.id !== t.id); const i = siblings.findIndex((x) => x.id === before.id);
-      const patch: Partial<Task> = { sort_order: between(siblings[i - 1]?.sort_order, before.sort_order), parent_id: before.parent_id, ...g?.drop, ...(group === 'date' && g?.key.startsWith('1') && moveToDay(t, g.key.slice(1))) };
-      await setMany([t], patch, 'Moved'); if (sort !== 'manual' && group === 'section') toast('Choose "My order" in the sort menu to keep manual positions');
+      const siblings = (g?.tasks ?? []).filter((x) => x.id !== t.id);
+      const i = siblings.findIndex((x) => x.id === before.id);
+      const patch: Partial<Task> = {
+        sort_order: between(siblings[i - 1]?.sort_order, before.sort_order),
+        parent_id: before.parent_id,
+        ...g?.drop,
+        ...(group === 'date' && g?.key.startsWith('1') && moveToDay(t, g.key.slice(1))),
+      };
+      await setMany([t], patch, 'Moved');
+      if (sort !== 'manual' && group === 'section')
+        toast('Choose "My order" in the sort menu to keep manual positions');
       return;
     }
-    const drop = over.data.current?.drop as Partial<Task> | undefined; if (!drop) return;
-    if ('tag_ids' in drop && String(over.id).startsWith('side:')) for (const m of moving) await update('tasks', m.id, { tag_ids: [...new Set([...m.tag_ids, ...drop.tag_ids!])] }, 'Tagged');
-    else if ('list_id' in drop) await moveToList(moving, drop.list_id!, drop.section_id ?? null); else await setMany(moving, drop, 'Moved');
-    toast('Moved', true); setPicked(new Set());
+    const drop = over.data.current?.drop as Partial<Task> | undefined;
+    if (!drop) return;
+    if ('tag_ids' in drop && String(over.id).startsWith('side:'))
+      for (const m of moving)
+        await update('tasks', m.id, { tag_ids: [...new Set([...m.tag_ids, ...drop.tag_ids!])] }, 'Tagged');
+    else if ('list_id' in drop) await moveToList(moving, drop.list_id!, drop.section_id ?? null);
+    else await setMany(moving, drop, 'Moved');
+    toast('Moved', true);
+    setPicked(new Set());
   };
-  useEffect(() => { const key = (e: KeyboardEvent) => { if (layersOpen() || e.metaKey || e.ctrlKey || (e.target as HTMLElement).closest('input,textarea,select')) return;
-      if (e.key === 'Escape') { if (picked.size) setPicked(new Set()); else if (openId) open(null); }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { const i = flat.findIndex((t) => t.id === openId); const n = flat[Math.max(0, Math.min(flat.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (n) { e.preventDefault(); open(n.id); } }
-      const t = flat.find((x) => x.id === openId); if (t && e.key === ' ') { e.preventDefault(); void finish([t], d); } };
-    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); });
-  const common = { kids: children, hideList: kind === 'list', picked, openId, onPick: pick, onMenu: (t: Task, point: Point) => setMenu({ tasks: picked.has(t.id) ? chosen : [t], point }) };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        layersOpen() ||
+        e.metaKey ||
+        e.ctrlKey ||
+        (e.target as HTMLElement).closest('input,textarea,select')
+      )
+        return;
+      if (e.key === 'Escape') {
+        if (picked.size) setPicked(new Set());
+        else if (openId) open(null);
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const i = flat.findIndex((t) => t.id === openId);
+        const n = flat[Math.max(0, Math.min(flat.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+        if (n) {
+          e.preventDefault();
+          open(n.id);
+        }
+      }
+      const t = flat.find((x) => x.id === openId);
+      if (t && e.key === ' ') {
+        e.preventDefault();
+        void finish([t], d);
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  const common = {
+    kids: children,
+    hideList: kind === 'list',
+    picked,
+    openId,
+    onPick: pick,
+    onMenu: (t: Task, point: Point) => setMenu({ tasks: picked.has(t.id) ? chosen : [t], point }),
+  };
   const isList = kind === 'list' || scope === 'inbox';
   const listId = kind === 'list' ? id : null;
-  const body = groups.map((g) => <GroupBox key={g.key} group={g} board={view === 'board'} onPostpone={g.tone ? () => { void postpone(g.tasks); toast(`${g.tasks.length} moved to today`, true); } : undefined}
-    onAdd={view === 'board' ? () => setAdding(adding === g.key ? null : g.key) : undefined} onMenu={isList && group === 'section' && g.key !== 'loose' && g.key !== 'pinned' ? (point) => setSecMenu({ id: g.key, point }) : undefined}>
-    {adding === g.key && <div style={{ marginBottom: 8 }}><QuickAdd autoFocus preset={{ ...preset, ...g.drop, ...(g.key.startsWith('1') && group === 'date' && presetDay(g.key.slice(1))) }} /></div>}{g.tasks.map((t) => <Row key={t.id} task={t} {...common} />)}</GroupBox>);
-  const newSection = async () => { const name = prompt('Section name')?.trim(); if (name) await create('sections', { name, list_id: listId, sort_order: Math.max(0, ...d.sections.map((s) => s.sort_order)) + 1024 }); };
-  return <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={(e) => setDragging((e.active.data.current?.task as Task) ?? null)} onDragCancel={() => setDragging(null)} onDragEnd={(e) => void onDrop(e)}>
-    <div className={`tasks${openId ? ' open' : ''}`}>
-      <Sidebar shown={side} />{side && <div className="veil" style={{ zIndex: 44 }} onClick={() => setSide(false)} />}
-      <div className="page"><header className="head"><button className="icon-btn menu-btn" aria-label="Lists" onClick={() => setSide(true)}><MenuIcon size={20} /></button><h1>{row && 'icon' in row && row.icon ? `${row.icon} ` : ''}{title}</h1>{!closed && scope !== 'summary' && <button className="icon-btn" aria-label="View, grouping and sorting" onClick={(e) => setOpts(at(e))}><ArrowDownUp size={18} /></button>}</header>
-        {scope === 'summary' ? <Recap /> : closed ? <Closed scope={scope} onOpen={open} openId={openId} /> : <>
-          <div style={{ padding: '0 20px 8px' }}><QuickAdd key={scope} preset={preset} /></div>
-          {view === 'timeline' ? <Timeline tasks={list} onOpen={open} /> : view === 'board' ? <div className="board">{body}{isList && group === 'section' && <button className="btn" style={{ flex: 'none' }} onClick={() => void newSection()}><Plus size={16} />Section</button>}</div> : <div className="scroll">{body}
-            {!list.length && <Empty icon={<Sunrise size={40} />} title={scope === 'today' ? 'Your day is clear' : 'Nothing here yet'}>Type above to add something. Try "Call Anna tomorrow 15:00 !high".</Empty>}
-            {done.length > 0 && <GroupBox group={{ key: 'done', title: 'Done', tasks: done }} board={false}>{done.map((t) => <Row key={t.id} task={t} {...common} kids={new Map()} />)}</GroupBox>}</div>}</>}
+  const body = groups.map((g) => (
+    <GroupBox
+      key={g.key}
+      group={g}
+      board={view === 'board'}
+      onPostpone={
+        g.tone
+          ? () => {
+              void postpone(g.tasks);
+              toast(`${g.tasks.length} moved to today`, true);
+            }
+          : undefined
+      }
+      onAdd={view === 'board' ? () => setAdding(adding === g.key ? null : g.key) : undefined}
+      onMenu={
+        isList && group === 'section' && g.key !== 'loose' && g.key !== 'pinned'
+          ? (point) => setSecMenu({ id: g.key, point })
+          : undefined
+      }
+    >
+      {adding === g.key && (
+        <div style={{ marginBottom: 8 }}>
+          <QuickAdd
+            autoFocus
+            preset={{
+              ...preset,
+              ...g.drop,
+              ...(g.key.startsWith('1') && group === 'date' && presetDay(g.key.slice(1))),
+            }}
+          />
+        </div>
+      )}
+      {g.tasks.map((t) => (
+        <Row key={t.id} task={t} {...common} />
+      ))}
+    </GroupBox>
+  ));
+  const newSection = async () => {
+    const name = prompt('Section name')?.trim();
+    if (name)
+      await create('sections', {
+        name,
+        list_id: listId,
+        sort_order: Math.max(0, ...d.sections.map((s) => s.sort_order)) + 1024,
+      });
+  };
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={pointerWithin}
+      onDragStart={(e) => setDragging((e.active.data.current?.task as Task) ?? null)}
+      onDragCancel={() => setDragging(null)}
+      onDragEnd={(e) => void onDrop(e)}
+    >
+      <div className={`tasks${openId ? ' open' : ''}`}>
+        <Sidebar shown={side} />
+        {side && <div className="veil" style={{ zIndex: 44 }} onClick={() => setSide(false)} />}
+        <div className="page">
+          <header className="head">
+            <button className="icon-btn menu-btn" aria-label="Lists" onClick={() => setSide(true)}>
+              <MenuIcon size={20} />
+            </button>
+            <h1>
+              {row && 'icon' in row && row.icon ? `${row.icon} ` : ''}
+              {title}
+            </h1>
+            {!closed && scope !== 'summary' && (
+              <button
+                className="icon-btn"
+                aria-label="View, grouping and sorting"
+                onClick={(e) => setOpts(at(e))}
+              >
+                <ArrowDownUp size={18} />
+              </button>
+            )}
+          </header>
+          {scope === 'summary' ? (
+            <Recap />
+          ) : closed ? (
+            <Closed scope={scope} onOpen={open} openId={openId} />
+          ) : (
+            <>
+              <div style={{ padding: '0 20px 8px' }}>
+                <QuickAdd key={scope} preset={preset} />
+              </div>
+              {view === 'timeline' ? (
+                <Timeline tasks={list} onOpen={open} />
+              ) : view === 'board' ? (
+                <div className="board">
+                  {body}
+                  {isList && group === 'section' && (
+                    <button className="btn" style={{ flex: 'none' }} onClick={() => void newSection()}>
+                      <Plus size={16} />
+                      Section
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="scroll">
+                  {body}
+                  {!list.length && (
+                    <Empty
+                      icon={<Sunrise size={40} />}
+                      title={scope === 'today' ? 'Your day is clear' : 'Nothing here yet'}
+                    >
+                      Type above to add something. Try "Call Anna tomorrow 15:00 !high".
+                    </Empty>
+                  )}
+                  {done.length > 0 && (
+                    <GroupBox group={{ key: 'done', title: 'Done', tasks: done }} board={false}>
+                      {done.map((t) => (
+                        <Row key={t.id} task={t} {...common} kids={new Map()} />
+                      ))}
+                    </GroupBox>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        {openId && <TaskDetail id={openId} onClose={() => open(null)} onOpen={open} />}
       </div>
-      {openId && <TaskDetail id={openId} onClose={() => open(null)} onOpen={open} />}
-    </div>
-    <DragOverlay>{dragging && <div className="task open" style={{ boxShadow: 'var(--shadow)' }}><span className="t">{picked.size > 1 && picked.has(dragging.id) ? `${picked.size} tasks` : dragging.title}</span></div>}</DragOverlay>
-    {picked.size > 0 && <div className="toast" role="toolbar" aria-label="Selected tasks"><span>{picked.size} selected</span><button onClick={() => { void finish(chosen, d); setPicked(new Set()); }}><CheckSquare size={15} /> Done</button><button onClick={(e) => setMenu({ tasks: chosen, point: { x: at(e).x, y: at(e).y - 420 } })}>More</button><button aria-label="Clear selection" onClick={() => setPicked(new Set())}><X size={15} /></button></div>}
-    {menu && <TaskMenu tasks={menu.tasks} point={menu.point} onClose={() => setMenu(null)} onOpen={open} />}
-    {secMenu && <Menu point={secMenu.point} onClose={() => setSecMenu(null)} items={[{ label: 'Rename…', onPick: () => { const s = d.sections.find((x) => x.id === secMenu.id); const name = prompt('Section name', s?.name)?.trim(); if (name) void update('sections', secMenu.id, { name }); } }, { label: 'Move first', onPick: () => void update('sections', secMenu.id, { sort_order: Math.min(0, ...d.sections.map((s) => s.sort_order)) - 1024 }) }, { label: 'Delete section (tasks stay)', bad: true, onPick: () => { void remove('sections', secMenu.id); toast('Section deleted', true); } }]} />}
-    {opts && <Menu point={opts} onClose={() => setOpts(null)} items={[...(['list', 'board', 'timeline'] as ViewMode[]).map((v) => ({ label: { list: 'List', board: 'Board', timeline: 'Timeline' }[v], on: view === v, hint: view === v ? 'view' : '', onPick: () => setView({ view_mode: v }) })), 'line', ...GROUPS.filter(([g]) => g !== 'section' || isList).map(([g, name]) => ({ label: `Group: ${name}`, on: group === g, onPick: () => setView({ group_by: g }) })), 'line', ...SORTS.map(([s, name]) => ({ label: `Sort: ${name}`, on: sort === s, onPick: () => setView({ sort_by: s }) })), 'line',
-      { label: prefs.showDone ? 'Hide done tasks' : 'Show done tasks', onPick: () => d.setPrefs({ showDone: !prefs.showDone }) }, { label: prefs.showDetails ? 'Hide notes in rows' : 'Show notes in rows', onPick: () => d.setPrefs({ showDetails: !prefs.showDetails }) }, isList && { label: 'New section…', onPick: () => void newSection() }]} />}
-  </DndContext>;
+      <DragOverlay>
+        {dragging && (
+          <div className="task open" style={{ boxShadow: 'var(--shadow)' }}>
+            <span className="t">
+              {picked.size > 1 && picked.has(dragging.id) ? `${picked.size} tasks` : dragging.title}
+            </span>
+          </div>
+        )}
+      </DragOverlay>
+      {picked.size > 0 && (
+        <div className="toast" role="toolbar" aria-label="Selected tasks">
+          <span>{picked.size} selected</span>
+          <button
+            onClick={() => {
+              void finish(chosen, d);
+              setPicked(new Set());
+            }}
+          >
+            <CheckSquare size={15} /> Done
+          </button>
+          <button onClick={(e) => setMenu({ tasks: chosen, point: { x: at(e).x, y: at(e).y - 420 } })}>
+            More
+          </button>
+          <button aria-label="Clear selection" onClick={() => setPicked(new Set())}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {menu && <TaskMenu tasks={menu.tasks} point={menu.point} onClose={() => setMenu(null)} onOpen={open} />}
+      {secMenu && (
+        <Menu
+          point={secMenu.point}
+          onClose={() => setSecMenu(null)}
+          items={[
+            {
+              label: 'Rename…',
+              onPick: () => {
+                const s = d.sections.find((x) => x.id === secMenu.id);
+                const name = prompt('Section name', s?.name)?.trim();
+                if (name) void update('sections', secMenu.id, { name });
+              },
+            },
+            {
+              label: 'Move first',
+              onPick: () =>
+                void update('sections', secMenu.id, {
+                  sort_order: Math.min(0, ...d.sections.map((s) => s.sort_order)) - 1024,
+                }),
+            },
+            {
+              label: 'Delete section (tasks stay)',
+              bad: true,
+              onPick: () => {
+                void remove('sections', secMenu.id);
+                toast('Section deleted', true);
+              },
+            },
+          ]}
+        />
+      )}
+      {opts && (
+        <Menu
+          point={opts}
+          onClose={() => setOpts(null)}
+          items={[
+            ...(['list', 'board', 'timeline'] as ViewMode[]).map((v) => ({
+              label: { list: 'List', board: 'Board', timeline: 'Timeline' }[v],
+              on: view === v,
+              hint: view === v ? 'view' : '',
+              onPick: () => setView({ view_mode: v }),
+            })),
+            'line',
+            ...GROUPS.filter(([g]) => g !== 'section' || isList).map(([g, name]) => ({
+              label: `Group: ${name}`,
+              on: group === g,
+              onPick: () => setView({ group_by: g }),
+            })),
+            'line',
+            ...SORTS.map(([s, name]) => ({
+              label: `Sort: ${name}`,
+              on: sort === s,
+              onPick: () => setView({ sort_by: s }),
+            })),
+            'line',
+            {
+              label: prefs.showDone ? 'Hide done tasks' : 'Show done tasks',
+              onPick: () => d.setPrefs({ showDone: !prefs.showDone }),
+            },
+            {
+              label: prefs.showDetails ? 'Hide notes in rows' : 'Show notes in rows',
+              onPick: () => d.setPrefs({ showDetails: !prefs.showDetails }),
+            },
+            isList && { label: 'New section…', onPick: () => void newSection() },
+          ]}
+        />
+      )}
+    </DndContext>
+  );
 }
 
 /** Done, Won't do and Trash can hold tens of thousands of rows, so they load a page at a time. */
-function Closed({ scope, onOpen, openId }: { scope: string; onOpen: (id: string) => void; openId: string | null }) {
+function Closed({
+  scope,
+  onOpen,
+  openId,
+}: {
+  scope: string;
+  onOpen: (id: string) => void;
+  openId: string | null;
+}) {
   const { today, lists } = useData();
   const [limit, setLimit] = useState(100);
   const [listId, setListId] = useState('');
   const [menu, setMenu] = useState<{ t: Task; point: Point } | null>(null);
   useEffect(() => setLimit(100), [scope, listId]);
-  const rows = useLiveQuery(async () => { const table = db.rows('tasks');
-    if (scope === 'trash') return (await table.where('deleted_at').above('1971').reverse().filter((t) => !listId || t.list_id === listId).limit(limit).toArray());
+  const rows = useLiveQuery(async () => {
+    const table = db.rows('tasks');
+    if (scope === 'trash')
+      return await table
+        .where('deleted_at')
+        .above('1971')
+        .reverse()
+        .filter((t) => !listId || t.list_id === listId)
+        .limit(limit)
+        .toArray();
     const status = scope === 'completed' ? 2 : -1;
-    return table.where('completed_at').above('').reverse().filter((t) => t.status === status && !t.deleted_at && (!listId || t.list_id === listId)).limit(limit).toArray(); }, [scope, limit, listId]);
+    return table
+      .where('completed_at')
+      .above('')
+      .reverse()
+      .filter((t) => t.status === status && !t.deleted_at && (!listId || t.list_id === listId))
+      .limit(limit)
+      .toArray();
+  }, [scope, limit, listId]);
   if (!rows) return null;
   const byDay = new Map<string, Task[]>();
-  for (const t of rows) { const k = dayKey(new Date((scope === 'trash' ? t.deleted_at : t.completed_at)!)); byDay.set(k, [...(byDay.get(k) ?? []), t]); }
-  const empty = async () => { const all = await db.rows('tasks').where('deleted_at').above('1971').toArray(); if (all.length && confirm(`Delete ${all.length} tasks for good? This cannot be undone.`)) { await purge(all); toast('Trash emptied'); } };
-  return <div className="scroll"><div className="row wrap"><select className="field" style={{ width: 'auto' }} aria-label="List" value={listId} onChange={(e) => setListId(e.target.value)}><option value="">Every list</option>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select><span className="grow" />{scope === 'trash' && rows.length > 0 && <button className="btn bad" onClick={() => void empty()}><Trash2 size={16} />Empty Trash</button>}</div>
-    {[...byDay].map(([day, tasks]) => <section className="group" key={day}><header>{dayLabel(day, today)} <span className="muted small">{tasks.length}</span></header>{tasks.map((t) => <div key={t.id} className={`task done${openId === t.id ? ' open' : ''}`} role="button" tabIndex={0} onClick={() => onOpen(t.id)} onContextMenu={(e) => { e.preventDefault(); setMenu({ t, point: { x: e.clientX, y: e.clientY } }); }}>{scope !== 'trash' && <Tick task={t} />}<div className="grow"><div className="t">{t.title}</div><Meta task={t} /></div>{scope === 'trash' && <button className="btn small" onClick={(e) => { e.stopPropagation(); void update('tasks', t.id, { deleted_at: null }, 'Restored'); toast('Restored', true); }}>Restore</button>}</div>)}</section>)}
-    {!rows.length && <Empty icon={<Sunrise size={40} />} title="Nothing here" />}{rows.length === limit && <button className="btn" style={{ margin: '16px auto', display: 'flex' }} onClick={() => setLimit(limit + 200)}>Show more</button>}
-    {menu && <TaskMenu tasks={[menu.t]} point={menu.point} onClose={() => setMenu(null)} />}</div>;
+  for (const t of rows) {
+    const k = dayKey(new Date((scope === 'trash' ? t.deleted_at : t.completed_at)!));
+    byDay.set(k, [...(byDay.get(k) ?? []), t]);
+  }
+  const empty = async () => {
+    const all = await db.rows('tasks').where('deleted_at').above('1971').toArray();
+    if (all.length && confirm(`Delete ${all.length} tasks for good? This cannot be undone.`)) {
+      await purge(all);
+      toast('Trash emptied');
+    }
+  };
+  return (
+    <div className="scroll">
+      <div className="row wrap">
+        <select
+          className="field"
+          style={{ width: 'auto' }}
+          aria-label="List"
+          value={listId}
+          onChange={(e) => setListId(e.target.value)}
+        >
+          <option value="">Every list</option>
+          {lists.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+        <span className="grow" />
+        {scope === 'trash' && rows.length > 0 && (
+          <button className="btn bad" onClick={() => void empty()}>
+            <Trash2 size={16} />
+            Empty Trash
+          </button>
+        )}
+      </div>
+      {[...byDay].map(([day, tasks]) => (
+        <section className="group" key={day}>
+          <header>
+            {dayLabel(day, today)} <span className="muted small">{tasks.length}</span>
+          </header>
+          {tasks.map((t) => (
+            <div
+              key={t.id}
+              className={`task done${openId === t.id ? ' open' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => onOpen(t.id)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenu({ t, point: { x: e.clientX, y: e.clientY } });
+              }}
+            >
+              {scope !== 'trash' && <Tick task={t} />}
+              <div className="grow">
+                <div className="t">{t.title}</div>
+                <Meta task={t} />
+              </div>
+              {scope === 'trash' && (
+                <button
+                  className="btn small"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void update('tasks', t.id, { deleted_at: null }, 'Restored');
+                    toast('Restored', true);
+                  }}
+                >
+                  Restore
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      ))}
+      {!rows.length && <Empty icon={<Sunrise size={40} />} title="Nothing here" />}
+      {rows.length === limit && (
+        <button
+          className="btn"
+          style={{ margin: '16px auto', display: 'flex' }}
+          onClick={() => setLimit(limit + 200)}
+        >
+          Show more
+        </button>
+      )}
+      {menu && <TaskMenu tasks={[menu.t]} point={menu.point} onClose={() => setMenu(null)} />}
+    </div>
+  );
 }
 export { allDayIso };

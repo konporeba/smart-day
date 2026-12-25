@@ -12,7 +12,12 @@ import { chime } from './task-bits';
 
 export function useNow(ms: number, on = true) {
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { if (!on) return; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t); }, [ms, on]);
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms, on]);
   return now;
 }
 /** Saves the finished stretch. The id comes from its start, so two devices write the same record once. */
@@ -21,7 +26,12 @@ export async function keep(run: Run, end: number): Promise<boolean> {
   if (r) await write([{ table: 'focus_sessions', id: stableId(`focus/${run.start}`), patch: r }]);
   return !!r;
 }
-export const face = (r: Run, now: number) => (r.waiting ? clock(r.minutes * 60_000) : r.mode === 'pomo' ? clock(left(r, now)) : clock(elapsed(r, now), true));
+export const face = (r: Run, now: number) =>
+  r.waiting
+    ? clock(r.minutes * 60_000)
+    : r.mode === 'pomo'
+      ? clock(left(r, now))
+      : clock(elapsed(r, now), true);
 
 /** Runs on every page: ends phases on time, plays the background sound and shows what is left. */
 export function FocusEngine() {
@@ -37,15 +47,27 @@ export function FocusEngine() {
     void (async () => {
       const next = afterEnd(run, pomo, Date.now());
       await keep(run, end);
-      await savePrefs(userId, (p: Partial<Prefs>) => (p.run?.start === run.start && p.run.phase === run.phase ? { run: next } : {}));
+      await savePrefs(userId, (p: Partial<Prefs>) =>
+        p.run?.start === run.start && p.run.phase === run.phase ? { run: next } : {},
+      );
       if (Date.now() - end > 90_000) return;
-      const text = run.phase === 'work' ? 'Focus finished. Time for a break.' : 'Break over. Ready for the next one?';
+      const text =
+        run.phase === 'work' ? 'Focus finished. Time for a break.' : 'Break over. Ready for the next one?';
       chime(run.phase === 'work' ? [523, 659, 784, 1047] : [784, 659]);
       toast(text);
-      if (document.hidden) void showNotice({ title: text, body: run.title, tag: `focus-${end}`, url: '/focus' });
+      if (document.hidden)
+        void showNotice({ title: text, body: run.title, tag: `focus-${end}`, url: '/focus' });
     })();
   }, [over]);
-  useEffect(() => { play(active && run!.phase === 'work' ? pomo.sound : 'none'); }, [active, run?.phase, pomo.sound]);
+  useEffect(() => {
+    play(active && run!.phase === 'work' ? pomo.sound : 'none');
+  }, [active, run?.phase, pomo.sound]);
   if (!run || run.waiting || path === '/focus') return null;
-  return <Link className="pill" to="/focus" aria-label={`Focus timer, ${face(run, now)}`}><Hourglass size={16} />{face(run, now)}{run.pausedAt !== null && ' paused'}</Link>;
+  return (
+    <Link className="pill" to="/focus" aria-label={`Focus timer, ${face(run, now)}`}>
+      <Hourglass size={16} />
+      {face(run, now)}
+      {run.pausedAt !== null && ' paused'}
+    </Link>
+  );
 }
