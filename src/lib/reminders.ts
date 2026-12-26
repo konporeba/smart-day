@@ -1,6 +1,7 @@
 import { addDays, daysBetween, isoWeek } from './dates';
 import { endsAt, type Run } from './focus';
 import type { Notice } from './notices';
+import type { Area } from './planner';
 import { habitDue, reminderMinutes, reminderText, ruleParts } from './recurrence';
 import type { Checkin, Habit, Task } from './types';
 
@@ -97,11 +98,16 @@ export type Watched = {
     | 'status'
     | 'kind'
     | 'priority'
+    | 'repeat_rule'
+    | 'list_id'
   >[];
   habits: Pick<Habit, 'id' | 'name' | 'quote' | 'reminders' | 'repeat_rule' | 'start_date'>[];
   checkins: Pick<Checkin, 'habit_id' | 'day' | 'status'>[];
   run: Run | null;
   daily: string | null;
+  /** When to remind the owner to plan the next day. */
+  evening: string | null;
+  areaOf: (t: Pick<Task, 'list_id' | 'title'>) => Area;
   habitNudges: boolean;
   zone: string;
 };
@@ -171,13 +177,13 @@ export function due(w: Watched, from: number, to: number): Notice[] {
             url: '/habits',
           });
         }
+  const dayOf = (t: (typeof w.tasks)[number], iso: string) =>
+    t.all_day || t.floating ? iso.slice(0, 10) : dayIn(Date.parse(iso), w.zone);
+  const open = w.tasks.filter((t) => t.status === 0 && t.kind !== 'note' && t.start_at && t.due_at);
   if (w.daily)
     for (const day of about) {
       const at = instant(day, toMinutes(w.daily), w.zone);
       if (!hit(at)) continue;
-      const dayOf = (t: (typeof w.tasks)[number], iso: string) =>
-        t.all_day || t.floating ? iso.slice(0, 10) : dayIn(Date.parse(iso), w.zone);
-      const open = w.tasks.filter((t) => t.status === 0 && t.kind !== 'note' && t.start_at && t.due_at);
       const now = open
         .filter((t) => dayOf(t, t.start_at!) <= day && dayOf(t, t.due_at!) >= day)
         .sort((a, b) => b.priority - a.priority);
@@ -198,6 +204,36 @@ export function due(w: Watched, from: number, to: number): Notice[] {
           .join('. '),
         tag: `daily-${day}`,
         url: '/tasks/today',
+      });
+    }
+  if (w.evening)
+    for (const day of about) {
+      const at = instant(day, toMinutes(w.evening), w.zone);
+      if (!hit(at)) continue;
+      const next = addDays(day, 1);
+      // What Plan would ask about, or give a time.
+      const mine = open.filter((t) => !t.repeat_rule && w.areaOf(t) !== 'meeting');
+      const left = mine.filter((t) => {
+        if (dayOf(t, t.due_at!) > day) return false;
+        const clock = t.due_at!.slice(11, 16);
+        const end = t.floating
+          ? instant(t.due_at!.slice(0, 10), toMinutes(clock), w.zone)
+          : Date.parse(t.due_at!);
+        return t.all_day || end <= at;
+      }).length;
+      const loose = mine.filter(
+        (t) => t.all_day && dayOf(t, t.start_at!) === next && dayOf(t, t.due_at!) === next,
+      ).length;
+      if (!left && !loose) continue;
+      const count = (n: number) => `${n} task${n === 1 ? '' : 's'}`;
+      out.push({
+        at,
+        title: 'Plan tomorrow',
+        body: [left && `${count(left)} still open`, loose && `${count(loose)} for tomorrow without a time`]
+          .filter(Boolean)
+          .join(', '),
+        tag: `evening-${day}`,
+        url: '/plan',
       });
     }
   if (w.run?.mode === 'pomo') {

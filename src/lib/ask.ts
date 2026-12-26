@@ -50,7 +50,7 @@ export const TROUBLES: Record<NonNullable<Turn['trouble']>, string> = {
   failed: 'Something went wrong.',
   stopped: 'Stopped.',
 };
-class NoAnswer extends Error {
+export class NoAnswer extends Error {
   constructor(readonly trouble: NonNullable<Turn['trouble']>) {
     super(trouble);
   }
@@ -193,14 +193,18 @@ export async function readReply(
     if (done) throw new NoAnswer('cut');
   }
 }
+/** Why the server gave no answer. */
+export async function reasonOf(error: { context?: unknown }): Promise<NoAnswer> {
+  const answer = error.context;
+  if (!(answer instanceof Response)) return new NoAnswer('offline');
+  const { trouble } = (await answer.json().catch(() => ({}))) as { trouble?: Trouble };
+  return new NoAnswer(trouble ?? (answer.status === 401 ? 'signed-out' : 'failed'));
+}
 async function next(messages: Message[], onText: (t: string) => void, signal: AbortSignal): Promise<Reply> {
   if (import.meta.env.DEV && demo) return (await import('@/demo')).demoReply(messages, onText, signal);
   const { data, error } = await supabase.functions.invoke('ask', { body: { messages }, signal });
   if (!error) return readReply((data as Response).body!, onText);
-  const answer = (error as { context?: unknown }).context;
-  if (!(answer instanceof Response)) throw new NoAnswer('offline');
-  const { trouble } = (await answer.json().catch(() => ({}))) as { trouble?: Trouble };
-  throw new NoAnswer(trouble ?? (answer.status === 401 ? 'signed-out' : 'failed'));
+  throw await reasonOf(error);
 }
 const joined = (a: string, b: string) => [a, b].filter(Boolean).join('\n\n');
 

@@ -3,6 +3,7 @@ import { build } from '@/lib/db';
 import { begin } from '@/lib/focus';
 import { advance } from '@/lib/recurrence';
 import { due, instant, reminderAt, safeZone, snooze, type Watched } from '@/lib/reminders';
+import type { Task } from '@/lib/types';
 
 const zone = 'Europe/Warsaw';
 const none: Watched = {
@@ -11,6 +12,8 @@ const none: Watched = {
   checkins: [],
   run: null,
   daily: null,
+  evening: null,
+  areaOf: (t) => (t.list_id === 'm' ? 'meeting' : 'private'),
   habitNudges: true,
   zone,
 };
@@ -111,5 +114,38 @@ describe('reminders', () => {
     expect(around({ run }, '2026-12-25T10:20:00Z')).toMatchObject([
       { title: 'Focus finished. Time for a break.', body: 'Poster' },
     ]);
+  });
+  it('reminds of planning in the evening, when there is something to plan', () => {
+    const t = (title: string, from: string, more: Partial<Task> = {}) =>
+      build('tasks', { title, start_at: `${from}T00:00:00.000Z`, due_at: `${from}T00:00:00.000Z`, ...more });
+    const clock = (title: string, iso: string) =>
+      build('tasks', { title, start_at: iso, due_at: iso, all_day: false });
+    const at8 = (tasks: Task[], evening: string | null = '20:00') =>
+      around({ evening, tasks }, '2026-12-27T19:00:00Z');
+    const quiet = [
+      clock('Later tonight', '2026-12-27T20:00:00.000Z'),
+      clock('Has a time', '2026-12-28T09:00:00.000Z'),
+      t('Every day', '2026-12-27', { repeat_rule: 'FREQ=DAILY' }),
+      t('Day off', '2026-12-28', { list_id: 'm' }),
+      t('Next week', '2027-01-04'),
+      t('A note', '2026-12-28', { kind: 'note' }),
+    ];
+    expect(at8(quiet)).toEqual([]);
+    const busy = [
+      t('Old', '2026-12-20'),
+      t('Today', '2026-12-27'),
+      clock('Missed', '2026-12-27T10:00:00.000Z'),
+    ];
+    expect(at8([...quiet, ...busy, t('Loose', '2026-12-28')])).toEqual([
+      {
+        title: 'Plan tomorrow',
+        body: '3 tasks still open, 1 task for tomorrow without a time',
+        tag: 'evening-2026-12-27',
+        url: '/plan',
+      },
+    ]);
+    expect(at8([t('Loose', '2026-12-28')])).toMatchObject([{ body: '1 task for tomorrow without a time' }]);
+    expect(at8(busy, null)).toEqual([]);
+    expect(at8(busy, '21:00')).toEqual([]);
   });
 });

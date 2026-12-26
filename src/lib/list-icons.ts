@@ -113,9 +113,11 @@ const EMOJI: Partial<Record<IconName, string>> = {
   cigaretteOff: '🚭🚬',
   wineOff: '🍷🍺',
 };
-const BY_EMOJI = new Map(
-  Object.entries(EMOJI).flatMap(([icon, all]) => [...all].map((e) => [e, icon as IconName] as const)),
-);
+// Marked as free of side effects, so that the server's functions leave it out.
+const BY_EMOJI = /* @__PURE__ */ (() =>
+  new Map(
+    Object.entries(EMOJI).flatMap(([icon, all]) => [...all].map((e) => [e, icon as IconName] as const)),
+  ))();
 /** Words in a name, English or Polish. The first match wins. */
 const WORDS: [RegExp, IconName][] = [
   [/\b(home|house|dom|household)\b/, 'home'],

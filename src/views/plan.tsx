@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -24,6 +25,7 @@ import { Meters } from '@/components/meters';
 import { OutlookModal, picturesIn } from '@/components/outlook';
 import { Peek, usePeek } from '@/components/peek';
 import { AREAS, PlanRulesForm, setRules, useAreas } from '@/components/plan-rules';
+import { GuessedMark, PlanWords, useGuesses, useWords } from '@/components/plan-words';
 import { PutOffBit } from '@/components/task-bits';
 import { TaskCard } from '@/components/task-card';
 import { useData } from '@/data';
@@ -43,6 +45,7 @@ import {
   planDays,
   type Rest,
 } from '@/lib/planner';
+import { answersOf, type Request, stillHolds, wishesOf } from '@/lib/requests';
 import { applyPlan } from '@/lib/tasks';
 import type { Task } from '@/lib/types';
 import { clockText, lengthText } from '@/lib/when';
@@ -61,38 +64,49 @@ const TAGS: Record<Kind, string> = {
   missed: 'Missed',
   past: 'Past meeting',
   clash: 'Overlap',
+  away: 'In the way',
   hours: 'Wrong hours',
   full: 'Does not fit',
   focus: 'Focus time',
 };
 const LENGTHS = [10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
 
-/** What was chosen today, kept on this device so that leaving the page loses nothing. */
-function useAnswers(today: string): [Answers, (change: (a: Answers) => Answers) => void] {
-  const [kept, setKept] = useState<{ day: string; answers: Answers }>(() => {
+/** What was chosen today and asked for, kept on this device so that leaving the page loses nothing. */
+type Said = { answers: Answers; requests: Request[] };
+function useSaid(today: string): [Said, (change: (s: Said) => Partial<Said>) => void] {
+  const [kept, setKept] = useState<Partial<Said> & { day?: string }>(() => {
     try {
-      const x = JSON.parse(localStorage.getItem('sd-plan') ?? '');
-      if (x.day === today) return x;
+      return JSON.parse(localStorage.getItem('sd-plan') ?? '') ?? {};
     } catch {
       // Nothing kept, or not readable: start afresh.
+      return {};
     }
-    return { day: today, answers: {} };
   });
-  const answers = kept.day === today ? kept.answers : NONE;
+  const said = useMemo<Said>(
+    () => ({
+      answers: (kept.day === today && kept.answers) || {},
+      requests: stillHolds(kept.requests ?? [], today),
+    }),
+    [kept, today],
+  );
+  const now = useRef(said);
+  now.current = said;
   return [
-    answers,
+    said,
     (change) => {
-      const next = { day: today, answers: change(answers) };
+      const next = { day: today, ...now.current, ...change(now.current) };
       setKept(next);
       localStorage.setItem('sd-plan', JSON.stringify(next));
     },
   ];
 }
-const NONE: Answers = {};
 
 type Act = {
   open: (id: string) => void;
   answer: (key: string, value: string) => void;
+  /** Whether the length to plan with is a guess of Claude's, and whether one is on its way. */
+  guessed: (id: string) => boolean;
+  guessing: (id: string) => boolean;
 };
 
 export function PlanPage() {
@@ -100,7 +114,9 @@ export function PlanPage() {
   const { prefs, look, putOffs, today } = d;
   const phone = useMedia('(max-width: 760px)');
   const [count, setCount] = useState(() => localStorage.getItem('sd-plan-days') ?? '3');
-  const [answers, setAnswers] = useAnswers(today);
+  const [{ answers, requests }, say] = useSaid(today);
+  const setAnswers = (change: (a: Answers) => Answers) => say((s) => ({ answers: change(s.answers) }));
+  const { guesses, busy: guessing, trouble, ask: askLengths } = useGuesses(prefs.plan.guess);
   const [rules, setOpenRules] = useState(false);
   const [saving, setSaving] = useState(false);
   /** Pictures of the work calendar; null while their window is closed. */
@@ -128,7 +144,8 @@ export function PlanPage() {
   }, []);
   // Suggestions for today move on every five minutes, not every time the clock ticks.
   const beat = Math.floor(d.now / 300_000);
-  const plan = useMemo(() => {
+  const sizes = guesses && [...guesses].join();
+  const made = useMemo(() => {
     const now = new Date(d.now);
     return makePlan({
       tasks: d.tasks,
@@ -137,10 +154,31 @@ export function PlanPage() {
       rules: prefs.plan,
       areaOf: areaBy(prefs.plan, look.lists),
       putOffs,
-      answers,
+      // A choice made by hand goes before what was typed.
+      answers: { ...answersOf(requests), ...answers },
+      wishes: wishesOf(requests),
       usual: prefs.defaultMinutes || 30,
+      guesses,
     });
-  }, [d.tasks, beat, count, prefs.plan, look.lists, putOffs, answers, prefs.defaultMinutes]);
+  }, [d.tasks, beat, count, prefs.plan, look.lists, putOffs, answers, requests, sizes, prefs.defaultMinutes]);
+  useEffect(() => askLengths(made.unsized), [made.unsized]);
+  const usual = lengthText(prefs.defaultMinutes || 30);
+  const plan = trouble
+    ? {
+        ...made,
+        notes: [...made.notes, `Claude did not guess the missing lengths, so ${usual} is used. ${trouble}`],
+      }
+    : made;
+  const words = useWords(plan, requests, ({ request, replaced }) =>
+    say((s) => {
+      const typed = request ? answersOf([request]) : {};
+      return {
+        // What was typed last counts, also over what was chosen by hand before.
+        answers: Object.fromEntries(Object.entries(s.answers).filter(([key]) => !(key in typed))),
+        requests: [...s.requests.filter((r) => !replaced.includes(r.id)), ...(request ? [request] : [])],
+      };
+    }),
+  );
 
   const open = (id: string | null) => {
     if (id) {
@@ -154,7 +192,13 @@ export function PlanPage() {
     }
     peek(id);
   };
-  const act: Act = { open, answer: (key, value) => setAnswers((a) => ({ ...a, [key]: value })) };
+  const typed = answersOf(requests);
+  const act: Act = {
+    open,
+    answer: (key, value) => setAnswers((a) => ({ ...a, [key]: value })),
+    guessed: (id) => !!guesses?.has(id) && !(answers[`length:${id}`] ?? typed[`length:${id}`]),
+    guessing: (id) => guessing && !guesses?.has(id) && !(answers[`length:${id}`] ?? typed[`length:${id}`]),
+  };
   const apply = async () => {
     setSaving(true);
     try {
@@ -210,6 +254,13 @@ export function PlanPage() {
     </button>
   );
   const parts = { plan, act, onRules: () => setOpenRules(true) };
+  const typing = (
+    <PlanWords
+      words={words}
+      requests={requests}
+      onTakeBack={(id) => say((s) => ({ requests: s.requests.filter((r) => r.id !== id) }))}
+    />
+  );
   return (
     <>
       <header className="head planner-head">
@@ -220,25 +271,35 @@ export function PlanPage() {
         {!phone && applyButton}
       </header>
       {phone ? (
-        <Steps {...parts} key={count} span={span} apply={applyButton} onAll={() => setAnswers(() => ({}))} />
+        <Steps
+          {...parts}
+          key={count}
+          span={span}
+          words={typing}
+          apply={applyButton}
+          onAll={() => setAnswers(() => ({}))}
+        />
       ) : (
         <div className="planner">
           <section className="asks" aria-label="Decisions">
-            <header className="row">
-              <h2 className="grow">{summary(plan.decisions.length, n)}</h2>
-              {Object.keys(answers).length > 0 && n > 0 && (
-                <button className="link" onClick={() => setAnswers(() => ({}))}>
-                  Use all suggestions
-                </button>
-              )}
-            </header>
-            {!prefs.plan.seen && <FirstRules onChange={parts.onRules} />}
-            {!plan.decisions.length && !plan.rest.length && <AllSet />}
-            {plan.decisions.map((x) => (
-              <Ask key={x.key} decision={x} act={act} />
-            ))}
-            {plan.rest.length > 0 && <RestCard rest={plan.rest} act={act} />}
-            {plan.notes.length > 0 && <Notes notes={plan.notes} />}
+            <div className="list">
+              <header className="row">
+                <h2 className="grow">{summary(plan.decisions.length, n)}</h2>
+                {Object.keys(answers).length > 0 && n > 0 && (
+                  <button className="link" onClick={() => setAnswers(() => ({}))}>
+                    Use all suggestions
+                  </button>
+                )}
+              </header>
+              {!prefs.plan.seen && <FirstRules onChange={parts.onRules} />}
+              {!plan.decisions.length && !plan.rest.length && <AllSet />}
+              {plan.decisions.map((x) => (
+                <Ask key={x.key} decision={x} act={act} />
+              ))}
+              {plan.rest.length > 0 && <RestCard rest={plan.rest} act={act} />}
+              {plan.notes.length > 0 && <Notes notes={plan.notes} />}
+            </div>
+            {typing}
           </section>
           <Days days={plan.days} act={act} lit={peeked} />
         </div>
@@ -333,10 +394,18 @@ const hours = ([from, to]: Hours) => `${clockText(from)}–${clockText(to)}`;
 /** How long a task takes, for one that does not say so. */
 function Length({ task, guess, act }: { task: Task; guess: number; act: Act }) {
   const options = [...new Set([...LENGTHS, guess])].sort((a, b) => a - b);
+  const guessed = act.guessed(task.id);
   return (
-    <span className="guess" title="This task does not say how long it takes">
+    <span
+      className="guess"
+      data-busy={act.guessing(task.id) || undefined}
+      title={
+        guessed ? 'Claude’s guess. Change it if you know better.' : 'This task does not say how long it takes'
+      }
+    >
+      {guessed && <GuessedMark />}
       <Select
-        label={`Length of ${task.title}`}
+        label={`Length of ${task.title}${guessed ? ', guessed' : ''}`}
         value={guess}
         options={options.map((m) => [m, lengthText(m)] as const)}
         onChange={(m) => act.answer(`length:${task.id}`, String(m))}
@@ -526,6 +595,11 @@ function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | nul
                   {zone(hoursFor(rules, 'private', d.day), 'home')}
                   {zone(rules.sport, 'sport', 'Workouts')}
                   {zone(d.lunch, 'lunch', 'Lunch')}
+                  {d.free.map((f) => (
+                    <Fragment key={f.join()}>
+                      {zone([Math.max(f[0], h0 * 60), Math.min(f[1], h1 * 60)], 'free', 'Kept free')}
+                    </Fragment>
+                  ))}
                   {d.day === today && <i className="now" style={{ top: top(minute) }} />}
                   {d.blocks.map((b) => {
                     const c = place.get(b.key)!;
@@ -585,6 +659,7 @@ function Steps({
   act,
   onRules,
   span,
+  words,
   apply,
   onAll,
 }: {
@@ -592,6 +667,7 @@ function Steps({
   act: Act;
   onRules: () => void;
   span: ReactNode;
+  words: ReactNode;
   apply: ReactNode;
   onAll: () => void;
 }) {
@@ -633,6 +709,7 @@ function Steps({
           </>
         )}
         {step === 'rest' && <RestCard rest={plan.rest} act={act} />}
+        {(step === 'days' || i === 0) && words}
         {step === 'days' && (
           <>
             {!plan.actions.length && !plan.decisions.length && <AllSet />}
@@ -707,7 +784,13 @@ function DayList({ day: d, title, mine, act }: { day: DayPlan; title: string; mi
             <span>{t.title}</span>
           </button>
         ))}
-        {!d.blocks.length && !d.bars.length && !d.loose.length && (
+        {d.free.map((f) => (
+          <p key={f.join()} className="spare">
+            <time>{f[1] - f[0] >= 1440 ? 'All day' : `${clockText(f[0])}–${clockText(f[1])}`}</time>
+            <span>Kept free</span>
+          </p>
+        ))}
+        {!d.blocks.length && !d.bars.length && !d.loose.length && !d.free.length && (
           <p className="muted small">Nothing planned</p>
         )}
       </div>

@@ -12,6 +12,7 @@ import {
   percent,
   planDays,
   type PlanRules,
+  type Wish,
 } from '@/lib/planner';
 import type { PutOff } from '@/lib/postpone';
 import { undo, write } from '@/lib/store';
@@ -59,7 +60,14 @@ const slipped = (t: Task, times: number): Map<string, PutOff> => {
 const plan = (
   tasks: Task[],
   answers: Answers = {},
-  more: { now?: Date; days?: string[]; rules?: Partial<PlanRules>; putOffs?: Map<string, PutOff> } = {},
+  more: {
+    now?: Date;
+    days?: string[];
+    rules?: Partial<PlanRules>;
+    putOffs?: Map<string, PutOff>;
+    wishes?: Wish[];
+    guesses?: Map<string, number>;
+  } = {},
 ) =>
   makePlan({
     tasks,
@@ -70,6 +78,8 @@ const plan = (
     areaOf: (t) => t.list_id as Area,
     putOffs: more.putOffs ?? new Map(),
     usual: 30,
+    wishes: more.wishes,
+    guesses: more.guesses,
   });
 const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 /** What ends up where, as "Mon 9:00 Title". */
@@ -388,5 +398,160 @@ describe('applying a plan', () => {
     await applyPlan(plan(rows).actions, prefs, at(SUN));
     const again = plan(await db.rows('tasks').toArray());
     expect([again.actions, again.decisions, again.rest]).toEqual([[], [], []]);
+  });
+});
+
+describe('what the owner asks for', () => {
+  const free = (day: string, from: number, to: number): Wish => ({
+    ...{ kind: 'free', day, hours: [from * 60, to * 60] },
+  });
+  const place = (t: Task, more: Partial<Extract<Wish, { kind: 'place' }>> = {}): Wish => ({
+    ...{ kind: 'place', task: t.id, days: [], at: null, hours: null },
+    ...more,
+  });
+  const why = (p: ReturnType<typeof plan>) => p.decisions.map((d) => d.why);
+
+  it('keeps time free, and asks about what is in the way', () => {
+    const [tap, call] = [on('Tap', 'private', TUE, 60), timed('Call', 'private', TUE, 18, 30)];
+    const meeting = timed('Dinner', 'meeting', TUE, 19, 60);
+    const p = plan([tap, call, meeting], {}, { wishes: [free(TUE, 17, 22)] });
+    expect(table(p)).toEqual(['29 19:00-20:00 Dinner', '30 17:00-18:00 Tap', '30 18:00-18:30 Call']);
+    expect(pick(p)).toEqual([
+      'Call: away move [Wed 18:00 | Leave it]',
+      'Tap: full move [Wed 17:00 | Keep on Tue]',
+    ]);
+    expect(why(p)[0]).toBe('Set for Tue 18:00, in time you keep free');
+    expect(p.notes).toEqual(['Tue 19:00: Dinner is in time you keep free']);
+    expect(p.days[1]!.free).toEqual([[1020, 1320]]);
+    const left = plan([call], { [call.id]: 'leave' }, { wishes: [free(TUE, 17, 22)] });
+    expect([table(left), left.actions]).toEqual([['29 18:00-18:30 Call'], []]);
+  });
+  it('puts a task on the day and within the hours asked for, before more important ones', () => {
+    const [big, poster] = [
+      on('Big', 'work', TUE, 120, { priority: 5 }),
+      on('Poster', 'work', MON, 60, { priority: 1 }),
+    ];
+    expect(table(plan([big, poster], {}, { wishes: [place(poster, { days: [TUE] })] }))).toEqual([
+      '29 8:00-9:00 Poster',
+      '29 9:00-11:00 Big',
+    ]);
+    const p = plan([big, poster], {}, { wishes: [place(poster, { days: [TUE], hours: [840, 1020] })] });
+    expect(table(p)).toEqual(['29 8:00-10:00 Big', '29 14:00-15:00 Poster']);
+    expect([p.decisions, p.rest.map((r) => r.when)]).toEqual([[], ['Tue 08:00', 'Tue 14:00']]);
+  });
+  it('takes a time that was named as it is; the rest makes way', () => {
+    const [bank, draft] = [on('Bank', 'private', TUE, 30), timed('Draft', 'work', TUE, 10, 60)];
+    const stand = timed('Stand-up', 'meeting', TUE, 10, 15);
+    const p = plan([bank, draft, stand], {}, { wishes: [place(bank, { days: [TUE], at: 600 })] });
+    expect(table(p)).toEqual(['29 8:00-9:00 Draft', '29 10:00-10:15 Stand-up', '29 10:00-10:30 Bank']);
+    expect(p.notes).toEqual([
+      'Tue 10:00: Stand-up and Bank overlap',
+      'Tue 10:00: Bank is outside your private time, as you asked',
+    ]);
+  });
+  it('goes outside the usual hours only when the hours asked for lie there', () => {
+    const bank = on('Bank', 'private', TUE, 30);
+    const within = (from: number, to: number) =>
+      table(plan([bank], {}, { wishes: [place(bank, { hours: [from * 60, to * 60] })] }));
+    expect(within(9, 12)).toEqual(['29 9:00-9:30 Bank']);
+    expect(within(15, 20)).toEqual(['29 17:00-17:30 Bank']);
+  });
+  it('fetches tasks from elsewhere, and sends them away', () => {
+    const idea = task('Idea', 'work', { estimate_minutes: 60 });
+    const later = on('Later', 'work', '2027-01-20', 60);
+    const wishes = [place(later, { days: [MON] }), place(idea, { days: [MON] })];
+    expect(plan([idea, later]).actions).toEqual([]);
+    expect(table(plan([idea, later], {}, { wishes }))).toEqual(['28 8:00-9:00 Later', '28 9:00-10:00 Idea']);
+    // Unticked, they stay where they are.
+    const p = plan([idea, later], { [`time:${idea.id}`]: 'no', [`time:${later.id}`]: 'no' }, { wishes });
+    expect([table(p), p.actions, p.days[0]!.loose]).toEqual([[], [], []]);
+    const slides = on('Slides', 'work', MON, 60);
+    const far = plan([slides], {}, { wishes: [place(slides, { days: ['2027-01-15'] })] });
+    expect(far.rest).toMatchObject([{ when: 'Fri 15 Jan, no time yet', from: null }]);
+    expect(far.actions).toMatchObject([{ span: { from: '2027-01-15', clock: null } }]);
+  });
+  it('says so when it does not fit where it was asked for', () => {
+    const t = on('Report', 'work', MON, 240);
+    const block = timed('Workshop', 'meeting', TUE, 9, 180);
+    const p = plan([t, block], {}, { wishes: [place(t, { days: [TUE], hours: [480, 720] })] });
+    expect(why(p)).toEqual(['No free 4 h on Tuesday, 08:00–12:00']);
+    expect(pick(p)).toEqual(['Report: full move [Tue 13:00 | Keep on Tue]']);
+  });
+  it('answers an overdue task with the time asked for', () => {
+    const t = on('Books', 'private', '2026-12-24', 30);
+    const p = plan([t], {}, { wishes: [place(t, { days: [WED], hours: [1200, 1320] })] });
+    expect(pick(p)).toEqual(['Books: late move [Wed 20:00 | Already done | Drop it]']);
+  });
+  it('changes nothing once it is so', () => {
+    const t = timed('Bank', 'private', TUE, 10, 30);
+    const p = plan([t], {}, { wishes: [place(t, { days: [TUE], at: 600 })] });
+    expect([table(p), p.actions, p.decisions]).toEqual([['29 10:00-10:30 Bank'], [], []]);
+    expect(table(plan([t], {}, { wishes: [place(t, { days: [WED] })] }))).toEqual(['30 17:00-17:30 Bank']);
+  });
+  it('fills a day no further than asked', () => {
+    const tasks = [
+      timed('Stand-up', 'meeting', MON, 9, 60),
+      timed('High', 'work', MON, 10, 120, { priority: 5 }),
+      timed('Low', 'work', MON, 13, 120, { priority: 1 }),
+      on('Loose', 'work', MON, 60),
+      on('Tap', 'private', MON, 60),
+    ];
+    const half: Wish = { kind: 'limit', day: MON, part: 'work', percent: 50 };
+    const p = plan(tasks, {}, { wishes: [half] });
+    expect(table(p)).toEqual([
+      '28 8:00-9:00 Loose',
+      '28 9:00-10:00 Stand-up',
+      '28 10:00-12:00 High',
+      '28 17:00-18:00 Tap',
+      '29 8:00-10:00 Low',
+    ]);
+    expect(why(p)).toEqual(['Set for Mon 13:00, but Monday’s work time is kept to 50%']);
+    const none = plan([tasks[3]!], {}, { wishes: [{ ...half, percent: 0 }] });
+    expect(why(none)).toEqual(['Monday’s work time is kept to 0%']);
+  });
+  it('leaves a pause between things', () => {
+    const tasks = [
+      timed('Stand-up', 'meeting', MON, 9, 60),
+      on('A', 'work', MON, 60),
+      on('B', 'work', MON, 30),
+    ];
+    expect(table(plan(tasks, {}, { wishes: [{ kind: 'pause', minutes: 15 }] }))).toEqual([
+      '28 8:00-8:30 B',
+      '28 9:00-10:00 Stand-up',
+      '28 10:15-11:15 A',
+    ]);
+  });
+  it('closes a task nothing had to be decided about', () => {
+    const [a, b] = [on('A', 'work', MON, 60), task('B', 'private')];
+    const p = plan([a, b], { [`end:${a.id}`]: 'done', [`end:${b.id}`]: 'drop' });
+    expect(p.actions).toEqual([
+      { kind: 'close', task: a, status: 2 },
+      { kind: 'close', task: b, status: -1 },
+    ]);
+    expect([table(p), p.rest]).toEqual([[], []]);
+  });
+  it('changes the length of a task that has a time', () => {
+    const t = timed('Draft', 'work', MON, 10, 60);
+    const p = plan([t], { [`length:${t.id}`]: '90' });
+    expect(table(p)).toEqual(['28 10:00-11:30 Draft']);
+    expect(p.actions).toMatchObject([{ kind: 'move', span: { clock: [600, 690] } }]);
+  });
+  it('uses a guessed length until the owner says better', () => {
+    const [call, books] = [on('Call', 'private', MON, null), on('Books', 'private', MON, null)];
+    const guesses = new Map([[call.id, 15]]);
+    const p = plan([call, books], {}, { guesses });
+    expect(p.unsized).toEqual([call, books]);
+    expect(p.rest.map((r) => r.guess)).toEqual([15, 30]);
+    expect(plan([call], { [`length:${call.id}`]: '60' }, { guesses }).rest[0]!.guess).toBe(60);
+  });
+  it('gives the times asked for before focus time', () => {
+    const slides = on('Slides', 'work', '2027-01-08', 300, { priority: 5 });
+    const tender = on('Tender', 'work', MON, 60);
+    const p = plan(
+      [slides, tender],
+      {},
+      { rules: { focus: 60 }, days: [MON], wishes: [place(tender, { days: [MON] })] },
+    );
+    expect(table(p)).toEqual(['28 8:00-9:00 Tender', '28 9:00-10:00 Focus: Slides']);
   });
 });

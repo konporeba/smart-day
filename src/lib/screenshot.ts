@@ -51,9 +51,9 @@ export function fitSize(w: number, h: number): [w: number, h: number] {
   return [lo, Math.max(1, Math.round((lo * h) / w))];
 }
 
-const isDay = (x: unknown): x is string =>
+export const isDay = (x: unknown): x is string =>
   typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) && !Number.isNaN(Date.parse(`${x}T00:00:00Z`));
-function minutes(x: unknown): number | null {
+export function minutes(x: unknown): number | null {
   const m = typeof x === 'string' ? /^(\d\d?):(\d\d)$/.exec(x.trim()) : null;
   const at = m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
   return at >= 0 && at <= 1440 && Number(m![2]) < 60 ? at : null;

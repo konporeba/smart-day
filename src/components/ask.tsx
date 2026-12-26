@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowUp, CalendarCheck2, CircleCheck, History, Square, SquarePen, X } from 'lucide-react';
+import { CalendarCheck2, CircleCheck, History, SquarePen, X } from 'lucide-react';
 import {
   Fragment,
   type ReactNode,
@@ -55,6 +55,7 @@ import type { Task } from '@/lib/types';
 import { ask, at, layersOpen, Menu, type Point, toast, useMedia } from '@/ui';
 import { Meters } from './meters';
 import { PutOffBit, Tick, whenText } from './task-bits';
+import { SayBox } from './say-box';
 import { TaskCard } from './task-card';
 
 const STARTERS = [
@@ -438,7 +439,16 @@ const useSteps = () =>
   );
 
 /** The conversation, beside or over any page. A task opens on top of it, so the conversation stays. */
-export function AskPanel({ onClose }: { onClose: () => void }) {
+export function AskPanel({
+  first,
+  onFirst,
+  onClose,
+}: {
+  /** A question to begin with, and what to do once it is asked. */
+  first: string | null;
+  onFirst: () => void;
+  onClose: () => void;
+}) {
   const data = useData();
   const live = useRef(data);
   live.current = data;
@@ -465,11 +475,6 @@ export function AskPanel({ onClose }: { onClose: () => void }) {
   useLayoutEffect(() => {
     if (atEnd.current) log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [chat, run]);
-  useLayoutEffect(() => {
-    const el = box.current!;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [text]);
 
   // On a small screen, Back closes the task first.
   const kept = place.state as { askTask?: string } | null;
@@ -492,6 +497,13 @@ export function AskPanel({ onClose }: { onClose: () => void }) {
     };
     void askIt(question, page, () => live.current);
   };
+  // A question that was typed elsewhere.
+  useEffect(() => {
+    if (!first) return;
+    if (run) setText(first);
+    else send(first);
+    onFirst();
+  }, [first]);
   const last = chat.turns.length - 1;
   const fresh = last < 0;
   return (
@@ -617,37 +629,17 @@ export function AskPanel({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              send(text);
-            }}
-          >
-            <textarea
-              ref={box}
-              rows={1}
-              aria-label="Your question"
-              placeholder="Ask about your tasks and time"
-              enterKeyHint="send"
-              maxLength={4000}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
-                e.preventDefault();
-                send(text);
-              }}
-            />
-            {run ? (
-              <button type="button" className="send" aria-label="Stop" onClick={stopAsking}>
-                <Square size={14} fill="currentColor" />
-              </button>
-            ) : (
-              <button className="send" aria-label="Send" disabled={!text.trim()}>
-                <ArrowUp size={19} />
-              </button>
-            )}
-          </form>
+          <SayBox
+            box={box}
+            label="Your question"
+            placeholder="Ask about your tasks and time"
+            most={4000}
+            value={text}
+            busy={!!run}
+            onChange={setText}
+            onSend={send}
+            onStop={stopAsking}
+          />
         </footer>
       </aside>
       {past && (

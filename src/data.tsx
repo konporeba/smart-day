@@ -64,6 +64,8 @@ export type Prefs = {
   run: Run | null;
   timeZone: string;
   daily: string | null;
+  /** When to remind the owner to plan the next day. */
+  evening: string | null;
   habitNudges: boolean;
 };
 export const DEFAULT_PREFS: Prefs = {
@@ -105,6 +107,7 @@ export const DEFAULT_PREFS: Prefs = {
   // Empty until a device saves its own: the server sends reminders by what is stored, not by this default.
   timeZone: '',
   daily: null,
+  evening: null,
   habitNudges: true,
 };
 let saving: Promise<unknown> = Promise.resolve();

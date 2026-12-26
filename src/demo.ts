@@ -2,6 +2,7 @@
 import type { Block, Message, Reply } from '@/lib/chat';
 import { addDays, allDayIso, fromDay, today, weekday } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
+import type { Ask, Guessed, Heard } from '@/lib/planning';
 import type { Reading } from '@/lib/screenshot';
 import type { Priority, Task } from '@/lib/types';
 import { fold } from '@/lib/views';
@@ -341,4 +342,64 @@ export async function demoReply(
       ? `**Begin with [[${tasks[0].id}]].** It has waited the longest, and it is quick.\n\n${rows(tasks.slice(0, 4))}\n\n[[plan]]`
       : 'Nothing is overdue.',
   );
+}
+
+/** Made-up help with a plan. It knows only a few sentences; the plan that comes of them is real. */
+export async function demoHelp(ask: Ask): Promise<Heard | Guessed> {
+  await new Promise((done) => setTimeout(done, 900));
+  if (ask.kind === 'lengths') {
+    const typical: [RegExp, number][] = [
+      [/insurance|call/, 15],
+      [/books|room/, 20],
+      [/tap|plan/, 60],
+      [/invitation/, 45],
+    ];
+    return {
+      lengths: ask.tasks.map((t) => ({
+        task: t.task,
+        minutes: typical.find(([r]) => r.test(fold(t.title)))?.[1] ?? 0,
+      })),
+    };
+  }
+  const said = fold(ask.said);
+  if (/fail/.test(said)) throw new TypeError('demo');
+  const none: Heard = {
+    ...{ keep_free: [], place: [], lengths: [], answers: [], limits: [], pause: null, replaces: [] },
+    ...{ is_question: false, not_possible: null },
+  };
+  if (/^(why|how|when|what)\b/.test(said)) return { ...none, is_question: true };
+  const days = [...ask.plan.split('\n')[1]!.matchAll(/(\w{3}) (\d{4}-\d\d-\d\d)/g)];
+  const on = days.slice(1, 8).filter(([, name]) => new RegExp(`\\b${name}`, 'i').test(said));
+  const parts: [RegExp, string, string][] = [
+    [/morning/, '08:00', '12:00'],
+    [/afternoon/, '12:00', '17:00'],
+    [/evening/, '17:00', '22:00'],
+  ];
+  const [, from, to] = parts.find(([r]) => r.test(said)) ?? [null, null, null];
+  const tasks = ask.plan
+    .split('\n')
+    .filter((l) => l.startsWith('{'))
+    .map((l) => JSON.parse(l) as { id: string; title: string })
+    .filter((t) =>
+      fold(t.title)
+        .split(' ')
+        .some((w) => w.length > 4 && said.includes(w)),
+    );
+  const [task] = tasks;
+  const list = [...new Map(on.map((d) => [d[1], d[2]!])).values()];
+  const minutes = Number(/(\d+) min/.exec(said)?.[1] ?? 0);
+  const clock = /\bat (\d\d?)(?::(\d\d))?/.exec(said);
+  if (/free/.test(said))
+    return { ...none, keep_free: list.map((day) => ({ day, from: from ?? '00:00', to: to ?? '24:00' })) };
+  if (/light|easy/.test(said))
+    return { ...none, limits: list.map((day) => ({ day, part: 'work' as const, percent: 60 })) };
+  if (/between/.test(said)) return { ...none, pause: minutes || 15 };
+  if (/never mind|forget/.test(said)) return { ...none, replaces: ['r1'] };
+  if (task && /done|already/.test(said)) return { ...none, answers: [{ task: task.id, answer: 'done' }] };
+  if (task && minutes) return { ...none, lengths: [{ task: task.id, minutes }] };
+  if (task && list.length) {
+    const start = clock ? `${clock[1]!.padStart(2, '0')}:${clock[2] ?? '00'}` : null;
+    return { ...none, place: [{ task: task.id, days: list, start, earliest: from, latest: to }] };
+  }
+  return { ...none, not_possible: 'The demo knows only a few sentences, and this is not one of them.' };
 }

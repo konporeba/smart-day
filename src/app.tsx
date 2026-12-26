@@ -27,7 +27,7 @@ import { toggleScheme, useAppearance } from './lib/appearance-store';
 import { takeAside } from './lib/new-task';
 import { commit, redo, undo } from './lib/store';
 import { getSyncState, onSyncState, sync } from './lib/sync';
-import { Asker, isTyping, layersOpen, Modal, toast, Toaster, useMedia } from './ui';
+import { ASK, Asker, isTyping, layersOpen, Modal, toast, Toaster, useMedia } from './ui';
 import { TasksPage } from './views/tasks';
 
 const AskPanel = lazy(async () => ({ default: (await import('./components/ask')).AskPanel }));
@@ -100,6 +100,16 @@ function Shell() {
   const closeAsk = () => (small ? go(-1) : setBeside(false));
   const toAsk = useRef(openAsk);
   toAsk.current = openAsk;
+  /** A question from another page. */
+  const [wanted, setWanted] = useState<string | null>(null);
+  useEffect(() => {
+    const take = (e: Event) => {
+      setWanted((e as CustomEvent<string>).detail);
+      toAsk.current();
+    };
+    addEventListener(ASK, take);
+    return () => removeEventListener(ASK, take);
+  }, []);
   const links = (
     [
       ['/tasks/today', 'Tasks', <ListTodo key="i" size={21} />, true],
@@ -270,7 +280,7 @@ function Shell() {
       )}
       {asking && (
         <Suspense fallback={null}>
-          <AskPanel onClose={closeAsk} />
+          <AskPanel first={wanted} onFirst={() => setWanted(null)} onClose={closeAsk} />
         </Suspense>
       )}
       {find && (

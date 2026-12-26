@@ -3,10 +3,10 @@ import { spread } from './calendar';
 import { addDays, dayKey, daysBetween, hasDuration, lastDay, startDay } from './dates';
 import {
   type Area,
-  CALL,
   type DayPlan,
   type Hours,
   hoursFor,
+  isFixed,
   loadsOf,
   overlap,
   type PlanRules,
@@ -32,8 +32,6 @@ export type Today = Pick<DayPlan, 'day' | 'work' | 'home' | 'lunch'> & {
   bars: Task[];
 };
 const minuteOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
-/** What is never moved: it repeats, or others take part. */
-const isFixed = (t: Task, area: Area) => !!t.repeat_rule || area === 'meeting' || CALL.test(t.content);
 
 export function daysNow(from: string, to: string, { tasks, rules, areaOf, usual, now }: Ground): Today[] {
   const there = spread(

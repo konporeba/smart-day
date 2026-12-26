@@ -3,6 +3,10 @@ import postgres from "npm:postgres@3";
 
 // src/lib/dates.ts
 var DAY = 864e5;
+var fromDay = (day) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
 var addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 var daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
 var weekday = (day) => ((/* @__PURE__ */ new Date(`${day}T00:00:00Z`)).getUTCDay() + 6) % 7;
@@ -11,11 +15,6 @@ var isoWeek = (day) => {
   const thursday = addDays(day, 3 - weekday(day));
   return 1 + Math.floor(daysBetween(`${thursday.slice(0, 4)}-01-01`, thursday) / 7);
 };
-
-// src/lib/focus.ts
-var MIN = 6e4;
-var LONGEST = 12 * 60 * MIN;
-var endsAt = (r) => r.waiting || r.pausedAt !== null ? null : r.start + r.pausedMs + (r.mode === "pomo" ? r.minutes * MIN : LONGEST);
 
 // server/rrule.ts
 import pkg from "npm:rrule@2.8.1";
@@ -51,6 +50,53 @@ function reminderMinutes(trigger) {
   const total = n(2) * 10080 + n(3) * 1440 + n(4) * 60 + n(5) + n(6) / 60;
   return m[1] ? -total || 0 : total;
 }
+
+// src/lib/views.ts
+var fold = (s) => s.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/\p{M}/gu, "");
+var text = new Intl.Collator("pl", { numeric: true, sensitivity: "base" });
+
+// src/lib/planner.ts
+var DEFAULT_RULES = {
+  workDays: [0, 1, 2, 3, 4],
+  work: [480, 1020],
+  lunch: [750, 780],
+  sport: [360, 480],
+  evening: [1020, 1320],
+  weekend: [480, 1320],
+  focus: 60,
+  guess: true,
+  areas: {},
+  seen: false
+};
+function guessArea(name) {
+  const n = fold(name);
+  if (/meeting|spotkan/.test(n)) return "meeting";
+  if (/\bwork\b|\bpraca\b|office|studio|\bjob\b|\bfirma\b/.test(n)) return "work";
+  if (/sport|\bgym\b|fitness|workout|trening/.test(n)) return "workout";
+  return "private";
+}
+var SPORT = /\b(gym|swim(ming)?|workout|jogging|yoga|silownia|basen|plywanie|bieganie|trening|joga)\b|[🏊🏋🏃🚴🧘]/u;
+var areaBy = (rules, lists) => (t) => {
+  const list = lists.get(t.list_id ?? "");
+  const area = rules.areas[list ? t.list_id : "inbox"] ?? guessArea(list?.name ?? "");
+  return area === "private" && SPORT.test(fold(t.title)) ? "workout" : area;
+};
+var once = (name) => {
+  const kept = /* @__PURE__ */ new Map();
+  return (day) => {
+    if (!kept.has(day)) kept.set(day, name(day));
+    return kept.get(day);
+  };
+};
+var short = once(
+  (day) => fromDay(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })
+);
+var long = once((day) => fromDay(day).toLocaleDateString("en-GB", { weekday: "long" }));
+
+// src/lib/focus.ts
+var MIN = 6e4;
+var LONGEST = 12 * 60 * MIN;
+var endsAt = (r) => r.waiting || r.pausedAt !== null ? null : r.start + r.pausedMs + (r.mode === "pomo" ? r.minutes * MIN : LONGEST);
 
 // src/lib/reminders.ts
 var formats = /* @__PURE__ */ new Map();
@@ -143,10 +189,10 @@ function due(w, from, to) {
           if (!hit(at) || !habitDue(h.repeat_rule, h.start_date, day)) continue;
           const mine = w.checkins.filter((c) => c.habit_id === h.id);
           if (mine.some((c) => c.day === day && c.status !== 0)) continue;
-          const times = Number(ruleParts(h.repeat_rule).TT_TIMES ?? 0);
-          if (times && mine.filter(
+          const times2 = Number(ruleParts(h.repeat_rule).TT_TIMES ?? 0);
+          if (times2 && mine.filter(
             (c) => c.status === 2 && Math.abs(daysBetween(c.day, day)) < 7 && isoWeek(c.day) === isoWeek(day)
-          ).length >= times)
+          ).length >= times2)
             continue;
           out.push({
             at,
@@ -156,12 +202,12 @@ function due(w, from, to) {
             url: "/habits"
           });
         }
+  const dayOf = (t, iso) => t.all_day || t.floating ? iso.slice(0, 10) : dayIn(Date.parse(iso), w.zone);
+  const open = w.tasks.filter((t) => t.status === 0 && t.kind !== "note" && t.start_at && t.due_at);
   if (w.daily)
     for (const day of about) {
       const at = instant(day, toMinutes(w.daily), w.zone);
       if (!hit(at)) continue;
-      const dayOf = (t, iso) => t.all_day || t.floating ? iso.slice(0, 10) : dayIn(Date.parse(iso), w.zone);
-      const open = w.tasks.filter((t) => t.status === 0 && t.kind !== "note" && t.start_at && t.due_at);
       const now = open.filter((t) => dayOf(t, t.start_at) <= day && dayOf(t, t.due_at) >= day).sort((a, b) => b.priority - a.priority);
       const late = open.filter((t) => dayOf(t, t.due_at) < day).length;
       out.push({
@@ -173,6 +219,31 @@ function due(w, from, to) {
         ].filter(Boolean).join(". "),
         tag: `daily-${day}`,
         url: "/tasks/today"
+      });
+    }
+  if (w.evening)
+    for (const day of about) {
+      const at = instant(day, toMinutes(w.evening), w.zone);
+      if (!hit(at)) continue;
+      const next = addDays(day, 1);
+      const mine = open.filter((t) => !t.repeat_rule && w.areaOf(t) !== "meeting");
+      const left = mine.filter((t) => {
+        if (dayOf(t, t.due_at) > day) return false;
+        const clock = t.due_at.slice(11, 16);
+        const end = t.floating ? instant(t.due_at.slice(0, 10), toMinutes(clock), w.zone) : Date.parse(t.due_at);
+        return t.all_day || end <= at;
+      }).length;
+      const loose = mine.filter(
+        (t) => t.all_day && dayOf(t, t.start_at) === next && dayOf(t, t.due_at) === next
+      ).length;
+      if (!left && !loose) continue;
+      const count = (n) => `${n} task${n === 1 ? "" : "s"}`;
+      out.push({
+        at,
+        title: "Plan tomorrow",
+        body: [left && `${count(left)} still open`, loose && `${count(loose)} for tomorrow without a time`].filter(Boolean).join(", "),
+        tag: `evening-${day}`,
+        url: "/plan"
       });
     }
   if (w.run?.mode === "pomo") {
@@ -193,7 +264,7 @@ function due(w, from, to) {
 }
 
 // server/push.ts
-var text = (s) => new TextEncoder().encode(s);
+var text2 = (s) => new TextEncoder().encode(s);
 var b64 = (b) => btoa(String.fromCharCode(...b)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 var unb64 = (s) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
 var join = (...parts2) => {
@@ -233,18 +304,18 @@ async function encrypt(message, d) {
       256
     )
   );
-  const secret = await hkdf(unb64(d.auth), shared, join(text("WebPush: info\0"), theirs, minePublic), 32);
+  const secret = await hkdf(unb64(d.auth), shared, join(text2("WebPush: info\0"), theirs, minePublic), 32);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey(
     "raw",
-    await hkdf(salt, secret, text("Content-Encoding: aes128gcm\0"), 16),
+    await hkdf(salt, secret, text2("Content-Encoding: aes128gcm\0"), 16),
     "AES-GCM",
     false,
     ["encrypt"]
   );
-  const iv = await hkdf(salt, secret, text("Content-Encoding: nonce\0"), 12);
+  const iv = await hkdf(salt, secret, text2("Content-Encoding: nonce\0"), 12);
   const sealed = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, join(text(message), new Uint8Array([2])))
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, join(text2(message), new Uint8Array([2])))
   );
   return join(salt, new Uint8Array([0, 0, 16, 0, minePublic.length]), minePublic, sealed);
 }
@@ -256,9 +327,9 @@ async function authorization(endpoint, keys2, contact, now = Date.now()) {
     false,
     ["sign"]
   );
-  const part = (o) => b64(text(JSON.stringify(o)));
+  const part = (o) => b64(text2(JSON.stringify(o)));
   const body = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1e3) + 12 * 3600, sub: contact })}`;
-  const sign = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, text(body)));
+  const sign = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, text2(body)));
   return `vapid t=${body}.${b64(sign)}, k=${keys2.publicKey}`;
 }
 async function send(message, d, keys2, contact) {
@@ -305,12 +376,13 @@ var plain = (rows) => [...rows].map(
   (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]))
 );
 async function watched(user) {
-  const [prefs, tasks, habits, checkins] = await Promise.all([
+  const [prefs, tasks, habits, checkins, lists] = await Promise.all([
     sql`select data from public.preferences where user_id = ${user}`,
-    sql`select t.id, t.title, t.start_at, t.due_at, t.all_day, t.floating, t.reminders, t.status, t.kind, t.priority from public.tasks t left join public.lists l on l.id = t.list_id
+    sql`select t.id, t.title, t.start_at, t.due_at, t.all_day, t.floating, t.reminders, t.status, t.kind, t.priority, t.repeat_rule, t.list_id from public.tasks t left join public.lists l on l.id = t.list_id
         where t.user_id = ${user} and t.status = 0 and t.deleted_at is null and t.start_at is not null and l.archived_at is null`,
     sql`select id, name, quote, reminders, repeat_rule, start_date::text from public.habits where user_id = ${user} and deleted_at is null and archived_at is null and cardinality(reminders) > 0`,
-    sql`select habit_id, day::text, status from public.habit_checkins where user_id = ${user} and deleted_at is null and day > current_date - 10`
+    sql`select habit_id, day::text, status from public.habit_checkins where user_id = ${user} and deleted_at is null and day > current_date - 10`,
+    sql`select id, name from public.lists where user_id = ${user} and deleted_at is null`
   ]);
   const p = prefs[0]?.data ?? {};
   return {
@@ -319,6 +391,11 @@ async function watched(user) {
     checkins: plain(checkins),
     run: p.run ?? null,
     daily: p.daily ?? null,
+    evening: p.features?.plan === false ? null : p.evening ?? null,
+    areaOf: areaBy(
+      { ...DEFAULT_RULES, ...p.plan },
+      new Map(lists.map((l) => [l.id, { name: l.name }]))
+    ),
     habitNudges: p.habitNudges !== false,
     zone: safeZone(p.timeZone)
   };

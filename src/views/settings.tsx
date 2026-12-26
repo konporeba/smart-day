@@ -412,6 +412,23 @@ function Reminders() {
           />
         </Opt>
       )}
+      {prefs.features.plan && (
+        <Check
+          name="Evening planning"
+          hint="A message when tasks are still open, or tomorrow’s have no time yet. It opens Plan."
+          on={!!prefs.evening}
+          set={(on) => void setPrefs({ evening: on ? '20:00' : null })}
+        />
+      )}
+      {prefs.features.plan && prefs.evening && (
+        <Opt name="Sent at">
+          <TimeField
+            label="Evening planning sent at"
+            value={parseClock(prefs.evening)}
+            onChange={(m) => void setPrefs({ evening: clockText(m) })}
+          />
+        </Opt>
+      )}
       <Check
         name="Habit reminders"
         on={prefs.habitNudges}

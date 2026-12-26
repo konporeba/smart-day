@@ -1,62 +1,26 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Data, DEFAULT_PREFS } from '@/data';
+import type { Data } from '@/data';
 import { HERE, pieces, THERE } from '@/lib/answer';
 import type { Block, Reply, Said } from '@/lib/chat';
-import { allDayIso, fromDay } from '@/lib/dates';
+import { allDayIso } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { lookUp } from '@/lib/lookups';
 import { applyOffers, effects, groundOf, offerName, otherTimes, snags, spanName } from '@/lib/offers';
-import { DEFAULT_RULES, percent, type PlanRules } from '@/lib/planner';
-import { putOffsByTask } from '@/lib/postpone';
+import { percent } from '@/lib/planner';
 import { daysNow, freeOn } from '@/lib/schedule';
 import { undo, write } from '@/lib/store';
 import type { Task } from '@/lib/types';
-import { beginAt, clockText, datesOf } from '@/lib/when';
+import { clockText } from '@/lib/when';
+import { at, dataAt, home, meetings, MON, on, SAT, SUN, task, timed, TUE, WED, work } from './desk';
 
+let n = 0;
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/sync', async (real) => ({
   ...(await real<object>()),
   supabase: { functions: { invoke } },
 }));
 
-// 28 December 2026 is a Monday.
-const [SAT, SUN, MON, TUE, WED] = [26, 27, 28, 29, 30].map((n) => `2026-12-${n}`) as [
-  string,
-  string,
-  string,
-  string,
-  string,
-];
-const at = (day: string, h: number, m = 0) => fromDay(day).setHours(h, m);
-const [home, work, meetings] = ['Home', 'Work tasks', 'Meetings'].map((name) => build('lists', { name })) as [
-  ReturnType<typeof build<'lists'>>,
-  ReturnType<typeof build<'lists'>>,
-  ReturnType<typeof build<'lists'>>,
-];
-let n = 0;
-const task = (title: string, list: { id: string } | null, more: Partial<Task> = {}) =>
-  build('tasks', { title, list_id: list?.id ?? null, sort_order: (n += 1), ...more });
-const on = (title: string, list: { id: string }, day: string, more: Partial<Task> = {}) =>
-  task(title, list, { start_at: allDayIso(day), due_at: allDayIso(day), ...more });
-const timed = (title: string, list: { id: string }, day: string, h: number, minutes: number) =>
-  task(title, list, datesOf(beginAt(day, h * 60, minutes), false));
-
-/** What the pages get, from what is stored on the device. */
-async function dataAt(now: number, rules: Partial<PlanRules> = {}): Promise<Data> {
-  const today = `2026-12-${new Date(now).getDate()}`;
-  const tasks = (await db.rows('tasks').toArray()).filter((t) => !t.deleted_at && t.status === 0);
-  const lists = [home, work, meetings];
-  return {
-    ...{ userId: 'u', today, now, setPrefs: async () => {}, folders: [], lists, allLists: lists },
-    prefs: { ...DEFAULT_PREFS, plan: { ...DEFAULT_RULES, ...rules } },
-    ...{ sections: [], tags: [], tasks, taskById: new Map(tasks.map((t) => [t.id, t])) },
-    putOffs: putOffsByTask(await db.rows('task_events').toArray()),
-    look: { lists: new Map(lists.map((l) => [l.id, l])), tags: new Map(), sections: [], today },
-    childTags: () => [],
-    listOf: (t) => lists.find((l) => l.id === t.list_id),
-  };
-}
 const NOON = at(SUN, 12);
 const store = async (...tasks: Task[]) => {
   await db.rows('tasks').bulkPut(tasks);
