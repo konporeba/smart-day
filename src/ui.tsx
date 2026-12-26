@@ -54,11 +54,13 @@ export function Modal({
   onClose,
   children,
   wide,
+  small,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  small?: boolean;
 }) {
   useEscape(onClose);
   const box = useRef<HTMLDivElement>(null);
@@ -77,7 +79,7 @@ export function Modal({
       <div
         ref={box}
         tabIndex={-1}
-        className={`modal${wide ? ' wide' : ''}`}
+        className={`modal${wide ? ' wide' : ''}${small ? ' small' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -179,6 +181,63 @@ export function Menu({ point, items, onClose }: { point: Point; items: MenuItem[
         <MenuItems items={items} onClose={onClose} />
       </div>
     </Popover>
+  );
+}
+
+type Question = {
+  title: string;
+  /** What happens then. */
+  text?: string;
+  yes: string;
+  no?: string;
+  /** Something is lost: the button is red, and Enter does not press it. */
+  bad?: boolean;
+};
+let asked: (Question & { answer: (yes: boolean) => void }) | null = null;
+const askers = new Set<() => void>();
+const setAsked = (q: typeof asked) => {
+  asked = q;
+  askers.forEach((a) => a());
+};
+/** Asks before something is done, in a window of the app. */
+export const ask = (q: Question) =>
+  new Promise<boolean>((answer) => {
+    asked?.answer(false);
+    setAsked({ ...q, answer });
+  });
+/** Shows what `ask` asks. */
+export function Asker() {
+  const q = useSyncExternalStore(
+    (fn) => {
+      askers.add(fn);
+      return () => {
+        askers.delete(fn);
+      };
+    },
+    () => asked,
+  );
+  if (!q) return null;
+  const done = (yes: boolean) => {
+    setAsked(null);
+    q.answer(yes);
+  };
+  return (
+    <Modal small title={q.title} onClose={() => done(false)}>
+      {q.text && <p className="muted">{q.text}</p>}
+      <div className="row answers">
+        <button type="button" className="btn" autoFocus={q.bad} onClick={() => done(false)}>
+          {q.no ?? 'Cancel'}
+        </button>
+        <button
+          type="button"
+          className={`btn main${q.bad ? ' bad' : ''}`}
+          autoFocus={!q.bad}
+          onClick={() => done(true)}
+        >
+          {q.yes}
+        </button>
+      </div>
+    </Modal>
   );
 }
 

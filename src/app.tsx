@@ -25,7 +25,7 @@ import { DataProvider, useData } from './data';
 import { toggleScheme, useAppearance } from './lib/appearance-store';
 import { redo, undo } from './lib/store';
 import { getSyncState, onSyncState, sync } from './lib/sync';
-import { isTyping, layersOpen, Modal, toast, Toaster } from './ui';
+import { Asker, isTyping, layersOpen, Modal, toast, Toaster } from './ui';
 import { TasksPage } from './views/tasks';
 
 const CalendarPage = lazy(async () => ({ default: (await import('./views/calendar')).CalendarPage }));
@@ -56,6 +56,7 @@ export function App() {
           <FocusEngine />
           <ReminderCards />
           <Toaster />
+          <Asker />
         </DataProvider>
       )}
     </AuthGate>

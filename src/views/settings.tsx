@@ -29,7 +29,7 @@ import { getSyncState, onSyncState, signOutHere, supabase, sync } from '@/lib/sy
 import type { Priority, Template } from '@/lib/types';
 import { PRIORITIES } from '@/lib/views';
 import { clockText, parseClock } from '@/lib/when';
-import { at, Modal, type Point, Seg, Stepper, Switch, Title, toast } from '@/ui';
+import { ask, at, Modal, type Point, Seg, Stepper, Switch, Title, toast } from '@/ui';
 
 const ImportPanel = lazy(async () => ({ default: (await import('./import')).ImportPanel }));
 const PARTS: [string, string][] = [
@@ -626,12 +626,13 @@ function DataPart() {
     try {
       const b = readBackup(await file.text());
       const n = Object.values(b.tables).reduce((a, t) => a + (t?.length ?? 0), 0);
-      if (
-        !confirm(
-          `Put back ${n.toLocaleString('en-GB')} records from ${new Date(b.saved_at).toLocaleString('en-GB')}? Things you changed since then go back to how they were in the file.`,
-        )
-      )
-        return;
+      const sure = await ask({
+        title: `Put back ${n.toLocaleString('en-GB')} records?`,
+        text: `The file is from ${new Date(b.saved_at).toLocaleString('en-GB')}. Things you changed since then go back to how they were in it.`,
+        yes: 'Put back',
+        bad: true,
+      });
+      if (!sure) return;
       await restore(b, userId, (done, all) =>
         setNote(`${done.toLocaleString('en-GB')} of ${all.toLocaleString('en-GB')}`),
       );
@@ -702,15 +703,19 @@ function Account() {
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => setSession(data.session));
   }, []);
-  const out = () => {
+  const out = async () => {
     const n = getSyncState().pending;
-    if (
-      confirm(
-        n
-          ? `${n} changes have not been sent yet and would be lost. Sign out anyway?`
-          : 'Sign out on this device? Your tasks stay in your account.',
-      )
-    )
+    const sure = await ask(
+      n
+        ? {
+            title: 'Sign out anyway?',
+            text: `${n === 1 ? '1 change has' : `${n} changes have`} not been sent yet and would be lost.`,
+            yes: 'Sign out',
+            bad: true,
+          }
+        : { title: 'Sign out on this device?', text: 'Your tasks stay in your account.', yes: 'Sign out' },
+    );
+    if (sure)
       void disablePush()
         .catch(() => {})
         .then(signOutHere);

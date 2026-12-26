@@ -40,7 +40,7 @@ import { create, remove, update } from '@/lib/store';
 import { moveToList, postpone, setMany, setParent } from '@/lib/tasks';
 import type { Task, ViewMode, ViewOptions } from '@/lib/types';
 import { between, type Group, type GroupBy, groupTasks, nest, type SortBy, sortTasks } from '@/lib/views';
-import { at, Empty, isTyping, layersOpen, Menu, type Point, Title, toast } from '@/ui';
+import { ask, at, Empty, isTyping, layersOpen, Menu, type Point, Title, toast } from '@/ui';
 import { Recap } from './recap';
 import { Timeline } from './timeline';
 
@@ -682,10 +682,17 @@ function Closed({
   }
   const empty = async () => {
     const all = await db.rows('tasks').where('deleted_at').above('1971').toArray();
-    if (all.length && confirm(`Delete ${all.length} tasks for good? This cannot be undone.`)) {
-      await purge(all);
-      toast('Trash emptied');
-    }
+    const sure =
+      all.length > 0 &&
+      (await ask({
+        title: all.length === 1 ? 'Delete 1 task for good?' : `Delete ${all.length} tasks for good?`,
+        text: 'This cannot be undone.',
+        yes: 'Empty Trash',
+        bad: true,
+      }));
+    if (!sure) return;
+    await purge(all);
+    toast('Trash emptied');
   };
   return (
     <div className="scroll">

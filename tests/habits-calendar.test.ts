@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columns, spread, stack } from '@/lib/calendar';
+import { columns, spread, stack, tint } from '@/lib/calendar';
 import { addDays, allDayIso, touches } from '@/lib/dates';
 import { build } from '@/lib/db';
 import { habitStats, nextCheckin } from '@/lib/habits';
@@ -76,5 +76,19 @@ describe('calendar layout', () => {
       build('tasks', { start_at: allDayIso(addDays(today, a)), due_at: allDayIso(addDays(today, b)) });
     const { bars } = spread([bar(0, 2), bar(1, 1), bar(3, 4)], today, addDays(today, 6));
     expect([...stack(bars).values()]).toEqual([0, 1, 0]);
+  });
+});
+
+describe('the colour of a block', () => {
+  const lists = new Map([['l', { color: '#2bb8a6' }]]);
+  const of = (chosen?: boolean) =>
+    tint({ list_id: 'l', priority: 3 } as Parameters<typeof tint>[0], lists, chosen);
+  const share = (x: { background: string }) => Number(/(\d+)%/.exec(x.background)![1]);
+
+  it('is denser, and edged, for the chosen task', () => {
+    expect(of().background).toContain('#2bb8a6');
+    expect(share(of(true))).toBeGreaterThan(share(of()));
+    expect(of(true)).toHaveProperty('outline');
+    expect(of()).not.toHaveProperty('outline');
   });
 });
