@@ -26,9 +26,10 @@ import {
 import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { type Data, useData } from '@/data';
-import { dayLabel, hasDuration, isOverdue, lastDay, startDay, time, toLocal } from '@/lib/dates';
+import { dayLabel, fromDay, hasDuration, isOverdue, lastDay, startDay, time, toLocal } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
+import { tagNamed } from '@/lib/new-task';
 import { commit } from '@/lib/store';
 import { close, duplicate, moveToList, reopen, setDay, setMany, skip, trash } from '@/lib/tasks';
 import type { List, Priority, Tag, Task } from '@/lib/types';
@@ -95,13 +96,20 @@ export function Tick({ task }: { task: Task }) {
     </button>
   );
 }
-export function whenText(t: Task, today: string): string {
+/** When a task is. In full, a day's name comes with its date. */
+export function whenText(t: Task, today: string, full = false): string {
   if (!t.start_at) return '';
   const a = startDay(t)!;
   const b = lastDay(t)!;
   const clock = (iso: string) => time(toLocal(iso, t));
-  if (a !== b) return `${dayLabel(a, today)} – ${dayLabel(b, today)}`;
-  return `${dayLabel(a, today)}${t.all_day ? '' : ` ${clock(t.start_at)}${hasDuration(t) ? `–${clock(t.due_at!)}` : ''}`}`;
+  const name = (day: string) => {
+    const label = dayLabel(day, today);
+    return !full || /\d/.test(label)
+      ? label
+      : `${label}, ${fromDay(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+  };
+  if (a !== b) return `${name(a)} – ${name(b)}`;
+  return `${name(a)}${t.all_day ? '' : `${full ? ',' : ''} ${clock(t.start_at)}${hasDuration(t) ? `–${clock(t.due_at!)}` : ''}`}`;
 }
 /** A tag as a pastel pill in its own colour. */
 export function TagChip({ tag, children }: { tag: Tag; children?: ReactNode }) {
@@ -230,8 +238,6 @@ export function ListPicker({
   );
 }
 /** Whether a typed name means this tag, with or without the emoji its stored name may start with. */
-export const tagNamed = (t: Tag, name: string) =>
-  fold(t.name) === fold(name) || fold(displayName(t.name)) === fold(name);
 export function TagPicker({
   point,
   value,
@@ -305,11 +311,14 @@ export function TaskMenu({
   point,
   onClose,
   onOpen,
+  extra = [],
 }: {
   tasks: Task[];
   point: Point;
   onClose: () => void;
   onOpen?: (id: string) => void;
+  /** Rows of the place it is opened from. */
+  extra?: MenuItem[];
 }) {
   const data = useData();
   const go = useNavigate();
@@ -413,6 +422,7 @@ export function TaskMenu({
           .writeText(`${location.origin}/tasks/all?task=${one.id}`)
           .then(() => toast('Link copied')),
     },
+    ...extra,
     {
       label: 'Move to Trash',
       icon: <Trash2 size={17} />,

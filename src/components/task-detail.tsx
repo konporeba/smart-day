@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import DOMPurify from 'dompurify';
 import {
+  AlarmClock,
   CalendarDays,
   CircleCheck,
   Flag,
@@ -12,6 +13,7 @@ import {
   MoreHorizontal,
   Paperclip,
   Plus,
+  Repeat,
   SlidersHorizontal,
   StickyNote,
   Trash2,
@@ -22,6 +24,7 @@ import { marked } from 'marked';
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useData } from '@/data';
+import { isOverdue } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { commit, create, remove, update, write } from '@/lib/store';
@@ -35,6 +38,7 @@ import { DatePicker } from './date-picker';
 import { ListIcon } from './item-icon';
 import { ProgressLine } from './progress-line';
 import { ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
+import type { Draft } from './task-card';
 
 /** Loaded with the first opened task: the editor is a third of the app's code. */
 const Notes = lazy(() => import('./notes'));
@@ -96,18 +100,20 @@ function Markdown({ text }: { text: string }) {
   return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-export function TaskDetail({
-  id,
-  onClose,
-  onOpen,
-}: {
-  id: string;
+type Place = {
   onClose: () => void;
   onOpen: (id: string) => void;
-}) {
-  const task = useLiveQuery(() => db.rows('tasks').get(id), [id]);
+  /** Laid out for a card beside the task, not for a panel. */
+  card?: boolean;
+  /** The task is new and not stored yet. */
+  draft?: Draft | null;
+};
+export function TaskDetail({ id, draft, ...place }: Place & { id: string }) {
+  const { onClose } = place;
+  const stored = useLiveQuery(() => db.rows('tasks').get(id), [id]);
+  const task = stored ?? draft?.task;
   if (!task)
-    return (
+    return place.card ? null : (
       <aside className="detail">
         <div className="head">
           <span className="grow" />
@@ -117,18 +123,10 @@ export function TaskDetail({
         </div>
       </aside>
     );
-  return <Editor key={id} task={task} onClose={onClose} onOpen={onOpen} />;
+  return <Editor key={id} task={task} draft={stored ? null : draft} {...place} />;
 }
-function Editor({
-  task: t,
-  onClose,
-  onOpen,
-}: {
-  task: Task;
-  onClose: () => void;
-  onOpen: (id: string) => void;
-}) {
-  const { today, look, listOf } = useData();
+function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task }) {
+  const { today, now, look, listOf } = useData();
   const [open, setOpen] = useState<Open>(null);
   const fresh = (useLocation().state as { fresh?: string } | null)?.fresh === t.id;
   /** The part just chosen under Add: shown while still empty, with the caret in it. */
@@ -136,7 +134,8 @@ function Editor({
   const formats = useRef<((p: Point) => void) | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [showLog, setShowLog] = useState(false);
-  const save = (patch: Partial<Task>, label = 'Changed') => void update('tasks', t.id, patch, label);
+  const save = (patch: Partial<Task>, label = 'Changed') =>
+    draft ? draft.set(patch) : void update('tasks', t.id, patch, label);
   const [title, setTitle, flushTitle] = useDraft(t.title, (v) => save({ title: v.replace(/\n/g, ' ') }));
   const [text, setText, flushText] = useDraft(t.content, (v) => save({ content: v }));
   const parent = useLiveQuery(
@@ -162,26 +161,57 @@ function Editor({
     });
   };
   const close = () => setOpen(null);
+  const name = useRef<HTMLTextAreaElement>(null);
+  /** Files, comments and the like belong to a stored task. */
+  const stored = (then: () => void) => {
+    if (!draft || draft.keep()) return then();
+    toast('Give it a title first');
+    name.current?.focus();
+  };
   return (
     <aside className="detail" aria-label="Task">
       <div className="head" style={{ borderBottom: '1px solid var(--line)' }}>
-        <Tick task={t} />
-        <button className="chip" onClick={show('date')}>
-          <CalendarDays size={14} />
-          {whenText(t, today) || 'Add a date'}
-        </button>
+        {draft ? (
+          <span className="tick" style={{ ['--c' as string]: pColor(t.priority) }} />
+        ) : (
+          <Tick task={t} />
+        )}
+        {card ? (
+          <>
+            <span className="sep" />
+            <button
+              className={`when-text${!draft && isOverdue(t, new Date(now)) ? ' late' : ''}`}
+              aria-label="Date"
+              onClick={show('date')}
+            >
+              <CalendarDays size={17} />
+              {whenText(t, today, true) || 'Add a date'}
+              {t.repeat_rule && <Repeat size={14} aria-label="Repeats" />}
+              {t.reminders.length > 0 && <AlarmClock size={14} aria-label="Has a reminder" />}
+            </button>
+          </>
+        ) : (
+          <button className="chip" onClick={show('date')}>
+            <CalendarDays size={14} />
+            {whenText(t, today) || 'Add a date'}
+          </button>
+        )}
         <span className="grow" />
         <button className="icon-btn" aria-label="Priority" onClick={show('priority')}>
           <Flag size={18} style={{ color: pColor(t.priority) }} fill={t.priority ? 'currentColor' : 'none'} />
         </button>
-        <button className="icon-btn" aria-label="More" onClick={show('more')}>
-          <MoreHorizontal size={18} />
-        </button>
-        <button className="icon-btn" aria-label="Close" onClick={onClose}>
-          <X size={18} />
-        </button>
+        {!card && (
+          <>
+            <button className="icon-btn" aria-label="More" onClick={show('more')}>
+              <MoreHorizontal size={18} />
+            </button>
+            <button className="icon-btn" aria-label="Close" onClick={onClose}>
+              <X size={18} />
+            </button>
+          </>
+        )}
       </div>
-      {t.status === 0 && t.kind !== 'note' && !t.deleted_at && (
+      {!draft && t.status === 0 && t.kind !== 'note' && !t.deleted_at && (
         <ProgressLine value={t.progress} onChange={(progress) => save({ progress }, 'Progress changed')} />
       )}
       <div className="body stack" style={{ alignContent: 'start' }}>
@@ -199,25 +229,42 @@ function Editor({
             ↑ {parent.title}
           </button>
         )}
-        <textarea
-          className="title"
-          rows={1}
-          aria-label="Title"
-          placeholder="What needs doing?"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={flushTitle}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              e.currentTarget.blur();
+        <div className="row name-row">
+          <textarea
+            ref={name}
+            className="title"
+            rows={1}
+            aria-label="Title"
+            placeholder={draft ? 'What would you like to do?' : 'What needs doing?'}
+            title={draft ? 'Try: Call Anna #home !high' : undefined}
+            autoFocus={!!draft}
+            value={draft ? draft.text : title}
+            onChange={(e) =>
+              draft ? draft.setText(e.target.value.replace(/\n/g, ' ')) : setTitle(e.target.value)
             }
-          }}
-        />
+            onBlur={flushTitle}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              if (draft) onClose();
+              else e.currentTarget.blur();
+            }}
+          />
+          {card && !t.items.length && (
+            <button
+              className="icon-btn"
+              aria-label="Checklist"
+              title="Checklist"
+              onClick={() => setAdding('checklist')}
+            >
+              <ListChecks size={17} />
+            </button>
+          )}
+        </div>
         <Suspense fallback={<Markdown text={text} />}>
           <Notes
-            value={text}
-            onChange={setText}
+            value={draft ? t.content : text}
+            onChange={draft ? (content) => draft.set({ content }) : setText}
             onLeave={flushText}
             autoFocus={fresh}
             openFormats={formats}
@@ -281,10 +328,16 @@ function Editor({
                 </button>
               </TagChip>
             ))}
-          <button className="chip" onClick={show('tags')}>
-            <Hash size={13} />
-            Tag
-          </button>
+          {card && t.tag_ids.length > 0 ? (
+            <button className="chip add" aria-label="Tag" title="Tag" onClick={show('tags')}>
+              <Plus size={14} />
+            </button>
+          ) : (
+            <button className={`chip${card ? ' add' : ''}`} onClick={show('tags')}>
+              <Hash size={13} />
+              Tag
+            </button>
+          )}
         </div>
         <Files taskId={t.id} picker={picker} />
         <Comments taskId={t.id} start={adding === 'comment'} onLeave={() => setAdding(null)} />
@@ -293,21 +346,28 @@ function Editor({
       <div
         className="head"
         style={{
-          borderTop: '1px solid var(--line)',
+          borderTop: card ? undefined : '1px solid var(--line)',
           position: 'sticky',
           bottom: 0,
           background: 'var(--card)',
         }}
       >
-        <button className="chip" onClick={show('list')}>
-          <ListIcon list={list} size={14} />
+        <button className={card ? 'in-list' : 'chip'} title="List" onClick={show('list')}>
+          <ListIcon list={list} size={card ? 17 : 14} />
           <span className="name">{list ? displayName(list.name) : 'Inbox'}</span>
         </button>
-        <button className="chip" onClick={show('add')}>
-          <Plus size={14} />
-          Add
-        </button>
+        {!card && (
+          <button className="chip" onClick={show('add')}>
+            <Plus size={14} />
+            Add
+          </button>
+        )}
         <span className="grow" />
+        {card && (
+          <button className="icon-btn" aria-label="Add" title="Add" onClick={show('add')}>
+            <Plus size={18} />
+          </button>
+        )}
         <button
           className="icon-btn"
           aria-label="Format notes"
@@ -318,17 +378,48 @@ function Editor({
         >
           <Type size={17} />
         </button>
-        <button className="icon-btn" aria-label="Task options" title="Task options" onClick={show('options')}>
-          <SlidersHorizontal size={17} />
-        </button>
-        <button
-          className={`icon-btn${showLog ? ' on' : ''}`}
-          aria-label="Activity"
-          title="Activity"
-          onClick={() => setShowLog(!showLog)}
-        >
-          <History size={17} />
-        </button>
+        {card ? (
+          <>
+            <button
+              className="icon-btn"
+              aria-label="Comment"
+              title="Comment"
+              onClick={() => stored(() => setAdding('comment'))}
+            >
+              <MessageSquare size={17} />
+            </button>
+            <button
+              className="icon-btn"
+              aria-label="More"
+              title="More"
+              onClick={(e) => {
+                const point = at(e);
+                stored(() => setOpen({ kind: 'more', point }));
+              }}
+            >
+              <MoreHorizontal size={18} />
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className="icon-btn"
+              aria-label="Task options"
+              title="Task options"
+              onClick={show('options')}
+            >
+              <SlidersHorizontal size={17} />
+            </button>
+            <button
+              className={`icon-btn${showLog ? ' on' : ''}`}
+              aria-label="Activity"
+              title="Activity"
+              onClick={() => setShowLog(!showLog)}
+            >
+              <History size={17} />
+            </button>
+          </>
+        )}
       </div>
       {open?.kind === 'date' && (
         <DatePicker
@@ -341,7 +432,11 @@ function Editor({
         />
       )}
       {open?.kind === 'list' && (
-        <ListPicker point={open.point} onClose={close} onPick={(x) => void moveToList([t], x)} />
+        <ListPicker
+          point={open.point}
+          onClose={close}
+          onPick={(x) => (draft ? draft.set({ list_id: x, section_id: null }) : void moveToList([t], x))}
+        />
       )}
       {open?.kind === 'tags' && (
         <TagPicker
@@ -351,7 +446,21 @@ function Editor({
           onChange={(tag_ids) => save({ tag_ids }, 'Tags changed')}
         />
       )}
-      {open?.kind === 'more' && <TaskMenu tasks={[t]} point={open.point} onClose={close} onOpen={onOpen} />}
+      {open?.kind === 'more' && (
+        <TaskMenu
+          tasks={[t]}
+          point={open.point}
+          onClose={close}
+          onOpen={onOpen}
+          extra={[
+            !!card && {
+              label: 'More options',
+              icon: <SlidersHorizontal size={17} />,
+              onPick: () => setOpen({ kind: 'options', point: open.point }),
+            },
+          ]}
+        />
+      )}
       {open?.kind === 'priority' && (
         <Menu
           point={open.point}
@@ -377,13 +486,17 @@ function Editor({
             t.kind !== 'note' && {
               label: 'Subtask',
               icon: <ListTree size={16} />,
-              onPick: () => setAdding('subtask'),
+              onPick: () => stored(() => setAdding('subtask')),
             },
-            { label: 'File', icon: <Paperclip size={16} />, onPick: () => picker.current?.click() },
+            {
+              label: 'File',
+              icon: <Paperclip size={16} />,
+              onPick: () => stored(() => picker.current?.click()),
+            },
             {
               label: 'Comment',
               icon: <MessageSquare size={16} />,
-              onPick: () => setAdding('comment'),
+              onPick: () => stored(() => setAdding('comment')),
             },
           ]}
         />
@@ -419,6 +532,11 @@ function Editor({
                 }).then(() => toast('Template saved')),
             },
             { label: 'Print', onPick: () => print() },
+            !!card && {
+              label: showLog ? 'Hide activity' : 'Show activity',
+              icon: <History size={16} />,
+              onPick: () => setShowLog(!showLog),
+            },
           ]}
         />
       )}

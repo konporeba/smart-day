@@ -23,7 +23,8 @@ import { QuickAdd } from './components/quick-add';
 import { ReminderCards } from './components/reminder-cards';
 import { DataProvider, useData } from './data';
 import { toggleScheme, useAppearance } from './lib/appearance-store';
-import { redo, undo } from './lib/store';
+import { takeAside } from './lib/new-task';
+import { commit, redo, undo } from './lib/store';
 import { getSyncState, onSyncState, sync } from './lib/sync';
 import { Asker, isTyping, layersOpen, Modal, toast, Toaster } from './ui';
 import { TasksPage } from './views/tasks';
@@ -64,7 +65,11 @@ export function App() {
 }
 const HOLDS_TASKS = /^\/(tasks|calendar|matrix)/;
 function Shell() {
-  const { prefs } = useData();
+  const { prefs, userId } = useData();
+  useEffect(() => {
+    const left = takeAside(userId);
+    if (left.length) void commit('Added', left).then(() => toast('Added', true));
+  }, [userId]);
   const go = useNavigate();
   const path = useLocation().pathname;
   const [find, setFind] = useState(false);

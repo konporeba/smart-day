@@ -1072,6 +1072,13 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .detail textarea.title {
   padding: 0;
 }
+.name-row {
+  align-items: start;
+}
+.name-row .icon-btn {
+  /* Level with the first line, and under the flag. */
+  margin: -4px -6px -6px 0;
+}
 .detail .head .chip {
   min-width: 0;
   flex: none;
@@ -1806,7 +1813,8 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   display: flex;
   gap: 12px;
   align-items: center;
-  z-index: 80;
+  /* Over windows, under pop-ups: it must not cover their buttons. */
+  z-index: 58;
   box-shadow: var(--shadow);
   max-width: 92vw;
 }
@@ -2052,8 +2060,80 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   z-index: 40;
   box-shadow: var(--shadow);
 }
-.peek.left {
-  inset: 0 auto 0 var(--rail);
+/* A task on the calendar, beside its place. */
+.card {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  width: min(400px, calc(100vw - 16px));
+  max-height: min(620px, calc(100dvh - 16px));
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.card .detail {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+}
+.card .detail > .head {
+  gap: 10px;
+  padding: 9px 12px 9px 18px;
+}
+.card .detail > .head:last-child {
+  padding-block: 4px 9px;
+}
+.card .sep {
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+}
+.card :is(.when-text, .in-list) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+.card :is(.when-text, .in-list):hover {
+  background: var(--sunk);
+}
+.card .when-text {
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.card .when-text.late {
+  color: var(--late);
+}
+.card .when-text svg {
+  flex: none;
+}
+.card .when-text svg + svg,
+.card .when-text .extra {
+  color: var(--soft);
+}
+.card .detail .body {
+  padding: 14px 18px 12px;
+  gap: 8px;
+}
+.card .detail textarea.title {
+  flex: 1;
+  font-size: 1.2rem;
+}
+.card .notes {
+  min-height: 74px;
+}
+.card .chip.add {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--brand);
 }
 .peek .detail {
   height: 100%;

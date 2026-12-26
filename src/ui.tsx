@@ -97,18 +97,8 @@ export function Modal({
     document.body,
   );
 }
-export function Popover({
-  point,
-  onClose,
-  children,
-  style,
-}: {
-  point: Point;
-  onClose: () => void;
-  children: ReactNode;
-  style?: CSSProperties;
-}) {
-  useEscape(onClose);
+/** Keeps a box at its point and on the screen, also while it grows. */
+export function usePlaced(point: Point) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Point>(point);
   useLayoutEffect(() => {
@@ -128,6 +118,21 @@ export function Popover({
     seen.observe(box.current!);
     return () => seen.disconnect();
   }, [point.x, point.y, point.flip, point.above]);
+  return { box, style: { left: pos.x, top: pos.y } };
+}
+export function Popover({
+  point,
+  onClose,
+  children,
+  style,
+}: {
+  point: Point;
+  onClose: () => void;
+  children: ReactNode;
+  style?: CSSProperties;
+}) {
+  useEscape(onClose);
+  const placed = usePlaced(point);
   return createPortal(
     <>
       <div
@@ -139,7 +144,7 @@ export function Popover({
           onClose();
         }}
       />
-      <div ref={box} className="pop" style={{ left: pos.x, top: pos.y, ...style }}>
+      <div ref={placed.box} className="pop" style={{ ...placed.style, ...style }}>
         {children}
       </div>
     </>,
