@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Archive, MoreHorizontal, PartyPopper, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
+import { DateField, Select } from '@/components/fields';
+import { TimeField } from '@/components/time-field';
 import { useData } from '@/data';
 import { distance, holidays, occurrence, type Unit, UNITS, years } from '@/lib/bigdays';
 import { daysBetween, fromDay } from '@/lib/dates';
@@ -8,7 +10,7 @@ import { build, db } from '@/lib/db';
 import { describeReminder, describeRule, reminderText } from '@/lib/recurrence';
 import { commit, remove, update } from '@/lib/store';
 import type { Countdown } from '@/lib/types';
-import { at, ColorPick, Empty, Menu, Modal, type Point, Title, toast } from '@/ui';
+import { at, ColorPick, Empty, Menu, Modal, type Point, Stepper, Title, toast } from '@/ui';
 
 const KINDS: Record<Countdown['kind'], { name: string; icon: string; color: string }> = {
   countdown: { name: 'Countdown', icon: '⏳', color: '#2bb8a6' },
@@ -251,9 +253,9 @@ function Editor({ value, onClose }: { value: Partial<Countdown>; onClose: () => 
       : build('countdowns', { day: today, sort_order: Date.now(), reminders: [reminderText(540)], ...value }),
   );
   const [before, setBefore] = useState(1);
-  const [clock, setClock] = useState('09:00');
+  const [clock, setClock] = useState(540);
   const set = (p: Partial<Countdown>) => setC({ ...c, ...p });
-  const repeat = [
+  const repeat: [string, string][] = [
     ['', 'Once'],
     [YEARLY, 'Every year'],
     ['FREQ=MONTHLY;INTERVAL=1', 'Every month'],
@@ -294,46 +296,30 @@ function Editor({ value, onClose }: { value: Partial<Countdown>; onClose: () => 
           />
         </div>
         <div className="row wrap">
-          <select
-            className="field"
-            style={{ width: 'auto' }}
-            aria-label="Kind"
+          <Select
+            label="Kind"
             value={c.kind}
-            onChange={(e) => set({ kind: e.target.value as Countdown['kind'] })}
-          >
-            {Object.entries(KINDS).map(([k, x]) => (
-              <option key={k} value={k}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-          <input
-            className="field"
-            style={{ width: 170 }}
-            type="date"
-            aria-label="Date"
-            value={c.day}
-            onChange={(e) => set({ day: e.target.value })}
-            required
+            options={Object.entries(KINDS).map(
+              ([k, x]) => [k as Countdown['kind'], x.name, <span key={k}>{x.icon}</span>] as const,
+            )}
+            onChange={(kind) => set({ kind })}
+          />
+          <DateField label="Date" value={c.day} onChange={(day) => set({ day })} />
+        </div>
+        <div className="row">
+          Repeats
+          <Select
+            grow
+            label="Repeats"
+            value={c.repeat_rule ?? ''}
+            options={
+              !c.repeat_rule || repeat.some(([v]) => v === c.repeat_rule)
+                ? repeat
+                : [...repeat, [c.repeat_rule, describeRule(c.repeat_rule)]]
+            }
+            onChange={(rule) => set({ repeat_rule: rule || null })}
           />
         </div>
-        <label className="row">
-          Repeats
-          <select
-            className="field grow"
-            value={c.repeat_rule ?? ''}
-            onChange={(e) => set({ repeat_rule: e.target.value || null })}
-          >
-            {repeat.map(([v, n]) => (
-              <option key={v} value={v}>
-                {n}
-              </option>
-            ))}
-            {c.repeat_rule && !repeat.some(([v]) => v === c.repeat_rule) && (
-              <option value={c.repeat_rule}>{describeRule(c.repeat_rule)}</option>
-            )}
-          </select>
-        </label>
         {(c.kind === 'birthday' || c.kind === 'anniversary') && (
           <div className="row wrap small">
             <label className="row">
@@ -372,31 +358,14 @@ function Editor({ value, onClose }: { value: Partial<Countdown>; onClose: () => 
             ))}
           </div>
           <div className="row wrap small">
-            <input
-              className="field"
-              style={{ width: 70 }}
-              type="number"
-              min={0}
-              max={365}
-              aria-label="Days before"
-              value={before}
-              onChange={(e) => setBefore(Math.max(0, Number(e.target.value) || 0))}
-            />
+            <Stepper label="Days before" value={before} min={0} max={365} onChange={setBefore} />
             days before, at
-            <input
-              className="field"
-              style={{ width: 110 }}
-              type="time"
-              aria-label="Time"
-              value={clock}
-              onChange={(e) => setClock(e.target.value)}
-            />
+            <TimeField label="Time" value={clock} onChange={setClock} />
             <button
               type="button"
               className="btn small"
               onClick={() => {
-                const [h, m] = clock.split(':').map(Number);
-                const r = reminderText(h! * 60 + m! - before * 1440);
+                const r = reminderText(clock - before * 1440);
                 if (!c.reminders.includes(r)) set({ reminders: [...c.reminders, r] });
               }}
             >

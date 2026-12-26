@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Repeat, SlidersHorizontal } from 'lucide-react';
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Select } from '@/components/fields';
 import { Peek, usePeek } from '@/components/peek';
 import { QuickAdd, presetDay } from '@/components/quick-add';
 import { Meta, pColor, TaskMenu, Tick } from '@/components/task-bits';
@@ -134,19 +135,7 @@ export function CalendarPage() {
           title={title}
           mark={title.split(' ')[0]}
         />
-        <select
-          className="field"
-          style={{ width: 'auto' }}
-          aria-label="View"
-          value={view}
-          onChange={(e) => setView(e.target.value)}
-        >
-          {VIEWS.map(([v, name]) => (
-            <option key={v} value={v}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <Select label="View" value={view} options={VIEWS} onChange={setView} />
         <button className="icon-btn" aria-label="Earlier" onClick={() => step(-1)}>
           <ChevronLeft size={19} />
         </button>

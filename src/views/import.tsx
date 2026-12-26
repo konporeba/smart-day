@@ -123,14 +123,8 @@ export function ImportPanel() {
       ]
     : [];
   const check = (name: string, on: boolean, set: (v: boolean) => void) => (
-    <label className="row" style={{ cursor: 'pointer', minHeight: 36 }}>
-      <input
-        type="checkbox"
-        style={{ width: 18, height: 18, accentColor: 'var(--brand)' }}
-        checked={on}
-        disabled={busy}
-        onChange={(e) => set(e.target.checked)}
-      />
+    <label className="row" style={{ minHeight: 36 }}>
+      <input type="checkbox" checked={on} disabled={busy} onChange={(e) => set(e.target.checked)} />
       {name}
     </label>
   );

@@ -24,8 +24,9 @@ import { SMART, type SmartId, useData } from '@/data';
 import { build } from '@/lib/db';
 import { type Change, commit, update } from '@/lib/store';
 import type { Folder, List, Tag, Task } from '@/lib/types';
-import { ColorPick, Menu, Modal, type Point, toast } from '@/ui';
+import { ColorPick, Menu, Modal, type Point, Seg, toast } from '@/ui';
 import { displayName, iconFor } from '@/lib/list-icons';
+import { Select } from './fields';
 import { IconPick, ListIcon, TagIcon } from './item-icon';
 import { inScope } from './scope';
 
@@ -345,32 +346,28 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
         )}
         {kind === 'list' && (
           <>
-            <label className="row">
+            <div className="row">
               Folder
-              <select
-                className="field grow"
+              <Select
+                grow
+                label="Folder"
                 value={(v.folder_id as string) ?? ''}
-                onChange={(e) => set({ folder_id: e.target.value || null })}
-              >
-                <option value="">None</option>
-                {folders.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="row">
+                options={[['', 'None'], ...folders.map((x) => [x.id, x.name] as const)]}
+                onChange={(id) => set({ folder_id: id || null })}
+              />
+            </div>
+            <div className="row">
               Holds
-              <select
-                className="field grow"
-                value={String(v.kind)}
-                onChange={(e) => set({ kind: e.target.value })}
-              >
-                <option value="task">Tasks</option>
-                <option value="note">Notes</option>
-              </select>
-            </label>
+              <Seg
+                label="Holds"
+                value={v.kind as List['kind']}
+                options={[
+                  ['task', 'Tasks'],
+                  ['note', 'Notes'],
+                ]}
+                onChange={(x) => set({ kind: x })}
+              />
+            </div>
             <label className="row">
               <input
                 type="checkbox"
@@ -382,23 +379,21 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
           </>
         )}
         {kind === 'tag' && !hasKids && (
-          <label className="row">
+          <div className="row">
             Under
-            <select
-              className="field grow"
+            <Select
+              grow
+              label="Under"
               value={(v.parent_id as string) ?? ''}
-              onChange={(e) => set({ parent_id: e.target.value || null })}
-            >
-              <option value="">No parent</option>
-              {tags
-                .filter((t) => t.id !== v.id && !t.parent_id)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {displayName(t.name)}
-                  </option>
-                ))}
-            </select>
-          </label>
+              options={[
+                ['', 'No parent'],
+                ...tags
+                  .filter((t) => t.id !== v.id && !t.parent_id)
+                  .map((t) => [t.id, displayName(t.name), <TagIcon key={t.id} tag={t} size={16} />] as const),
+              ]}
+              onChange={(id) => set({ parent_id: id || null })}
+            />
+          </div>
         )}
         <button className="btn main">Save</button>
       </form>

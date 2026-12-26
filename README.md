@@ -25,6 +25,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 | Reminder logic shared by app and server | `src/lib/reminders.ts` |
 | Server that sends push notifications | `server/`, built into `supabase/functions/remind/` |
 | Database tables and access rules | `supabase/migrations/` |
+| Fields: lists to pick from, dates, times, numbers, colours | `src/components/fields.tsx`, `time-field.tsx`, `month-grid.tsx`; `Stepper`, `Switch` and `ColorPick` in `src/ui.tsx`. Use these rather than the browser's own |
 | Date pop-up, its menus and the day plan | `src/components/date-picker.tsx`, `date-menus.tsx`, `day-plan.tsx`; the logic is in `src/lib/when.ts` |
 | Rich text notes, stored as Markdown | `src/components/notes.tsx`, `src/lib/richtext.ts` |
 | TickTick import | `src/lib/ticktick.ts`, `src/views/import.tsx` |

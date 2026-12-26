@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { build } from '@/lib/db';
+import { parseDay } from '@/lib/dates';
 import {
   beginAt,
   clashes,
@@ -92,5 +93,32 @@ describe('planning around a day', () => {
   it('counts repeats of other tasks', () => {
     const daily = at(540, 30, { repeat_rule: 'FREQ=DAILY;INTERVAL=1' });
     expect(dayLoad([daily], '2026-12-28').blocks).toMatchObject([{ from: 540, to: 570, ghost: true }]);
+  });
+});
+
+describe('a typed date', () => {
+  const read = (text: string) => parseDay(text, '2026-12-26');
+  it('is read day first', () => {
+    for (const text of [
+      '16/3/1985',
+      '16.03.1985',
+      '16-3-85',
+      '16031985',
+      '16 mar 1985',
+      '16 March 1985',
+      '1985-03-16',
+    ])
+      expect(read(text), text).toBe('1985-03-16');
+  });
+  it('is this year without a year, and up to 20 years ahead with a short one', () => {
+    expect(read('3/7')).toBe('2026-07-03');
+    expect(read('3 jul')).toBe('2026-07-03');
+    expect(read('1/1/46')).toBe('2046-01-01');
+    expect(read('1/1/47')).toBe('1947-01-01');
+  });
+  it('is nothing when there is no such day', () => {
+    for (const text of ['', '31/6/2026', '29/2/2026', '12/13/2026', '3 foo', '16', '1/1/0999', '16/3/198'])
+      expect(read(text), text).toBeNull();
+    expect(read('29/2/2028')).toBe('2028-02-29');
   });
 });

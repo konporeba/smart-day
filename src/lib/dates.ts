@@ -13,6 +13,24 @@ export const addDays = (day: string, n: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 export const daysBetween = (a: string, b: string) =>
   Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
+/** Reads a typed date, day first: 16/3/1985, 16.03.85, 16031985, 16 mar 1985 or 1985-03-16. No year means this one. */
+export function parseDay(text: string, now = today()): string | null {
+  const s = text.trim().toLowerCase();
+  const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s);
+  const own =
+    /^(\d{1,2})[-/.\s]+(\d{1,2}|[a-z]{3,9})(?:[-/.,\s]+(\d{4}|\d{2}))?\.?$/.exec(s) ??
+    /^(\d{2})(\d{2})(\d{4})$/.exec(s);
+  const [d, m, y = now.slice(0, 4)] = iso ? [iso[3], iso[2], iso[1]] : (own?.slice(1) ?? []);
+  if (!d || !m) return null;
+  const names = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+  const month = /\d/.test(m) ? Number(m) : names.indexOf(m.slice(0, 3)) + 1;
+  // Two digits are a year up to 20 years ahead, or else one from the last century.
+  const short = 2000 + Number(y) > Number(now.slice(0, 4)) + 20 ? 1900 : 2000;
+  const year = Number(y) + (y.length === 2 ? short : 0);
+  const day = `${pad(year, 4)}-${pad(month)}-${pad(Number(d))}`;
+  // The 31st of June and the like come back as another day.
+  return year >= 1000 && dayKey(fromDay(day)) === day ? day : null;
+}
 export const allDayIso = (day: string) => `${day}T00:00:00.000Z`;
 /** 0 = Monday … 6 = Sunday. */
 export const weekday = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
