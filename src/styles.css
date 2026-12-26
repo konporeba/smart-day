@@ -2077,6 +2077,23 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .habits.open {
   grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr);
 }
+.week-strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+.week-strip button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 14px;
+}
+.week-strip button[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow: var(--rest);
+}
 @media (max-width: 760px) {
   .matrix {
     padding: 0 10px 100px;
@@ -2090,6 +2107,12 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   }
   .habits.open {
     grid-template-columns: 1fr;
+  }
+  .week-strip button {
+    /* Seven that fit any phone. */
+    flex: 1;
+    min-width: 0;
+    padding-inline: 0;
   }
   .habits .detail {
     position: fixed;

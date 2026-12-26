@@ -189,25 +189,12 @@ export function HabitsPage() {
           </button>
         </header>
         <div className="scroll">
-          <div className="row" style={{ justifyContent: 'space-between', margin: '4px 0 8px' }}>
+          <div className="week-strip">
             {week.map((d) => {
               const all = due(d);
               const n = all.filter((h) => find(h, d)?.status === 2).length;
               return (
-                <button
-                  key={d}
-                  onClick={() => setDay(d)}
-                  aria-pressed={d === day}
-                  style={{
-                    display: 'grid',
-                    justifyItems: 'center',
-                    gap: 4,
-                    padding: '6px 10px',
-                    borderRadius: 14,
-                    background: d === day ? 'var(--card)' : undefined,
-                    boxShadow: d === day ? 'var(--rest)' : undefined,
-                  }}
-                >
+                <button key={d} onClick={() => setDay(d)} aria-pressed={d === day}>
                   <span className="muted small">
                     {fromDay(d).toLocaleDateString('en-GB', { weekday: 'short' })}
                   </span>
