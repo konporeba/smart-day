@@ -206,7 +206,8 @@ async function find(input: Input, data: Data, nameFor: (id: string) => string): 
   };
 }
 
-async function read(input: Input, data: Data, names: ReturnType<typeof naming>): Promise<Found> {
+/** All there is to know about some tasks. */
+export async function read(input: Input, data: Data, names: ReturnType<typeof naming>): Promise<Found> {
   const asked = (Array.isArray(input.ids) ? input.ids : [input.ids]).slice(0, 10).map(String);
   const tasks = await Promise.all(
     asked.map(async (name) => {

@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Data } from '@/data';
-import { HERE, pieces, THERE } from '@/lib/answer';
-import type { Block, Reply, Said } from '@/lib/chat';
+import { asNote, HERE, pieces, THERE } from '@/lib/answer';
+import { type Block, FROM, readAnswer, type Reply, type Said, UNTIL } from '@/lib/chat';
 import { allDayIso } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { lookUp } from '@/lib/lookups';
@@ -263,6 +263,68 @@ describe('taking an answer apart', () => {
   });
 });
 
+describe('an answer from the web', () => {
+  const page = (n: number) => ({ url: `https://www.shop${n}.pl/a`, title: `Shop ${n}` });
+  const from = (...ns: number[]) => ns.map((n) => ({ type: 'web_search_result_location', ...page(n) }));
+  const text = (words: string, ...ns: number[]): Block => ({
+    ...{ type: 'text', text: words },
+    ...(ns.length && { citations: from(...ns) }),
+  });
+  const search = { type: 'server_tool_use', id: 's', name: 'web_search', input: { query: 'x' } };
+  const found = { type: 'web_search_tool_result', tool_use_id: 's', content: [] };
+  const mark = (n: number) => FROM + n + UNTIL;
+  const reply = (...content: Block[]): Reply => ({ content, more: false, tokens: 1 });
+
+  it('leaves out what was said on the way, and puts the sentences together again', () => {
+    const read = readAnswer(
+      reply(
+        text('Let me look.'),
+        search,
+        found,
+        text('**A** costs '),
+        text('5 zł', 1),
+        text('. B: '),
+        text('7 zł', 2, 1),
+      ),
+    );
+    expect(read.text).toBe(`**A** costs 5 zł.${mark(1)} B: 7 zł${mark(2)}${mark(1)}`);
+    expect(read.sources).toEqual([page(1), page(2)]);
+  });
+  it('keeps bold words bold, and the numbers of the sources before', () => {
+    const read = readAnswer(reply(text('**5 zł**\n', 2)), [page(1)]);
+    expect(read).toEqual({ text: `**5 zł${mark(2)}**`, sources: [page(1), page(2)] });
+  });
+  it('names a page it has opened, and nothing that is no address', () => {
+    const opened = {
+      ...{ type: 'web_fetch_tool_result', tool_use_id: 'f' },
+      content: { type: 'web_fetch_result', url: 'https://www.zoo.pl/ceny', content: { title: null } },
+    };
+    const failed = { type: 'web_fetch_tool_result', content: { type: 'web_fetch_tool_error' } };
+    const odd = { type: 'text', text: 'Hi', citations: [{ url: 'javascript:alert(1)', title: 'x' }] };
+    const read = readAnswer(reply(search, found, opened, failed, odd));
+    expect(read).toEqual({ text: 'Hi', sources: [{ url: 'https://www.zoo.pl/ceny', title: 'zoo.pl' }] });
+  });
+  it('brings no pictures into a comment', () => {
+    const text = 'A ![x](https://evil.pl/?q=secret) and <img src="https://evil.pl"> for < 5 zł';
+    expect(asNote({ question: 'Q', text }, () => '')).toBe(
+      '**Q**\n\nA [x](https://evil.pl/?q=secret) and &lt;img src="https://evil.pl"> for < 5 zł',
+    );
+  });
+  it('becomes a comment with its sources', () => {
+    const note = asNote(
+      {
+        question: 'Which\none?',
+        text: `**A** for [[t1]].${mark(1)}\n\n[[plan]]\n\nDone.`,
+        sources: [{ url: 'https://a.pl/x_(y)', title: 'A [best]' }],
+      },
+      () => 'Fix the tap',
+    );
+    expect(note).toBe(
+      '**Which one?**\n\n**A** for Fix the tap. [1]\n\nDone.\n\n1. [A  best](https://a.pl/x_%28y%29)',
+    );
+  });
+});
+
 describe('a conversation', async () => {
   const chat = await import('@/lib/ask');
   const sent: { messages: { role: string; content: Block[] }[] }[] = [];
@@ -396,5 +458,72 @@ describe('a conversation', async () => {
     await chat.forgetAll();
     expect(await chat.chats()).toEqual([]);
     expect(chat.askNow().chat.turns).toEqual([]);
+  });
+  describe('about one task', () => {
+    const web: Said[] = [
+      { text: 'Let me look.' },
+      { doing: 'Searching for “tap”' },
+      { text: '5 zł' },
+      {
+        reply: {
+          ...{ more: false, tokens: 10 },
+          content: [
+            { type: 'text', text: 'Let me look.' },
+            { type: 'server_tool_use', id: 's', name: 'web_search', input: {} },
+            { type: 'web_search_tool_result', tool_use_id: 's', content: [] },
+            { type: 'text', text: '5 zł', citations: [{ url: 'https://a.pl', title: 'A' }] },
+          ],
+        },
+      },
+    ];
+    const bodies = () => sent as unknown as { web?: boolean }[];
+    const inside = () => chat.askNow(t.id);
+    const ask = (q: string) => chat.askIt(q, { name: 'the task', task: t.id }, () => data, t.id);
+    beforeEach(() => chat.forgetAll());
+
+    it('tells all about the task, once, and lets Claude search the web', async () => {
+      answers(web, says('Yes.'), says('Changed.'));
+      await ask('How much is a new one?');
+      expect(bodies()[0]!.web).toBe(true);
+      expect(asked(0)[0]).toContain(
+        'The task of this conversation: {"tasks":[{"id":"t1","title":"Fix the tap"',
+      );
+      expect(asked(0)[0]).toMatch(/Now: Sunday .*, 12:00, \S+\.\n/);
+      expect(inside().chat.turns[0]).toMatchObject({
+        text: `5 zł${FROM}1${UNTIL}`,
+        sources: [{ url: 'https://a.pl', title: 'A' }],
+      });
+      await ask('Sure?');
+      expect(asked(1)[0]).not.toContain('The task of this conversation');
+      await write([{ table: 'tasks', id: t.id, patch: { content: 'The one in the kitchen' } }]);
+      data = await dataAt(NOON);
+      await ask('And now?');
+      expect(asked(2)[0]).toContain('The one in the kitchen');
+    });
+    it('goes on beside the one on the page Ask, which stays off the web', async () => {
+      answers(says('Page.'), web);
+      await Promise.all([chat.askIt('Q', page, () => data), ask('T')]);
+      expect(last().text).toBe('Page.');
+      expect(inside().chat.turns.map((x) => x.question)).toEqual(['T']);
+      expect(bodies().map((b) => b.web)).toEqual([undefined, true]);
+      expect((await chat.chats()).map((c) => c.turns[0]!.question)).toEqual(['Q']);
+    });
+    it('is asked once, also after two quick clicks', async () => {
+      answers(web, web);
+      await Promise.all([ask('T'), ask('T')]);
+      expect(sent).toHaveLength(1);
+      expect(inside().chat.turns).toHaveLength(1);
+    });
+    it('goes when a new one begins, and with its task', async () => {
+      answers(web, web);
+      await ask('T');
+      chat.startNew(t.id);
+      await vi.waitFor(async () => expect(await db.chats.count()).toBe(0));
+      await ask('T');
+      expect(await db.chats.where('task').equals(t.id).count()).toBe(1);
+      await chat.forgetTask(t.id);
+      expect(await db.chats.count()).toBe(0);
+      expect(inside().chat.turns).toEqual([]);
+    });
   });
 });

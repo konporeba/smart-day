@@ -44,6 +44,8 @@ export type Prefs = {
   timedReminders: string[];
   allDayReminders: string[];
   addTo: 'top' | 'bottom';
+  /** Whether Claude chooses the list and tags of a new task. */
+  autoFile: boolean;
   overdueAt: 'top' | 'bottom';
   dateWords: boolean;
   keepDateText: boolean;
@@ -93,6 +95,7 @@ export const DEFAULT_PREFS: Prefs = {
   timedReminders: ['PT0S'],
   allDayReminders: [],
   addTo: 'top',
+  autoFile: true,
   overdueAt: 'top',
   dateWords: true,
   keepDateText: false,

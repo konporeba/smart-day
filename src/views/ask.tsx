@@ -9,11 +9,10 @@ import {
   Sparkles,
   SquarePen,
   Sun,
-  TriangleAlert,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Answer } from '@/components/answer';
+import { Exchange, useSteps, useTalk } from '@/components/exchange';
 import { SayBox } from '@/components/say-box';
 import { TaskCard } from '@/components/task-card';
 import { TaskDetail } from '@/components/task-detail';
@@ -21,19 +20,15 @@ import { useData } from '@/data';
 import {
   askAgain,
   askIt,
-  askNow,
   type Chat,
   chats,
   forgetAll,
-  onAsk,
   openChat,
   type Page,
   restore,
   startNew,
   stopAsking,
-  TROUBLES,
 } from '@/lib/ask';
-import { onHistory } from '@/lib/store';
 import { ask, at, layersOpen, Menu, type Point, Title, useMedia } from '@/ui';
 
 const STARTERS: [LucideIcon, string][] = [
@@ -51,25 +46,13 @@ export type Arrival = {
   /** The task was opened here: closing it goes a step back. */
   opened?: boolean;
 };
-const useNow = () => useSyncExternalStore(onAsk, askNow);
-let steps = 0;
-/** An undo elsewhere may have taken back what was approved here. */
-const useSteps = () =>
-  useSyncExternalStore(
-    (fn) =>
-      onHistory(() => {
-        steps += 1;
-        fn();
-      }),
-    () => steps,
-  );
 
 /** A conversation about the tasks and the time. A task opens beside it, on a phone over it. */
 export function AskPage() {
   const data = useData();
   const live = useRef(data);
   live.current = data;
-  const { chat, run } = useNow();
+  const { chat, run } = useTalk();
   useSteps();
   const small = useMedia('(max-width: 760px)');
   const place = useLocation();
@@ -133,8 +116,7 @@ export function AskPage() {
     else send(arrival.question);
     go(place, { replace: true, state: { ...arrival, question: undefined } });
   }, [arrival?.question]);
-  const last = chat.turns.length - 1;
-  const fresh = last < 0;
+  const fresh = !chat.turns.length;
   return (
     <div className={`ask-page${shown && !small ? ' open' : ''}`}>
       <section className="chat" aria-label="Ask">
@@ -202,53 +184,14 @@ export function AskPage() {
               </small>
             </div>
           )}
-          {chat.turns.map((t, i) => {
-            const now = !!run && i === last;
-            return (
-              <article key={`${chat.id}/${i}`}>
-                <p className="question">{t.question}</p>
-                <div className="reply">
-                  <span className="tile" data-busy={now || undefined} aria-hidden>
-                    <Sparkles size={17} />
-                  </span>
-                  <div>
-                    <Answer
-                      turn={t}
-                      names={chat.names}
-                      writing={now ? run.text : null}
-                      lit={shown}
-                      open={open}
-                    />
-                    {now && !run.text && (
-                      <p className="thinking" role="status">
-                        {run.label}
-                        <i />
-                        <i />
-                        <i />
-                      </p>
-                    )}
-                    {t.trouble && (
-                      <p className="trouble" role="alert">
-                        <TriangleAlert size={17} aria-hidden />
-                        <span>{TROUBLES[t.trouble]}</span>
-                        {i === last &&
-                          !run &&
-                          (t.trouble === 'too-long' ? (
-                            <button className="link" onClick={startNew}>
-                              New conversation
-                            </button>
-                          ) : (
-                            <button className="link" onClick={() => void askAgain(() => live.current)}>
-                              Try again
-                            </button>
-                          ))}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+          {chat.turns.map((_, i) => (
+            <Exchange
+              key={`${chat.id}/${i}`}
+              {...{ chat, i, run, open, lit: shown }}
+              onAgain={() => void askAgain(() => live.current)}
+              onNew={() => startNew()}
+            />
+          ))}
         </div>
         <footer>
           {!fresh && !small && (
@@ -272,7 +215,7 @@ export function AskPage() {
             busy={!!run}
             onChange={setText}
             onSend={send}
-            onStop={stopAsking}
+            onStop={() => stopAsking()}
           />
         </footer>
       </section>
@@ -308,7 +251,7 @@ export function AskPage() {
                     onPick: () =>
                       void ask({
                         title: 'Delete all conversations?',
-                        text: 'Your tasks stay as they are.',
+                        text: 'Also those inside your tasks. The tasks stay as they are.',
                         yes: 'Delete',
                         bad: true,
                       }).then((yes) => (yes ? forgetAll() : undefined)),

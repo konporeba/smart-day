@@ -5,5 +5,5 @@
     "noUncheckedIndexedAccess": true, "noEmit": true, "skipLibCheck": true, "isolatedModules": true,
     "types": ["vite/client"], "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "tests", "server/push.ts", "server/outlook.ts", "server/ask.ts", "vite.config.ts"]
+  "include": ["src", "tests", "server/push.ts", "server/outlook.ts", "server/ask.ts", "server/assist.ts", "vite.config.ts"]
 }

@@ -2,10 +2,12 @@ import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Data, useData } from '@/data';
 import { build, newId } from '@/lib/db';
+import { openOf } from '@/lib/filing';
 import { addNew, dropAside, type NewTask, readNew, setAside } from '@/lib/new-task';
 import { commit, update } from '@/lib/store';
 import type { Task } from '@/lib/types';
 import { type Point, toast, useEscape, usePlaced } from '@/ui';
+import { putAway } from './new-task-help';
 import { TaskDetail } from './task-detail';
 
 /** A new task that is still being written. */
@@ -39,23 +41,25 @@ export function useDraftTask(): {
   };
   /** What adding it takes; nothing while it is empty. */
   const written = (n: Now) => {
-    const { row, changes } = addNew(n, ground.current, n.id);
-    return row.title || row.content || row.items.length ? changes : null;
+    const made = addNew(n, ground.current, n.id);
+    const { row } = made;
+    return row.title || row.content || row.items.length ? made : null;
   };
   const keep = () => {
     const n = live.current;
     if (!n || n.kept) return !!n;
-    const changes = written(n);
-    if (!changes) return false;
+    const made = written(n);
+    if (!made) return false;
     put({ ...n, kept: true });
-    void commit('Added', changes);
+    const now = ground.current;
+    void commit('Added', made.changes).then(() => putAway([openOf(made.row, made.listed, now.prefs)], now));
     toast('Added', true);
     return true;
   };
   const aside = () => {
     const n = live.current;
-    const changes = n && !n.kept && written(n);
-    if (changes) setAside(data.userId, changes);
+    const made = n && !n.kept && written(n);
+    if (made) setAside(data.userId, made.changes);
   };
   const leave = useRef({ keep, aside });
   leave.current = { keep, aside };

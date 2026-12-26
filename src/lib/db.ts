@@ -49,6 +49,8 @@ export class SmartDayDB extends Dexie {
         await tx.table('meta').delete('cursor:countdowns');
       });
     this.version(4).stores({ chats: 'id, at' });
+    // A conversation can belong to a task.
+    this.version(5).stores({ chats: 'id, at, task' });
   }
   rows<T extends TableName>(name: T): Table<Tables[T], string> {
     return this.table(name);

@@ -23,6 +23,7 @@ import { Link } from 'react-router-dom';
 import { useData } from '@/data';
 import { HERE, pieces, THERE } from '@/lib/answer';
 import { approve, canTakeBack, changeSuggestion, retime, stateNow, takeBack, type Turn } from '@/lib/ask';
+import { FROM, hostOf, type Source, UNTIL } from '@/lib/chat';
 import { dayLabel } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
@@ -93,20 +94,63 @@ function TaskRef({ id, open }: { id: string; open: Open }) {
     </button>
   );
 }
+const MARKS = new RegExp(`(${HERE}[^${THERE}]*${THERE}|${FROM}\\d+${UNTIL})`);
+/** The number of a source, behind what comes from there. */
+function SourceMark({ n, of }: { n: number; of: Source[] }) {
+  const s = of[n - 1];
+  if (!s) return null;
+  return (
+    <a
+      className="cite"
+      href={s.url}
+      target="_blank"
+      rel="noreferrer"
+      title={s.title}
+      aria-label={`Source ${n}`}
+    >
+      {n}
+    </a>
+  );
+}
+function Sources({ all }: { all: Source[] }) {
+  return (
+    <ol className="sources" aria-label="Sources">
+      {all.map((s) => (
+        <li key={s.url}>
+          <a href={s.url} target="_blank" rel="noreferrer">
+            {s.title} <small>{hostOf(s.url)}</small>
+          </a>
+        </li>
+      ))}
+    </ol>
+  );
+}
 /** Longer than this, a highlighter would shout. */
 const KEY = 70;
 /** What was said, with its tasks as links that open them. */
-function Words({ text, lead, open }: { text: string; lead: boolean; open: Open }) {
+function Words({
+  text,
+  lead,
+  sources,
+  open,
+}: {
+  text: string;
+  lead: boolean;
+  sources: Source[];
+  open: Open;
+}) {
   const doc = useMemo(() => readNotes(text), [text]);
   const inline = (nodes: Rich[] = [], key = false) => {
     /** The main point: the first words in bold of the answer. */
     const point = key ? nodes.findIndex((n) => n.marks?.some((m) => m.type === 'bold')) : -1;
     return nodes.map((n, i) => {
       let out: ReactNode = (n.text ?? '')
-        .split(new RegExp(`(${HERE}[^${THERE}]*${THERE})`))
+        .split(MARKS)
         .map((x, k) =>
           x.startsWith(HERE) ? (
             <TaskRef key={k} id={x.slice(1, -1)} open={open} />
+          ) : x.startsWith(FROM) ? (
+            <SourceMark key={k} n={Number(x.slice(1, -1))} of={sources} />
           ) : (
             <Fragment key={k}>{x}</Fragment>
           ),
@@ -437,7 +481,7 @@ export function Answer({
     <>
       {parts.map((p, i) =>
         p.kind === 'text' ? (
-          <Words key={i} text={p.text} lead={i === 0} open={open} />
+          <Words key={i} text={p.text} lead={i === 0} sources={turn.sources ?? []} open={open} />
         ) : p.kind === 'tasks' ? (
           <div className="task-rows" key={i}>
             {p.ids.map((id) => (
@@ -459,6 +503,7 @@ export function Answer({
           </Link>
         ),
       )}
+      {writing === null && turn.text && !!turn.sources?.length && <Sources all={turn.sources} />}
       {turn.suggestions.map((s) => (
         <Suggested key={s.id} s={s} open={open} />
       ))}

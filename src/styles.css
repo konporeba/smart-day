@@ -1035,6 +1035,14 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .put-offs p {
   margin: 8px 0 0;
 }
+.unstick {
+  display: grid;
+  gap: 10px;
+  font-size: 0.93rem;
+}
+.unstick p {
+  margin: 0;
+}
 .put-offs ol {
   list-style: none;
   margin: 8px 0;
@@ -1117,6 +1125,43 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 }
 .adder {
   padding: 0 20px 10px;
+}
+/* A task like the one being written is there already. */
+.twins {
+  display: flex;
+  gap: 9px;
+  padding: 9px 14px 0;
+  font-size: 0.88rem;
+  color: var(--soft);
+}
+.twins > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--sun);
+}
+.twins > div {
+  min-width: 0;
+}
+.twins button {
+  display: block;
+  max-width: 100%;
+  padding: 3px 0;
+  text-align: left;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.twins button b {
+  font-weight: 600;
+}
+.twins button span {
+  color: var(--soft);
+}
+.twins button:not(:disabled):hover b {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.detail .twins {
+  padding: 0;
 }
 .detail {
   border-left: 1px solid var(--line);
@@ -4121,7 +4166,7 @@ kbd {
 .chat .btn {
   font-weight: 500;
 }
-.chat .tile {
+:is(.chat, .talk) .tile {
   flex: none;
   width: 34px;
   height: 34px;
@@ -4311,6 +4356,102 @@ kbd {
 .ref:disabled {
   color: var(--soft);
   text-decoration: line-through;
+}
+/* Where something on the web was found. */
+.cite {
+  margin-left: 3px;
+  padding: 0.15em 0.45em;
+  border-radius: 6px;
+  background: var(--tint);
+  font: 550 0.7rem/1 var(--mono);
+  text-decoration: none;
+  vertical-align: 0.25em;
+}
+.cite:hover {
+  text-decoration: underline;
+}
+.sources {
+  list-style: none;
+  counter-reset: source;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 0.86rem;
+}
+.sources li {
+  counter-increment: source;
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr);
+}
+.sources li::before {
+  content: counter(source);
+  font: 550 0.74rem/1.9 var(--mono);
+  color: var(--soft);
+}
+.sources a {
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.sources a:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.sources small {
+  color: var(--soft);
+}
+/* The conversation inside a task: as wide as the task. */
+.talk {
+  display: grid;
+  gap: 12px;
+}
+.talk h3 {
+  margin: 0;
+}
+.talk p.small {
+  margin: 0;
+}
+.talk > .link {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  padding-block: 0;
+}
+.talk .log {
+  overflow: visible;
+  padding: 0;
+  mask-image: none;
+}
+.talk .log article {
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.talk .log article:last-child {
+  margin-bottom: 0;
+}
+.talk .question {
+  max-width: 90%;
+  padding: 8px 13px;
+}
+.talk .reply {
+  grid-template-columns: minmax(0, 1fr);
+}
+.talk .reply > .tile {
+  display: none;
+}
+.talk .reply > div {
+  gap: 13px;
+}
+.talk .reply .btn.small {
+  justify-self: start;
+}
+.talk .words {
+  padding-top: 0;
+}
+.talk .words .lead {
+  font-size: 1.05rem;
 }
 /* Its tasks, as one list. */
 .task-rows,
@@ -4708,6 +4849,151 @@ label.change {
   gap: 5px;
   margin-left: 4px;
   padding-block: 2px;
+}
+/* Within a task: its parts have words instead of a tile. */
+.offer.parts {
+  padding: 14px 16px;
+}
+.offer.parts .what {
+  gap: 5px;
+}
+.offer.parts .what > small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.offer.parts .what > b {
+  font-size: 1.03rem;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.offer.parts li:first-child {
+  padding-top: 0;
+}
+.offer.parts .change > input {
+  margin-top: 1px;
+}
+.offer.parts .what > ul {
+  display: grid;
+  gap: 3px;
+}
+.offer.parts .what > ul > li {
+  padding: 0 0 0 16px;
+  border: 0;
+  position: relative;
+}
+.offer.parts .what > ul > li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--brand);
+}
+.offer.parts .md :is(ul, ol) {
+  list-style: revert;
+  padding-left: 20px;
+}
+.offer.parts .md li {
+  padding: 0;
+  border: 0;
+}
+.facts > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--r-small);
+}
+/* Old tasks, each with a suggestion. */
+.tidy {
+  display: grid;
+  gap: 18px;
+}
+.tidy p {
+  margin: 0;
+}
+.tidy h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+.tidy ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tidy li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.tidy li > label {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+}
+.tidy li input {
+  flex: none;
+  margin-top: 2px;
+}
+.tidy .none {
+  flex: none;
+  width: 18px;
+}
+.tidy .what {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.tidy .name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.tidy small {
+  font-size: 0.84rem;
+  color: var(--soft);
+}
+.tidy .to {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+.tidy li.off {
+  opacity: 0.6;
+}
+.tidy [data-kind='drop'] li:not(.off) .name {
+  text-decoration: line-through;
+  text-decoration-color: var(--faint);
+}
+.tidy footer {
+  position: sticky;
+  bottom: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 12px 0 4px;
+  background: var(--card);
+  /* Down to the edge of the window. */
+  box-shadow: 0 40px 0 var(--card);
+}
+.vague {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 0;
+  color: var(--soft);
 }
 .way {
   display: flex;

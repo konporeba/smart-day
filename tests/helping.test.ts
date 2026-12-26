@@ -1,0 +1,276 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { build, db } from '@/lib/db';
+import { addStep, bettering, improve, shelvesOf, smaller, timesFor } from '@/lib/assistant';
+import { fileNew, isVague, openOf, pastOf, sameAsBefore } from '@/lib/filing';
+import { addNew } from '@/lib/new-task';
+import { redo, undo, undoStep, update } from '@/lib/store';
+import { applyTidy, oldTasks, tidy } from '@/lib/tidying';
+import type { Task } from '@/lib/types';
+import { at, dataAt, home, MON, on, SUN, task, work } from './desk';
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/sync', async (real) => ({
+  ...(await real<object>()),
+  supabase: { functions: { invoke } },
+}));
+const kept = new Map<string, string>();
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => kept.get(k) ?? null,
+  setItem: (k: string, v: string) => kept.set(k, v),
+  removeItem: (k: string) => kept.delete(k),
+});
+const errand = build('tags', { name: '🛒 errand' });
+const ideas = build('lists', { name: 'Ideas', kind: 'note' });
+beforeEach(async () => {
+  invoke.mockReset();
+  kept.clear();
+  await Promise.all(db.tables.map((t) => t.clear()));
+});
+const NOON = at(SUN, 12);
+const desk = async (...tasks: Task[]) => {
+  await db.rows('tasks').bulkPut(tasks);
+  const data = await dataAt(NOON, { focus: 0 });
+  data.lists = [ideas, ...data.lists];
+  data.tags = [errand];
+  data.look.tags.set(errand.id, errand);
+  return data;
+};
+const says = (data: unknown) => invoke.mockResolvedValueOnce({ data, error: null });
+const sent = (i = 0) => invoke.mock.calls[i]![1].body;
+const now = async (t: Task) => (await db.rows('tasks').get(t.id))!;
+const added = (title: string, days: number) => ({
+  created_at: new Date(NOON - days * 86_400_000).toISOString(),
+});
+
+describe('a new task', () => {
+  const both = (t: Task) => [{ id: t.id, list: true, tags: true }];
+  it('goes to its list with its tags, and one undo takes that back', async () => {
+    const milk = task('Kup mleko', null);
+    const data = await desk(milk, task('Buy bread', home, { tag_ids: [errand.id] }));
+    says({ tasks: [{ task: 't1', list: 'l1', tags: ['g1', 'g9'], vague: false }] });
+    const put = await fileNew(both(milk), data);
+    expect(put?.tasks[0]).toMatchObject({ list_id: home.id, tag_ids: [errand.id] });
+    expect(await now(milk)).toMatchObject({ list_id: home.id, tag_ids: [errand.id] });
+    // Notes have a list of their own, which is not offered.
+    expect(sent()).toMatchObject({
+      kind: 'file',
+      lists: [{ id: 'l1', name: 'Home' }, { id: 'l2' }, { id: 'l3' }],
+      tags: [{ id: 'g1', name: 'errand' }],
+      past: [{ title: 'Buy bread', list: 'l1', tags: ['g1'] }],
+      tasks: [{ task: 't1', title: 'Kup mleko' }],
+    });
+    // Also when something else was written since.
+    await update('tasks', milk.id, { content: 'Two bottles' });
+    await undoStep(put!.step);
+    expect(await now(milk)).toMatchObject({ list_id: null, tag_ids: [], content: 'Two bottles' });
+  });
+  it('stays in the Inbox when Claude is not sure, names a list that is not there, or does not answer', async () => {
+    const some = [task('Kowalski', null), task('Rzecz', null)] as const;
+    const data = await desk(...some);
+    says({
+      tasks: [
+        { task: 't1', list: null, tags: [], vague: true },
+        { task: 't2', list: 'l9', tags: [], vague: false },
+      ],
+    });
+    expect(await fileNew([...both(some[0]), ...both(some[1])], data)).toBeNull();
+    expect((await now(some[1])).list_id).toBeNull();
+    // It remembers which title said too little, until that title is another one.
+    const ones = JSON.parse(kept.get('sd-vague')!);
+    expect(ones).toEqual({ [some[0].id]: 'Kowalski' });
+    expect(isVague(some[0], ones)).toBe(true);
+    expect(isVague({ ...some[0], title: 'Call Kowalski' }, ones)).toBe(false);
+    expect(isVague({ ...some[0], content: 'About the car' }, ones)).toBe(false);
+    invoke.mockResolvedValueOnce({ data: null, error: new Error('offline') });
+    expect(await fileNew(both(some[0]), data)).toBeNull();
+  });
+  it('is not moved when it was changed or closed in the meantime, and never when that is switched off', async () => {
+    const [a, b] = [task('Mleko i chleb', null), task('Report', null)];
+    const data = await desk(a, b);
+    invoke.mockImplementationOnce(async () => {
+      await update('tasks', a.id, { list_id: work.id });
+      await update('tasks', b.id, { status: 2 });
+      const to = { list: 'l1', tags: [], vague: false };
+      return {
+        data: {
+          tasks: [
+            { task: 't1', ...to },
+            { task: 't2', ...to },
+          ],
+        },
+        error: null,
+      };
+    });
+    expect(await fileNew([...both(a), ...both(b)], data)).toBeNull();
+    expect((await now(a)).list_id).toBe(work.id);
+    invoke.mockReset();
+    expect(await fileNew(both(a), { ...data, prefs: { ...data.prefs, autoFile: false } })).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it('goes where the same title went before without asking anyone', async () => {
+    const milk = task('Buy milk', null);
+    const data = await desk(milk, task('buy MILK', home, { status: 2, tag_ids: [errand.id] }));
+    expect((await fileNew(both(milk), data))?.tasks[0]).toMatchObject({ list_id: home.id });
+    expect(invoke).not.toHaveBeenCalled();
+    // Not when it went to different places.
+    const shelves = shelvesOf(data);
+    expect(sameAsBefore('x', [task('X', home), task('x', work)], shelves)).toBeNull();
+  });
+  it('keeps what was chosen by hand, in words or by the place it was added to', async () => {
+    const data = await desk();
+    const open = (text: string, preset: Partial<Task> = {}, own: Partial<Task> = {}) => {
+      const { row, listed } = addNew({ text, preset, own }, data);
+      const o = openOf(row, listed, data.prefs);
+      return o && { list: o.list, tags: o.tags };
+    };
+    expect(open('Milk')).toEqual({ list: true, tags: true });
+    expect(open('Milk', { list_id: null })).toEqual({ list: true, tags: true });
+    expect(open('Milk', { list_id: home.id })).toEqual({ list: false, tags: true });
+    expect(open('Milk', {}, { list_id: null })).toEqual({ list: false, tags: true });
+    expect(open('Milk #errand')).toEqual({ list: true, tags: false });
+    expect(open('Milk #errand', { list_id: home.id })).toBeNull();
+    expect(open('A thought', { kind: 'note' })).toBeNull();
+  });
+  it('is compared with the alike ones first, each title once as it was last', async () => {
+    const data = await desk();
+    const past = pastOf(
+      ['Wysłać raport'],
+      [
+        ...Array.from({ length: 20 }, (_, i) => task(`Thing ${i}`, home)),
+        task('Wyślij raport roczny', work, { created_at: '2020-01-01T00:00:00Z' }),
+        task('In the Inbox', null),
+        task('thing 1', work, { created_at: '2020-01-01T00:00:00Z' }),
+      ],
+      shelvesOf(data),
+    );
+    expect(past[0]).toMatchObject({ title: 'Wyślij raport roczny', list: 'l2' });
+    expect(past).toHaveLength(5);
+  });
+});
+
+describe('a clearer task', () => {
+  it('offers only what is new and loses nothing', async () => {
+    const t = task('poster', home, {
+      content: 'See https://example.com/a',
+      items: [{ id: '1', title: 'Pick a size', done: true }],
+    });
+    const data = await desk(t);
+    says({
+      title: ' Draw the\nposter ',
+      notes: 'A poster.',
+      checklist: ['pick a size', 'Sketch it', 'sketch it'],
+    });
+    const better = await improve(t, data);
+    expect(sent()).toMatchObject({
+      kind: 'improve',
+      task: { title: 'poster', list: 'Home', checklist: [{ title: 'Pick a size', done: true }] },
+    });
+    // The new description had lost the link.
+    expect(better).toEqual({ title: 'Draw the poster', items: ['Sketch it'] });
+    const patch = bettering(t, better);
+    expect(patch).toMatchObject({ title: 'Draw the poster', kind: 'checklist', progress: 50 });
+    expect(patch.items!.map((i) => i.title)).toEqual(['Pick a size', 'Sketch it']);
+    says({ title: 'poster', notes: 'Look at https://example.com/a first.', checklist: null });
+    expect(await improve(t, data)).toEqual({ notes: 'Look at https://example.com/a first.', items: [] });
+  });
+  it('says why there is none', async () => {
+    const t = task('poster', home);
+    const data = await desk(t);
+    const context = new Response(JSON.stringify({ trouble: 'no-key' }), { status: 503 });
+    invoke.mockResolvedValueOnce({ data: null, error: { context } });
+    await expect(improve(t, data)).rejects.toMatchObject({ trouble: 'no-key' });
+  });
+});
+
+describe('a task that keeps being put off', () => {
+  it('gets a first step, at a free time of its own kind', async () => {
+    const t = on('Tax return', home, MON, { priority: 3 });
+    const data = await desk(t);
+    says({ step: 'Open the form', minutes: 40, reason: 'It is short.', let_go: false });
+    const first = await smaller(t, data);
+    expect(first).toEqual({ step: 'Open the form', minutes: 15, reason: 'It is short.', letGo: false });
+    const [span] = timesFor(t, 15, data);
+    expect(span!.clock![1] - span!.clock![0]).toBe(15);
+    const row = await addStep(t, first, span!, data);
+    expect(row).toMatchObject({ parent_id: t.id, list_id: home.id, priority: 3, all_day: false });
+    const loose = await addStep(t, first, null, data);
+    expect(loose).toMatchObject({ start_at: null, estimate_minutes: 15 });
+    says({ step: ' ', minutes: 15, reason: '', let_go: true });
+    await expect(smaller(t, data)).rejects.toMatchObject({ trouble: 'failed' });
+  });
+});
+
+describe('the old tasks', () => {
+  it('are those of the Inbox, and elsewhere those that waited long without a date', async () => {
+    const data = await desk(
+      task('New in the Inbox', null, added('', 0)),
+      task('Old at home', home, added('', 90)),
+      task('Newer at home', home, added('', 10)),
+      on('Dated', home, MON, added('', 90)),
+      task('Pinned', null, { pinned: true }),
+      task('A note', null, { kind: 'note' }),
+    );
+    expect(oldTasks(data).map((t) => t.title)).toEqual(['Old at home', 'New in the Inbox']);
+  });
+  it('get one suggestion each, and one undo takes all of them back', async () => {
+    const some = [
+      task('Return the books', null, added('', 40)),
+      task('Return books', null, added('', 20)),
+      task('Old photos', home, added('', 90)),
+      task('Standing order', null, { ...added('', 10), repeat_rule: 'FREQ=DAILY' }),
+      task('Something', null, added('', 5)),
+    ];
+    const data = await desk(...some);
+    const old = oldTasks(data);
+    expect(old[0]!.title).toBe('Old photos');
+    says({
+      tasks: [
+        { task: 't1', do: 'file', list: 'l1', tags: [], why: 'It is there already' },
+        { task: 't2', do: 'file', list: 'l1', tags: ['g1'], why: 'An errand' },
+        { task: 't3', do: 'drop', list: null, tags: [], why: 'Twice' },
+        { task: 't4', do: 'drop', list: null, tags: [], why: 'Over' },
+      ],
+    });
+    const { all, trouble } = await tidy(old, data);
+    expect(trouble).toBeNull();
+    expect(all.map((x) => [x.task.title, x.do])).toEqual([
+      ['Old photos', 'keep'],
+      ['Return the books', 'file'],
+      ['Return books', 'drop'],
+      ['Standing order', 'keep'],
+      ['Something', 'keep'],
+    ]);
+    // Only the later of the two is said to be there twice.
+    const told = sent().tasks as { title: string; like?: string }[];
+    expect(told.map((t) => t.like)).toEqual([undefined, undefined, 'Return the books', undefined, undefined]);
+    expect(await applyTidy(all, old, data)).toBe(2);
+    expect(await now(some[0]!)).toMatchObject({ list_id: home.id, tag_ids: [errand.id] });
+    expect((await now(some[1]!)).status).toBe(-1);
+    // One outside the Inbox was looked at, so it rests for a while.
+    expect(oldTasks(data).map((t) => t.title)).not.toContain('Old photos');
+    await undo();
+    expect(await now(some[0]!)).toMatchObject({ list_id: null, tag_ids: [] });
+    expect((await now(some[1]!)).status).toBe(0);
+    await redo();
+    expect((await now(some[1]!)).status).toBe(-1);
+  });
+  it('are gone through in parts, and a part without an answer does not spoil the rest', async () => {
+    const some = Array.from({ length: 20 }, (_, i) =>
+      task(`Thing number${i} alone`, null, added('', 40 - i)),
+    );
+    const data = await desk(...some);
+    says({ tasks: [{ task: 't1', do: 'file', list: 'l1', tags: [], why: '' }] });
+    invoke.mockResolvedValueOnce({
+      data: null,
+      error: { context: new Response('{"trouble":"busy"}', { status: 502 }) },
+    });
+    const { all, trouble } = await tidy(oldTasks(data), data);
+    expect([all.length, trouble]).toEqual([15, 'busy']);
+    invoke.mockResolvedValue({
+      data: null,
+      error: { context: new Response('{"trouble":"busy"}', { status: 502 }) },
+    });
+    await expect(tidy(some, data)).rejects.toMatchObject({ trouble: 'busy' });
+  });
+});

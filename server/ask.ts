@@ -1,5 +1,6 @@
 // The `ask` edge function. Edit here, then `npm run build:ask` writes supabase/functions/ask/index.js.
-//   POST with a user's token and a conversation: answers with Claude's next message, as it is written
+//   POST with a user's token and a conversation: answers with Claude's next message, as it is written. With `web`,
+//   Claude can search the web for it
 // The conversation is passed on and stored nowhere. The key is the secret ANTHROPIC_API_KEY.
 import Anthropic from '@anthropic-ai/sdk';
 import type { Message, Said, Trouble } from '../src/lib/chat';
@@ -25,8 +26,8 @@ const no = (trouble: Trouble, status: number) =>
   });
 
 /** A conversation begins and ends with the owner, and holds nothing but messages. */
-function messagesOf(text: string): Message[] | null {
-  let raw: { messages?: Message[] } | null;
+function askedOf(text: string): { messages: Message[]; web: boolean } | null {
+  let raw: { messages?: Message[]; web?: unknown } | null;
   try {
     raw = JSON.parse(text);
   } catch {
@@ -38,7 +39,8 @@ function messagesOf(text: string): Message[] | null {
     all[0]?.role === 'user' &&
     all.at(-1)!.role === 'user' &&
     all.every((m) => ['user', 'assistant'].includes(m?.role) && Array.isArray(m.content) && m.content.length);
-  return fine ? all.map(({ role, content }) => ({ role, content })) : null;
+  if (!fine) return null;
+  return { messages: all.map(({ role, content }) => ({ role, content })), web: raw?.web === true };
 }
 
 Deno.serve(async (req) => {
@@ -56,8 +58,9 @@ Deno.serve(async (req) => {
   if (!apiKey) return no('no-key', 503);
   const body = await req.text();
   if (body.length > LONGEST) return no('too-long', 413);
-  const messages = messagesOf(body);
-  if (!messages) return no('failed', 400);
+  const asked = askedOf(body);
+  if (!asked) return no('failed', 400);
+  const { messages, web } = asked;
 
   const client = new Anthropic({ apiKey, maxRetries: 1 });
   /** Set when the owner stops the answer or leaves: then Claude need not finish it either. */
@@ -72,7 +75,8 @@ Deno.serve(async (req) => {
       // Something at once, so that no one along the way takes the silence for a lost connection.
       send(': thinking');
       try {
-        for await (const said of answer(client, messages, signal)) send(`data: ${JSON.stringify(said)}`);
+        for await (const said of answer(client, messages, { web, signal }))
+          send(`data: ${JSON.stringify(said)}`);
       } catch (e) {
         console.error('failed', e instanceof Error ? e.message : e);
         const said: Said = { trouble: 'failed' };

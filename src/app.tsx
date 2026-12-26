@@ -277,6 +277,10 @@ function Shell() {
               if (HOLDS_TASKS.test(path)) go({ search: `?task=${t.id}` }, { state: { fresh: t.id } });
               toast('Added', true);
             }}
+            onOpen={(id) => {
+              setAdd(false);
+              go(HOLDS_TASKS.test(path) ? { search: `?task=${id}` } : `/tasks/all?task=${id}`);
+            }}
           />
         </Modal>
       )}

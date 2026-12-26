@@ -46,12 +46,18 @@ export function readNew(
     ...(named && { list_id: named.id, section_id: null }),
     ...own,
   };
-  return { title: parsed.title, tags: parsed.tags, fields };
+  /** Whether its list was chosen, by hand, in words or by where it is added. The Inbox as a place is no choice. */
+  const listed = 'list_id' in own || !!named || !!preset.list_id || !!preset.section_id || !!own.section_id;
+  return { title: parsed.title, tags: parsed.tags, fields, listed };
 }
 /** The task as it would be added now, with the tags its words ask for. */
-export function addNew(n: NewTask, ground: Ground, id?: string): { row: Task; changes: Change[] } {
+export function addNew(
+  n: NewTask,
+  ground: Ground,
+  id?: string,
+): { row: Task; changes: Change[]; listed: boolean } {
   const { tags, tasks, prefs } = ground;
-  const { title, tags: names, fields } = readNew(n, ground);
+  const { title, tags: names, fields, listed } = readNew(n, ground);
   const changes: Change[] = [];
   const tagIds = [...new Set(fields.tag_ids)];
   for (const name of names) {
@@ -73,7 +79,7 @@ export function addNew(n: NewTask, ground: Ground, id?: string): { row: Task; ch
     time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
   changes.push({ table: 'tasks', id: row.id, patch: row });
-  return { row, changes };
+  return { row, changes, listed };
 }
 
 const LEFT = 'sd-left';

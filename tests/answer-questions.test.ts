@@ -4,10 +4,16 @@ import type { Message, Said } from '@/lib/chat';
 import { answer, kept, TOOLS } from '../server/chat';
 
 const question: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'How is my week?' }] }];
-/** Anthropic, writing this message bit by bit. */
-function writing(content: Record<string, any>[], stop_reason = 'end_turn') {
+/** Anthropic, writing this message bit by bit. `then` is what it writes when it is asked to go on. */
+function writing(
+  content: Record<string, any>[],
+  stop_reason = 'end_turn',
+  then?: Record<string, any>[],
+): { client: Anthropic; sent: { body: Record<string, any>; beta: string | null }[] } {
+  const more = then && writing(then);
   const sent: { body: Record<string, any>; beta: string | null }[] = [];
   const usage = { input_tokens: 5, cache_read_input_tokens: 100, output_tokens: 1 };
+  const uses = (type: string) => ['tool_use', 'server_tool_use'].includes(type);
   const events = [
     {
       type: 'message_start',
@@ -18,10 +24,10 @@ function writing(content: Record<string, any>[], stop_reason = 'end_turn') {
       const deltas =
         block.type === 'text'
           ? [...text].map((x: string) => ({ type: 'text_delta', text: x }))
-          : block.type === 'tool_use'
+          : uses(block.type)
             ? [{ type: 'input_json_delta', partial_json: JSON.stringify(input) }]
             : [];
-      const start = block.type === 'text' ? { text: '' } : block.type === 'tool_use' ? { input: {} } : {};
+      const start = block.type === 'text' ? { text: '' } : uses(block.type) ? { input: {} } : {};
       return [
         { type: 'content_block_start', index, content_block: { ...rest, ...start } },
         ...deltas.map((delta) => ({ type: 'content_block_delta', index, delta })),
@@ -37,6 +43,8 @@ function writing(content: Record<string, any>[], stop_reason = 'end_turn') {
     fetch: async (_url, init) => {
       const headers = new Headers(init?.headers);
       sent.push({ body: JSON.parse(String(init?.body)), beta: headers.get('anthropic-beta') });
+      if (more && sent.length > 1)
+        return more.client.beta.messages.create(sent.at(-1)!.body as never).asResponse();
       const body = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
       return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
     },
@@ -83,6 +91,26 @@ describe('answering a question', () => {
     expect(await trouble(failing(401, 'authentication_error'))).toEqual({ trouble: 'bad-key' });
     expect(await trouble(failing(529, 'overloaded_error'))).toEqual({ trouble: 'busy' });
     expect(await trouble(failing(413, 'request_too_large'))).toEqual({ trouble: 'too-long' });
+  });
+  it('searches the web when it may, says what for, and goes on after a pause', async () => {
+    const search = { type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'kran cena' } };
+    const page = {
+      type: 'server_tool_use',
+      id: 's2',
+      name: 'web_fetch',
+      input: { url: 'https://www.a.pl/x' },
+    };
+    const found = { type: 'web_search_tool_result', tool_use_id: 's1', content: [] };
+    const answered = { type: 'text', text: 'Ok' };
+    const { client, sent } = writing([search, found], 'pause_turn', [page, answered]);
+    const said = await all(answer(client, question, { web: true }));
+    expect(said.slice(0, 2)).toEqual([{ doing: 'Searching for “kran cena”' }, { doing: 'Reading a.pl' }]);
+    expect(said.at(-1)).toMatchObject({ reply: { more: false, content: [search, found, page, answered] } });
+    // It goes back as it was.
+    expect(sent[1]!.body.messages).toEqual([...question, { role: 'assistant', content: [search, found] }]);
+    const { tools, system } = sent[0]!.body;
+    expect(tools.map((t: { name: string }) => t.name).slice(-2)).toEqual(['web_search', 'web_fetch']);
+    expect(system).toContain('Search terms leave the app');
   });
   it('knows a tool in the app for every one it names', async () => {
     const { lookUp } = await import('@/lib/lookups');

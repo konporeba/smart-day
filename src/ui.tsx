@@ -247,7 +247,7 @@ export function Asker() {
   );
 }
 
-type Toast = { text: string; undoable?: boolean; key: number } | null;
+type Toast = { text: string; undo: (() => unknown) | null; key: number } | null;
 let toastNow: Toast = null;
 let hide: ReturnType<typeof setTimeout>;
 const watchers = new Set<() => void>();
@@ -255,9 +255,10 @@ const setToast = (t: Toast) => {
   toastNow = t;
   watchers.forEach((w) => w());
 };
-export function toast(text: string, undoable = false) {
+/** With `undoable`, a button takes back the last change, or does what is given here instead. */
+export function toast(text: string, undoable: boolean | (() => unknown) = false) {
   clearTimeout(hide);
-  setToast({ text, undoable, key: Date.now() });
+  setToast({ text, undo: undoable === true ? undo : undoable || null, key: Date.now() });
   hide = setTimeout(() => setToast(null), undoable ? 6000 : 3500);
 }
 export function Toaster() {
@@ -274,10 +275,10 @@ export function Toaster() {
     t && (
       <div className="toast" role="status" key={t.key}>
         <span>{t.text}</span>
-        {t.undoable && (
+        {t.undo && (
           <button
             onClick={() => {
-              void undo();
+              void t.undo?.();
               setToast(null);
             }}
           >

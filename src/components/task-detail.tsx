@@ -1,5 +1,4 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import DOMPurify from 'dompurify';
 import {
   AlarmClock,
   CalendarDays,
@@ -11,23 +10,26 @@ import {
   History,
   ListChecks,
   ListTree,
+  MessageCircle,
   MessageSquare,
   MoreHorizontal,
   Paperclip,
   Plus,
   Repeat,
   SlidersHorizontal,
+  Sparkles,
   StickyNote,
   Trash2,
   Type,
   X,
 } from 'lucide-react';
-import { marked } from 'marked';
-import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, type RefObject, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useData } from '@/data';
 import { dateText, isOverdue } from '@/lib/dates';
 import { build, db } from '@/lib/db';
+import { forgetTask } from '@/lib/ask';
+import { isVague, onVague, vagueOnes } from '@/lib/filing';
 import { displayName } from '@/lib/list-icons';
 import { type Move, putOffLevel, putOffText } from '@/lib/postpone';
 import { commit, create, remove, update, write } from '@/lib/store';
@@ -39,9 +41,13 @@ import { at, Menu, type Point, toast } from '@/ui';
 import { Checklist } from './checklist';
 import { DatePicker } from './date-picker';
 import { ListIcon } from './item-icon';
+import { Markdown } from './markdown';
+import { Twins } from './new-task-help';
 import { ProgressLine } from './progress-line';
 import { confirmDate, ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
 import type { Draft } from './task-card';
+import { Improvement, Unstick, useImprove } from './task-help';
+import { TaskTalk } from './task-talk';
 
 /** Loaded with the first opened task: the editor is a third of the app's code. */
 const Notes = lazy(() => import('./notes'));
@@ -51,7 +57,7 @@ type Open = {
   point: Point;
 } | null;
 /** A part of the task that shows only once it holds something. */
-type Part = 'checklist' | 'subtask' | 'comment';
+type Part = 'checklist' | 'subtask' | 'comment' | 'talk';
 
 /** Text saved shortly after typing stops, and always when the field or the task is left. */
 function useDraft(value: string, save: (v: string) => void): [string, (v: string) => void, () => void] {
@@ -89,20 +95,6 @@ function useDraft(value: string, save: (v: string) => void): [string, (v: string
     flush,
   ];
 }
-// A line of dashes is always a divider here, never a sign that the line above is a heading.
-marked.use({ tokenizer: { lheading: () => undefined } });
-function Markdown({ text }: { text: string }) {
-  const html = useMemo(
-    () =>
-      DOMPurify.sanitize(marked.parse(text, { async: false, breaks: true, gfm: true })).replaceAll(
-        '<a ',
-        '<a target="_blank" rel="noopener noreferrer" ',
-      ),
-    [text],
-  );
-  return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
-}
-
 type Place = {
   onClose: () => void;
   onOpen: (id: string) => void;
@@ -129,7 +121,7 @@ export function TaskDetail({ id, draft, ...place }: Place & { id: string }) {
   return <Editor key={id} task={task} draft={stored ? null : draft} {...place} />;
 }
 function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task }) {
-  const { today, now, look, listOf, putOffs } = useData();
+  const { today, now, look, listOf, putOffs, prefs } = useData();
   const [open, setOpen] = useState<Open>(null);
   const fresh = (useLocation().state as { fresh?: string } | null)?.fresh === t.id;
   /** The part just chosen under Add: shown while still empty, with the caret in it. */
@@ -153,6 +145,15 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
       [t.id],
     ) ?? [];
   const list = listOf(t);
+  /** Open, so that it can still be helped along. */
+  const alive = !draft && t.status === 0 && !t.deleted_at;
+  const flush = () => {
+    flushTitle();
+    flushText();
+  };
+  const help = useImprove(t, flush);
+  const talks = prefs.features.ask && !draft && !t.deleted_at;
+  const unclear = isVague(t, useSyncExternalStore(onVague, vagueOnes));
   const show = (kind: NonNullable<Open>['kind']) => (e: { currentTarget: Element }) =>
     setOpen({ kind, point: at(e) });
   const addKid = async (name: string) => {
@@ -229,6 +230,12 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
           </div>
         )}
         {!draft && moves && moves.length > 0 && <PutOffs moves={moves} />}
+        {alive &&
+          moves &&
+          t.kind !== 'note' &&
+          putOffLevel(moves.length) === 3 &&
+          // A step that has its day is a start already.
+          !kids.some((k) => k.status === 0 && k.start_at) && <Unstick task={t} onClose={onClose} />}
         {parent && !parent.deleted_at && (
           <button className="muted small" style={{ textAlign: 'left' }} onClick={() => onOpen(parent.id)}>
             ↑ {parent.title}
@@ -266,6 +273,26 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
             </button>
           )}
         </div>
+        {draft && (
+          <Twins
+            title={t.title}
+            but={t.id}
+            onOpen={(id) => {
+              // The one that is there takes its place, unless this one already says more.
+              if (!t.content && !t.items.length) draft.setText('');
+              onOpen(id);
+            }}
+          />
+        )}
+        {alive && help.state && <Improvement task={t} help={help} />}
+        {alive && unclear && !help.state && (
+          <p className="vague small">
+            Will you know what this means in a week?
+            <button className="link" onClick={() => void help.begin()}>
+              Make it clearer
+            </button>
+          </p>
+        )}
         <Suspense fallback={<Markdown text={text} />}>
           <Notes
             value={draft ? t.content : text}
@@ -343,9 +370,39 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
               Tag
             </button>
           )}
+          {alive && (
+            <button
+              className={`chip${card ? ' add' : ''}`}
+              title="Suggests a clearer title, a description and a checklist"
+              disabled={!!help.state}
+              onClick={() => void help.begin()}
+            >
+              <Sparkles size={13} />
+              Improve
+            </button>
+          )}
+          {talks && (
+            <button
+              className={`chip${card ? ' add' : ''}`}
+              title="Ask Claude about this task, also for research on the web"
+              onClick={() => setAdding('talk')}
+            >
+              <MessageCircle size={13} />
+              Ask
+            </button>
+          )}
         </div>
         <Files taskId={t.id} picker={picker} />
         <Comments taskId={t.id} start={adding === 'comment'} onLeave={() => setAdding(null)} />
+        {talks && (
+          <TaskTalk
+            task={t}
+            start={adding === 'talk'}
+            saved={flush}
+            onLeave={() => setAdding(null)}
+            onOpen={onOpen}
+          />
+        )}
         {showLog && <Log task={t} />}
       </div>
       <div
@@ -760,7 +817,6 @@ function PutOffs({ moves }: { moves: Move[] }) {
         {putOffText(moves, today)}
         <ChevronDown size={14} className="fold-mark" />
       </button>
-      {level === 3 && <p>Time to rethink it: make it smaller, change what it asks for, or let it go.</p>}
       {shown && (
         <ol>
           {moves.map((m) => (
@@ -807,8 +863,9 @@ function Log({ task }: { task: Task }) {
     </section>
   );
 }
-export const purge = (tasks: Task[]) =>
-  commit(
+export const purge = (tasks: Task[]) => {
+  for (const t of tasks) void forgetTask(t.id);
+  return commit(
     'Deleted for good',
     tasks.map((t) => ({
       table: 'tasks',
@@ -816,3 +873,4 @@ export const purge = (tasks: Task[]) =>
       patch: { title: '', content: '', items: [], deleted_at: '1970-01-01T00:00:00.000Z' },
     })),
   );
+};

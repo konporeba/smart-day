@@ -66,6 +66,12 @@ async function move(from: Step[], to: Step[], side: 'undo' | 'redo') {
 }
 export const undo = () => move(undoStack, redoStack, 'undo');
 export const redo = () => move(redoStack, undoStack, 'redo');
+/** Takes back this one step, also when others came after it. */
+export async function undoStep(s: Step): Promise<void> {
+  if (takenBack(s)) return;
+  if (lastStep() === s) await undo();
+  else await commit(`${s.label}: taken back`, s.undo);
+}
 
 export async function create<T extends TableName>(
   table: T,
