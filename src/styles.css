@@ -1950,7 +1950,8 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .signin img {
   width: 60px;
 }
-.bar {
+.bar,
+.top-edge {
   display: none;
 }
 .menu-btn {
@@ -1974,6 +1975,38 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 @media (max-width: 760px) {
   :root {
     --rail: 0px;
+    /* Where a page starts: a little below the status bar. */
+    --top: calc(env(safe-area-inset-top) + 6px);
+    /* Below the tabs. The whole inset would lift them; this still clears the iPhone's home bar. */
+    --foot: max(4px, calc(env(safe-area-inset-bottom) - 14px));
+  }
+  /* An app on the iPhone's Home Screen has its top blurred by iOS 26, unless iOS finds a fixed strip
+     there: a real element, as wide as the screen, over 10px high and of one solid colour. */
+  .top-edge {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: calc(env(safe-area-inset-top) + 12px);
+    background-color: var(--paper);
+    /* Over the page, under panels and windows, which bring their own colour. */
+    z-index: 20;
+  }
+  /* The glow and the dots start softly below the strip, not at a hard line. */
+  body::before,
+  body::after {
+    --fade: linear-gradient(
+      transparent calc(env(safe-area-inset-top) + 12px),
+      #000 calc(env(safe-area-inset-top) + 90px)
+    );
+  }
+  body::before {
+    mask: var(--fade);
+  }
+  body::after {
+    mask:
+      var(--fade), radial-gradient(260px 220px at 100% 0, #000 20%, transparent 75%),
+      radial-gradient(240px 200px at var(--rail) 100%, #000c 20%, transparent 75%);
+    mask-composite: intersect, add, add;
   }
   .shell {
     display: flex;
@@ -1985,14 +2018,14 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   .shell > .page {
     flex: 1;
     min-height: 0;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--top);
   }
   .bar {
     display: flex;
     flex: none;
     background: var(--card);
     border-top: 1px solid var(--line);
-    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    padding: 4px 4px var(--foot);
   }
   .bar a,
   .bar button {
@@ -2063,7 +2096,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   }
   .tasks.open .detail {
     width: 100vw;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--top);
     padding-bottom: env(safe-area-inset-bottom);
   }
   .fab {
@@ -2071,7 +2104,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
     place-items: center;
     position: fixed;
     right: 18px;
-    bottom: calc(82px + env(safe-area-inset-bottom));
+    bottom: calc(78px + var(--foot));
     width: 56px;
     height: 56px;
     border-radius: 17px;
@@ -2098,7 +2131,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
     font-size: 16px;
   }
   .toast {
-    bottom: calc(84px + env(safe-area-inset-bottom));
+    bottom: calc(80px + var(--foot));
   }
   .plan {
     height: 330px;
@@ -2670,7 +2703,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
     flex-basis: 146px;
   }
   .peek {
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--top);
     background: var(--card);
   }
   .habits.open {
@@ -2686,7 +2719,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
     position: fixed;
     inset: 0;
     z-index: 40;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--top);
   }
   .habits .days > :nth-child(-n + 4) {
     display: none !important;
@@ -3035,7 +3068,7 @@ kbd {
   }
   .pill {
     left: 14px;
-    bottom: calc(82px + env(safe-area-inset-bottom));
+    bottom: calc(78px + var(--foot));
   }
   .settings {
     display: flex;
