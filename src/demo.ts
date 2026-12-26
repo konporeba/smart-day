@@ -1,4 +1,5 @@
 // Development only: made-up data for trying the interface without an account (open /?demo).
+import type { Ask as Assist, Filed, Improved, Place, Smaller, Tidied } from '@/lib/assist';
 import type { Block, Message, Reply } from '@/lib/chat';
 import { addDays, allDayIso, fromDay, today, weekday } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
@@ -121,6 +122,11 @@ export async function seedDemo() {
     t('Prepare the yearly slides', work.id, addDays(now, 13), 5, { progress: 10 }),
     t('Call the insurance', home.id, workday(1), 0),
     t('Learn to bake rye bread', null, null, 0),
+    t('Return books to the library', null, null, 0, { created_at: at(addDays(now, -20), 9) }),
+    t('Kupić cebulki tulipanów', null, null, 0),
+    t('Order canvas for the poster', null, null, 0),
+    t('Tickets for the summer fair', null, null, 0, { created_at: at(addDays(now, -170), 9) }),
+    t('Sort the photos from the old phone', home.id, null, 0, { created_at: at(addDays(now, -150), 9) }),
     t('Paint colours that worked', home.id, null, 0, { kind: 'note', content: 'Hall: warm white' }),
     ...Array.from({ length: 40 }, (_, i) =>
       t(
@@ -245,6 +251,67 @@ export async function demoReading(from: string): Promise<Reading> {
     ],
     folded: [days[2]!],
   };
+}
+
+/** A made-up answer from the web, in a conversation about a task. */
+export async function demoSearch(
+  messages: Message[],
+  onText: (text: string) => void,
+  onDoing: (what: string) => void,
+  signal: AbortSignal,
+): Promise<Reply> {
+  const wait = (ms: number) =>
+    new Promise<void>((done, stop) => {
+      const t = setTimeout(done, ms);
+      signal.addEventListener('abort', () => (clearTimeout(t), stop(new Error('stopped'))), { once: true });
+    });
+  const question = fold(String(messages.at(-1)!.content.at(-1)!.text));
+  await wait(500);
+  if (/fail/.test(question)) throw new TypeError('demo');
+  const pages = [
+    ['https://www.example.com/canvas/50x70', 'Cotton canvas 50 x 70 cm, primed'],
+    ['https://art.example.org/shop/linen', 'Linen canvas by the metre'],
+    ['https://prints.example.net/prices', 'Printing on canvas: prices'],
+  ].map(([url, title]) => ({ url, title }));
+  const text = (words: string, ...from: number[]): Block => ({
+    ...{ type: 'text', text: words },
+    ...(from.length && {
+      citations: from.map((n) => ({ type: 'web_search_result_location', ...pages[n]! })),
+    }),
+  });
+  const searches = ['canvas for a poster 50x70 price', 'printing on canvas'].map((query): Block => {
+    return { type: 'server_tool_use', id: newId(), name: 'web_search', input: { query } };
+  });
+  const answer = /thank|short/.test(question)
+    ? [text('**Take the cotton one.** It is ready to paint on and arrives before Monday.')]
+    : [
+        text('**The primed cotton canvas fits best.** Three options:\n\n- **Cotton, primed:** '),
+        text('49 zł for 50 x 70 cm, delivered in two days', 0),
+        text('.\n- **Linen by the metre:** '),
+        text('120 zł, and you stretch it yourself', 1),
+        text('.\n- **Print on canvas:** '),
+        text('from 89 zł, ready in a week.', 2, 0),
+        text('\n\nThe prices are from December. I found no date for the print offer.'),
+      ];
+  for (const { input } of answer.length > 1 ? searches : []) {
+    onText('Let me look that up. ');
+    await wait(300);
+    onDoing(`Searching for “${(input as { query: string }).query}”`);
+    await wait(900);
+  }
+  for (const word of answer
+    .map((b) => String(b.text))
+    .join('')
+    .split(/(?<=\s)/)) {
+    await wait(18);
+    onText(word);
+  }
+  const found = searches.flatMap((b) => [
+    text('Let me look that up.'),
+    b,
+    { type: 'web_search_tool_result', tool_use_id: b.id, content: pages },
+  ]);
+  return { content: [...(answer.length > 1 ? found : []), ...answer], more: false, tokens: 0 };
 }
 
 /** Made-up answers, so that the demo needs no account and no key. The lookups in between are real. */
@@ -409,4 +476,56 @@ export async function demoHelp(ask: Ask): Promise<Heard | Guessed> {
     return { ...none, place: [{ task: task.id, days: list, start, earliest: from, latest: to }] };
   }
   return { ...none, not_possible: 'The demo knows only a few sentences, and this is not one of them.' };
+}
+
+/** Made-up help with tasks. It knows a few words, in English and in Polish. */
+export async function demoAssist(ask: Assist): Promise<Filed | Improved | Smaller | Tidied> {
+  await new Promise((done) => setTimeout(done, 1100));
+  const text = fold(ask.kind === 'file' || ask.kind === 'tidy' ? ask.tasks[0]!.title : ask.task.title);
+  if (/fail/.test(text)) throw new TypeError('demo');
+  if (ask.kind === 'improve')
+    return {
+      title: text.includes('poster') ? 'Draw two drafts of the poster' : `Finish: ${ask.task.title}`,
+      notes:
+        'Done when **two drafts** are ready to show.\n\n- Which size does the printer need?\n- Use the colours of the last one.',
+      checklist: ['Collect three examples', 'Draw a rough version by hand', 'Choose the better one'],
+    };
+  if (ask.kind === 'smaller')
+    return {
+      step: text.includes('poster') ? 'Sketch three rough layouts on one sheet' : `Open “${ask.task.title}”`,
+      minutes: 15,
+      reason: 'Three quick sketches decide the layout, and the rest is easier to begin.',
+      let_go: false,
+    };
+  const places: [RegExp, string][] = [
+    [/tulip|seed|garden|ogrod|kwiat|podla/, 'Garden'],
+    [/poster|canvas|slides|report|client|raport|klient/, 'Studio'],
+    [/book|tap|photo|bread|clean|milk|mlek|dent|dom|kup|sprzat/, 'Home'],
+  ];
+  const named = (all: Place[], name: string | undefined) => all.find((x) => x.name === name)?.id ?? null;
+  const put = (title: string) => {
+    const said = fold(title);
+    return {
+      list: named(ask.lists, places.find(([r]) => r.test(said))?.[1]),
+      tags: /book|buy|kup|order|return/.test(said) ? [named(ask.tags, 'errand')].flatMap((x) => x ?? []) : [],
+    };
+  };
+  if (ask.kind === 'file')
+    return {
+      tasks: ask.tasks.map((t) => ({
+        ...{ task: t.task, ...put(t.title) },
+        vague: !/\s/.test(t.title.trim()),
+      })),
+    };
+  return {
+    tasks: ask.tasks.map((t) => {
+      const keep = { task: t.task, do: 'keep' as const, list: null, tags: [], why: '' };
+      if (t.like) return { ...keep, do: 'drop' as const, why: `The same as “${t.like}”` };
+      if (/fair/.test(fold(t.title))) return { ...keep, do: 'drop' as const, why: 'The summer is over' };
+      const to = put(t.title);
+      return to.list && to.list !== t.list
+        ? { ...keep, do: 'file' as const, ...to, why: 'Like others in this list' }
+        : keep;
+    }),
+  };
 }

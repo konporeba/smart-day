@@ -12,6 +12,7 @@ export function SayBox({
   onChange,
   onSend,
   onStop,
+  onLeave,
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
   label: string;
@@ -22,12 +23,13 @@ export function SayBox({
   onChange: (text: string) => void;
   onSend: (text: string) => void;
   onStop: () => void;
+  onLeave?: () => void;
 }) {
   useLayoutEffect(() => {
     const el = box.current!;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [value]);
+  }, [value, placeholder]);
   return (
     <form
       className="say"
@@ -45,6 +47,7 @@ export function SayBox({
         maxLength={most}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onLeave}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
           e.preventDefault();

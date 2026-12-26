@@ -253,6 +253,12 @@ function Tasks() {
           {displayName(look.lists.get(prefs.defaultList ?? '')?.name ?? 'Inbox')}
         </button>
       </Opt>
+      <Check
+        name="Let Claude choose the list and tags"
+        hint="Only when you chose none. It goes by your own tasks: the title and up to 60 earlier ones go to Anthropic. What is unclear stays where it is."
+        on={prefs.autoFile}
+        set={(autoFile) => void setPrefs({ autoFile })}
+      />
       <Opt name="Date">
         <Seg
           label="Date"

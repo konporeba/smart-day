@@ -222,6 +222,10 @@ export function CalendarPage() {
               peek(t.id, true);
               toast('Added', true);
             }}
+            onOpen={(id) => {
+              setAdding(null);
+              peek(id);
+            }}
           />
         </Modal>
       )}

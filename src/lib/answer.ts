@@ -1,3 +1,5 @@
+import { FROM, type Source, UNTIL } from './chat';
+
 /** Takes an answer apart: what it says, and where it shows tasks, days or the way to Plan. */
 export type Piece =
   | { kind: 'text'; text: string }
@@ -59,4 +61,30 @@ export function pieces(
   const last = out.at(-1);
   if (writing && last?.kind === 'text') last.text = closed(last.text);
   return out.filter((p) => p.kind !== 'text' || p.text);
+}
+
+/** Without pictures and HTML: a picture from the web would tell its owner who looks at it, and what is in its address. */
+export const wordsOnly = (text: string) => text.replace(/!(?=\[)/g, '').replace(/<(?=[a-z/!?])/gi, '&lt;');
+/** An answer as a comment on its task: Markdown, with the names of its tasks and its sources. */
+export function asNote(
+  { question, text, sources = [] }: { question: string; text: string; sources?: Source[] },
+  titleOf: (name: string) => string,
+): string {
+  const said = wordsOnly(text)
+    .replace(/\[\[\s*(t\d+)\s*\]\]/g, (_, name: string) => titleOf(name))
+    .replace(/\[\[[^\]]*\]\]/g, '')
+    .replace(new RegExp(`${FROM}(\\d+)${UNTIL}`, 'g'), ' [$1]')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const link = ({ url, title }: Source) =>
+    `[${wordsOnly(title)
+      .replace(/[[\]\\]/g, ' ')
+      .trim()}](${url.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)})`;
+  return [
+    `**${wordsOnly(question).replace(/\s+/g, ' ').replaceAll('*', '').trim()}**`,
+    said,
+    sources.map((x, i) => `${i + 1}. ${link(x)}`).join('\n'),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }

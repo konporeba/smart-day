@@ -234,8 +234,9 @@ export function startSync() {
   };
 }
 
-/** What Plan keeps on this device: it names tasks. */
-const dropNotes = () => ['sd-plan', 'sd-lengths'].forEach((key) => localStorage.removeItem(key));
+/** What is kept about tasks on this device only. */
+const dropNotes = () =>
+  ['sd-plan', 'sd-lengths', 'sd-vague', 'sd-tidied'].forEach((key) => localStorage.removeItem(key));
 /** Clears this device. Unsent changes would be lost, so callers check pending first. */
 export async function signOutHere() {
   await supabase.auth.signOut({ scope: 'local' });

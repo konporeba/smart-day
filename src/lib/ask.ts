@@ -1,10 +1,22 @@
-/** The conversation with Ask. It goes on while its panel is closed, and is kept on this device only. */
+/**
+ * Conversations with Claude: one on the page Ask, and one in each task that was asked about. They go on while they
+ * are out of sight, and are kept on this device only.
+ */
 import type { Data } from '@/data';
-import { type Block, callsOf, type Message, type Reply, type Said, textOf, type Trouble } from './chat';
+import {
+  type Block,
+  callsOf,
+  type Message,
+  readAnswer,
+  type Reply,
+  type Said,
+  type Source,
+  type Trouble,
+} from './chat';
 import { fromDay } from './dates';
 import { db, demo, newId } from './db';
 import { displayName } from './list-icons';
-import { lookUp, naming } from './lookups';
+import { lookUp, naming, read } from './lookups';
 import { applyOffers, groundOf, offerName, type Suggestion } from './offers';
 import type { PlanRules } from './planner';
 import { lastStep, type Step, takenBack, undo } from './store';
@@ -15,6 +27,8 @@ export type Turn = {
   question: string;
   text: string;
   suggestions: Suggestion[];
+  /** The pages on the web it goes by. The marks in the text count from 1. */
+  sources?: Source[];
   /** Why the answer is missing, or not finished. */
   trouble?: Trouble | 'offline' | 'stopped';
   ended: boolean;
@@ -23,6 +37,8 @@ export type Turn = {
 };
 export type Chat = {
   id: string;
+  /** The task it belongs to. Only there can Claude search the web. */
+  task?: string;
   at: number;
   /** What Claude has been told. Only ever added to: it checks that nothing before has changed. */
   messages: Message[];
@@ -30,8 +46,8 @@ export type Chat = {
   turns: Turn[];
   /** Task ids by their short names: t1 is the first. */
   names: string[];
-  /** The lists and hours as last told, and what became of each suggestion. */
-  told: { overview: string; states: Record<string, Suggestion['state']> };
+  /** The lists and hours as last told, its own task, and what became of each suggestion. */
+  told: { overview: string; task?: string; states: Record<string, Suggestion['state']> };
 };
 export type Run = { text: string; label: string; stop: AbortController };
 
@@ -59,15 +75,20 @@ export class NoAnswer extends Error {
 const ROUNDS = 12;
 /** In tokens, about 300 pages. */
 const LONG = 150_000;
-const KEEP = 20;
+const KEEP = 40;
 /** After this long, opening Ask starts a new conversation. */
 const FRESH = 6 * 3_600_000;
 
-const empty = (): Chat => ({
-  ...{ id: newId(), at: Date.now(), messages: [], turns: [], names: [] },
+/** Where a conversation is held: a task, by its id, or the page Ask. */
+export type Place = string;
+const PAGE: Place = '';
+const empty = (place: Place): Chat => ({
+  ...{ id: newId(), at: Date.now(), messages: [], turns: [], names: [], ...(place && { task: place }) },
   told: { overview: '', states: {} },
 });
-let state: { chat: Chat; run: Run | null } = { chat: empty(), run: null };
+type Held = { chat: Chat; run: Run | null };
+/** The conversation that is open in each place. */
+let held: Record<Place, Held> = {};
 const listeners = new Set<() => void>();
 export const onAsk = (fn: () => void) => {
   listeners.add(fn);
@@ -75,9 +96,9 @@ export const onAsk = (fn: () => void) => {
     listeners.delete(fn);
   };
 };
-export const askNow = () => state;
-const show = (next: Partial<typeof state>) => {
-  state = { ...state, ...next };
+export const askNow = (place = PAGE): Held => (held[place] ??= { chat: empty(place), run: null });
+const show = (place: Place, next: Partial<Held>) => {
+  held = { ...held, [place]: { ...askNow(place), ...next } };
   listeners.forEach((fn) => fn());
 };
 async function save(chat: Chat) {
@@ -87,9 +108,11 @@ async function save(chat: Chat) {
 }
 /** Changes the conversation, wherever it is: an answer may arrive after another one was opened. */
 function change(id: string, to: (c: Chat) => Partial<Chat>) {
-  if (state.chat.id !== id) return;
-  const chat = { ...state.chat, ...to(state.chat) };
-  show({ chat });
+  const place = Object.keys(held).find((p) => held[p]!.chat.id === id);
+  if (place === undefined) return;
+  const old = held[place]!.chat;
+  const chat = { ...old, ...to(old) };
+  show(place, { chat });
   void save(chat);
 }
 const lastTurn = (id: string, patch: (t: Turn) => Partial<Turn>) =>
@@ -149,13 +172,17 @@ function questionOf(
   page: Page,
   chat: Chat,
   data: Data,
+  /** All about the task it belongs to. */
+  about: string,
 ): { message: Message; told: Chat['told'] } {
   const now = new Date(data.now);
   const overview = overviewOf(data);
   const task = page.task ? data.taskById.get(page.task) : undefined;
+  const zone = chat.task ? `, ${Intl.DateTimeFormat().resolvedOptions().timeZone}` : '';
   const lines = [
-    `Now: ${fromDay(data.today).toLocaleDateString('en-GB', { weekday: 'long' })} ${data.today}, ${clockText(now.getHours() * 60 + now.getMinutes())}.`,
+    `Now: ${fromDay(data.today).toLocaleDateString('en-GB', { weekday: 'long' })} ${data.today}, ${clockText(now.getHours() * 60 + now.getMinutes())}${zone}.`,
     `On screen: ${page.name}${task ? `, with the task ${naming(chat.names).nameFor(task.id)} open: ${task.title}` : ''}.`,
+    ...(about && about !== chat.told.task ? [`The task of this conversation: ${about}`] : []),
     ...(overview === chat.told.overview ? [] : [overview]),
     ...newsOf(chat, data),
   ];
@@ -165,7 +192,7 @@ function questionOf(
   );
   return {
     message: { role: 'user', content: [text(`<app>\n${lines.join('\n')}\n</app>`), text(question)] },
-    told: { overview, states },
+    told: { overview, states, ...(about && { task: about }) },
   };
 }
 
@@ -174,6 +201,7 @@ function questionOf(
 export async function readReply(
   body: ReadableStream<Uint8Array>,
   onText: (text: string) => void,
+  onDoing: (what: string) => void = () => {},
 ): Promise<Reply> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -188,7 +216,8 @@ export async function readReply(
       const said = JSON.parse(line.slice(6)) as Said;
       if ('reply' in said) return said.reply;
       if ('trouble' in said) throw new NoAnswer(said.trouble);
-      onText(said.text);
+      if ('doing' in said) onDoing(said.doing);
+      else onText(said.text);
     }
     if (done) throw new NoAnswer('cut');
   }
@@ -200,45 +229,63 @@ export async function reasonOf(error: { context?: unknown }): Promise<NoAnswer> 
   const { trouble } = (await answer.json().catch(() => ({}))) as { trouble?: Trouble };
   return new NoAnswer(trouble ?? (answer.status === 401 ? 'signed-out' : 'failed'));
 }
-async function next(messages: Message[], onText: (t: string) => void, signal: AbortSignal): Promise<Reply> {
-  if (import.meta.env.DEV && demo) return (await import('@/demo')).demoReply(messages, onText, signal);
-  const { data, error } = await supabase.functions.invoke('ask', { body: { messages }, signal });
-  if (!error) return readReply((data as Response).body!, onText);
+type Heard = { onText: (text: string) => void; onDoing: (what: string) => void };
+async function next(
+  { messages, task }: Chat,
+  { onText, onDoing }: Heard,
+  signal: AbortSignal,
+): Promise<Reply> {
+  const web = !!task;
+  if (import.meta.env.DEV && demo) {
+    const { demoReply, demoSearch } = await import('@/demo');
+    return web ? demoSearch(messages, onText, onDoing, signal) : demoReply(messages, onText, signal);
+  }
+  const body = { messages, ...(web && { web }) };
+  const { data, error } = await supabase.functions.invoke('ask', { body, signal });
+  if (!error) return readReply((data as Response).body!, onText, onDoing);
   throw await reasonOf(error);
 }
 const joined = (a: string, b: string) => [a, b].filter(Boolean).join('\n\n');
 
 /** Goes back and forth until there is an answer. `data` gives the tasks as they are at that moment. */
-async function answerIt(data: () => Data, most = ROUNDS) {
-  const { id } = state.chat;
+async function answerIt(place: Place, data: () => Data) {
+  const now = () => askNow(place);
+  const { id } = now().chat;
   const stop = new AbortController();
   const run: Run = { text: '', label: 'Thinking', stop };
   const tell = (patch: Partial<Run>) => {
     // Only for the answer that is still wanted.
-    if (state.run?.stop === stop) show({ run: { ...state.run, ...patch } });
+    const { run } = now();
+    if (run?.stop === stop) show(place, { run: { ...run, ...patch } });
   };
-  show({ run });
+  show(place, { run });
   try {
     for (let round = 0; ; round += 1) {
-      if (round >= most) throw new NoAnswer('cut');
-      const { messages } = state.chat;
+      if (round >= ROUNDS) throw new NoAnswer('cut');
+      const { chat } = now();
+      const { messages } = chat;
       const reply = await next(
-        messages,
-        (text) => tell({ text: (state.run?.text ?? '') + text }),
+        chat,
+        {
+          onText: (text) => tell({ text: (now().run?.text ?? '') + text }),
+          // What it says on the way to a search is not part of the answer.
+          onDoing: (label) => tell({ label, text: '' }),
+        },
         stop.signal,
       );
       if (stop.signal.aborted) throw new NoAnswer('stopped');
       const calls = callsOf(reply);
-      const text = textOf(reply);
+      const { text, sources } = readAnswer(reply, now().chat.turns.at(-1)?.sources);
+      const from = sources.length ? { sources } : {};
       if (!calls.length && !text) throw new NoAnswer('failed');
       const own: Message = { role: 'assistant', content: reply.content };
       if (!calls.length) {
-        lastTurn(id, (t) => ({ text: joined(t.text, text), ended: true }));
+        lastTurn(id, (t) => ({ ...from, text: joined(t.text, text), ended: true }));
         change(id, () => ({ messages: [...messages, own], at: Date.now() }));
         if (reply.tokens > LONG) lastTurn(id, () => ({ trouble: 'too-long' }));
         return;
       }
-      const names = [...state.chat.names];
+      const names = [...now().chat.names];
       const results: Block[] = [];
       const suggestions: Suggestion[] = [];
       for (const call of calls) {
@@ -254,6 +301,7 @@ async function answerIt(data: () => Data, most = ROUNDS) {
       // What it says on the way to a lookup is not part of the answer.
       const aside = calls.some((c) => c.name !== 'suggest_changes');
       lastTurn(id, (t) => ({
+        ...from,
         text: aside ? t.text : joined(t.text, text),
         suggestions: [...t.suggestions, ...suggestions],
       }));
@@ -271,21 +319,31 @@ async function answerIt(data: () => Data, most = ROUNDS) {
             : 'failed';
     if (trouble === 'failed') console.error(e);
     // What was already written stays there to read.
-    const written = state.run?.stop === stop ? state.run.text : '';
+    const { run } = now();
+    const written = run?.stop === stop ? run.text : '';
     lastTurn(id, (t) => ({
       trouble,
       ended: true,
       text: joined(t.text, trouble === 'stopped' ? written : ''),
     }));
   } finally {
-    if (state.run?.stop === stop) show({ run: null });
+    if (now().run?.stop === stop) show(place, { run: null });
   }
 }
-export async function askIt(question: string, page: Page, data: () => Data) {
+async function aboutTask({ task, names }: Chat, data: Data): Promise<string> {
+  if (!task) return '';
+  const own = naming(names);
+  return (await read({ ids: [own.nameFor(task)] }, data, own)).result;
+}
+/** Where a question is just being put together. */
+const starting = new Set<Place>();
+export async function askIt(question: string, page: Page, data: () => Data, place = PAGE) {
   const q = question.trim();
-  if (!q || state.run) return;
-  const { chat } = state;
-  const { message, told } = questionOf(q, page, chat, data());
+  if (!q || askNow(place).run || starting.has(place)) return;
+  starting.add(place);
+  const about = await aboutTask(askNow(place).chat, data()).finally(() => starting.delete(place));
+  const { chat } = askNow(place);
+  const { message, told } = questionOf(q, page, chat, data(), about);
   const last = chat.turns.at(-1);
   // A question that got no answer is dropped: it is told about in the new one.
   const open = last && chat.messages.at(-1)?.role === 'user';
@@ -294,19 +352,24 @@ export async function askIt(question: string, page: Page, data: () => Data) {
     ...{ at: Date.now(), told, names: [...c.names], messages: [...before, message] },
     turns: [...c.turns, { question: q, text: '', suggestions: [], ended: false, base: before.length }],
   }));
-  await answerIt(data);
+  await answerIt(place, data);
 }
 /** Goes on from where the last answer broke off. */
-export async function askAgain(data: () => Data) {
-  if (state.run || state.chat.messages.at(-1)?.role !== 'user') return;
-  lastTurn(state.chat.id, () => ({ trouble: undefined, ended: false, text: '' }));
-  await answerIt(data);
+export async function askAgain(data: () => Data, place = PAGE) {
+  const { chat, run } = askNow(place);
+  if (run || chat.messages.at(-1)?.role !== 'user') return;
+  lastTurn(chat.id, () => ({ trouble: undefined, ended: false, text: '' }));
+  await answerIt(place, data);
 }
-export const stopAsking = () => state.run?.stop.abort();
+export const stopAsking = (place = PAGE) => askNow(place).run?.stop.abort();
 
 // --- Suggestions ---------------------------------------------------------------------------------
 export function changeSuggestion(id: string, to: (s: Suggestion) => Partial<Suggestion>) {
-  change(state.chat.id, (c) => ({
+  const own = Object.values(held).find(({ chat }) =>
+    chat.turns.some((t) => t.suggestions.some((s) => s.id === id)),
+  );
+  if (!own) return;
+  change(own.chat.id, (c) => ({
     turns: c.turns.map((t) => ({
       ...t,
       suggestions: t.suggestions.map((s) => (s.id === id ? { ...s, ...to(s) } : s)),
@@ -331,28 +394,44 @@ export const canTakeBack = (s: Suggestion) => applied.has(s.id) && lastStep() ==
 export const takeBack = () => undo();
 
 // --- Conversations -------------------------------------------------------------------------------
-export function startNew() {
-  stopAsking();
-  show({ chat: empty(), run: null });
+export function startNew(place = PAGE) {
+  stopAsking(place);
+  // A task has one conversation at a time.
+  if (place) void db.chats.delete(askNow(place).chat.id);
+  show(place, { chat: empty(place), run: null });
 }
 /** One that broke off when the app was closed can be asked again. */
 const mended = (c: Chat): Chat => ({
   ...c,
   turns: c.turns.map((t) => (t.ended ? t : { ...t, ended: true, trouble: 'cut' })),
 });
+/** Opens an earlier one on the page Ask. */
 export function openChat(c: Chat) {
-  if (c.id === state.chat.id) return;
+  if (c.id === askNow().chat.id) return;
   stopAsking();
-  show({ chat: mended(c), run: null });
+  show(PAGE, { chat: mended(c), run: null });
 }
-export const chats = () => db.chats.orderBy('at').reverse().toArray();
+/** Those of the page Ask. */
+export const chats = () =>
+  db.chats
+    .orderBy('at')
+    .reverse()
+    .filter((c) => !c.task)
+    .toArray();
 export async function forgetAll() {
-  startNew();
+  Object.keys(held).forEach(startNew);
   await db.chats.clear();
 }
-/** After the app was closed for a moment, the conversation is still there. */
-export async function restore() {
-  if (state.chat.turns.length) return;
-  const [last] = await db.chats.orderBy('at').reverse().limit(1).toArray();
-  if (last && Date.now() - last.at < FRESH && !state.chat.turns.length) show({ chat: mended(last) });
+/** The conversation of a task goes with it. */
+export async function forgetTask(id: string) {
+  if (held[id]) startNew(id);
+  await db.chats.where('task').equals(id).delete();
+}
+/** After the app was closed for a moment, the conversation is still there. That of a task always is. */
+export async function restore(place = PAGE) {
+  const begun = () => askNow(place).chat.turns.length > 0;
+  if (begun()) return;
+  const all = place ? await db.chats.where('task').equals(place).sortBy('at') : (await chats()).slice(0, 1);
+  const last = all.at(-1);
+  if (last && (place || Date.now() - last.at < FRESH) && !begun()) show(place, { chat: mended(last) });
 }

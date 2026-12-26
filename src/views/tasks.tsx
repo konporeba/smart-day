@@ -19,6 +19,7 @@ import {
   Menu as MenuIcon,
   MoreHorizontal,
   Plus,
+  Sparkles,
   Sunrise,
   Trash2,
   X,
@@ -32,12 +33,14 @@ import { inScope } from '@/components/scope';
 import { Sidebar } from '@/components/sidebar';
 import { confirmDate, finish, Meta, TaskMenu, Tick } from '@/components/task-bits';
 import { purge, TaskDetail } from '@/components/task-detail';
+import { TidyUp } from '@/components/tidy-up';
 import { SMART, type SmartId, useData } from '@/data';
 import { addDays, allDayIso, dayKey, dayLabel, fromDay, moveToDay, startDay } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { create, remove, update } from '@/lib/store';
 import { moveToList, postpone, setMany, setParent } from '@/lib/tasks';
+import { oldTasks } from '@/lib/tidying';
 import type { Task, ViewMode, ViewOptions } from '@/lib/types';
 import { between, type Group, type GroupBy, groupTasks, nest, type SortBy, sortTasks } from '@/lib/views';
 import { ask, at, Empty, isTyping, layersOpen, Menu, type Point, Title, toast } from '@/ui';
@@ -202,6 +205,7 @@ export function TasksPage() {
   /** The section being named; a new one has no id. */
   const [naming, setNaming] = useState<{ id?: string; name?: string } | null>(null);
   const [dragging, setDragging] = useState<Task | null>(null);
+  const [tidying, setTidying] = useState(false);
   const last = useRef<string | null>(null);
   const [kind, id] = scope.includes('-')
     ? [scope.slice(0, scope.indexOf('-')), scope.slice(scope.indexOf('-') + 1)]
@@ -260,6 +264,8 @@ export function TasksPage() {
         .sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))
         .slice(0, 100);
     }, [scope, prefs.showDone, today]) ?? [];
+  /** Offered from a few tasks on: fewer are sorted sooner by hand. */
+  const old = useMemo(() => (scope === 'inbox' ? oldTasks(d) : []), [scope, d.tasks, d.today, tidying]);
   const { top, children } = useMemo(() => nest(sortTasks(list, sort, look)), [list, sort, look]);
   const groups = useMemo(() => {
     const g = groupTasks(top, group, look, kind === 'list' ? id : null);
@@ -433,6 +439,7 @@ export function TasksPage() {
           <QuickAdd
             autoFocus
             onAdded={(t) => open(t.id, true)}
+            onOpen={open}
             preset={{
               ...preset,
               ...g.drop,
@@ -481,6 +488,16 @@ export function TasksPage() {
                 ) : undefined
               }
             />
+            {old.length > 2 && (
+              <button
+                className="btn small"
+                title="Suggests a list for each old task, or to let it go"
+                onClick={() => setTidying(true)}
+              >
+                <Sparkles size={15} />
+                Tidy up {old.length}
+              </button>
+            )}
             {!closed && scope !== 'summary' && (
               <button
                 className="icon-btn"
@@ -498,7 +515,7 @@ export function TasksPage() {
           ) : (
             <>
               <div className="adder">
-                <QuickAdd key={scope} preset={preset} onAdded={(t) => open(t.id, true)} />
+                <QuickAdd key={scope} preset={preset} onAdded={(t) => open(t.id, true)} onOpen={open} />
               </div>
               {view === 'timeline' ? (
                 <Timeline tasks={list} onOpen={open} />
@@ -566,6 +583,7 @@ export function TasksPage() {
         </div>
       )}
       {menu && <TaskMenu tasks={menu.tasks} point={menu.point} onClose={() => setMenu(null)} onOpen={open} />}
+      {tidying && <TidyUp tasks={old} onClose={() => setTidying(false)} />}
       {naming && (
         <NameModal
           title={naming.id ? 'Rename section' : 'New section'}

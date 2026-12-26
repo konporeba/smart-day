@@ -5,23 +5,28 @@ import { useData } from '@/data';
 import { allDayIso, startDay } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
+import { openOf } from '@/lib/filing';
 import { addNew, readNew } from '@/lib/new-task';
 import { commit } from '@/lib/store';
 import type { Priority, Task } from '@/lib/types';
 import { ask, at, Menu, type Point, toast } from '@/ui';
 import { DatePicker, type When } from './date-picker';
 import { ListIcon } from './item-icon';
+import { putAway, Twins } from './new-task-help';
 import { ListPicker, pColor, whenText } from './task-bits';
 
 export function QuickAdd({
   preset = {},
   autoFocus,
   onAdded,
+  onOpen,
   placeholder,
 }: {
   preset?: Partial<Task>;
   autoFocus?: boolean;
   onAdded?: (t: Task) => void;
+  /** Opens a task that is there already, instead of adding it again. */
+  onOpen?: (id: string) => void;
   placeholder?: string;
 }) {
   const data = useData();
@@ -55,7 +60,7 @@ export function QuickAdd({
       ...(list !== undefined && { list_id: list, section_id: null }),
     },
   };
-  const { title: typed, fields: chosen } = readNew(line, data);
+  const { title: typed, fields: chosen, listed } = readNew(line, data);
   const save = async (extra: Partial<Task> = {}) => {
     const tag_ids = [...(chosen.tag_ids ?? []), ...(extra.tag_ids ?? [])];
     const { row, changes } = addNew({ ...line, own: { ...line.own, ...extra, tag_ids } }, data);
@@ -67,6 +72,7 @@ export function QuickAdd({
     setList(undefined);
     input.current?.focus();
     onAdded?.(row);
+    void putAway([openOf(row, listed, data.prefs)], data);
   };
   const paste = async (lines: string[]) => {
     const rows = lines.map((title, i) =>
@@ -77,6 +83,10 @@ export function QuickAdd({
       rows.map((r) => ({ table: 'tasks', id: r.id, patch: r })),
     );
     toast(`${rows.length} tasks added`, true);
+    void putAway(
+      rows.map((r) => openOf(r, listed, data.prefs)),
+      data,
+    );
   };
   const show = (kind: NonNullable<typeof open>['kind']) => (e: { currentTarget: Element }) =>
     setOpen({ kind, point: at(e) });
@@ -153,6 +163,18 @@ export function QuickAdd({
         )}
         {text.trim() && <button className="btn main small">Add</button>}
       </form>
+      {typed && (
+        <Twins
+          title={typed}
+          onOpen={
+            onOpen &&
+            ((id) => {
+              setText('');
+              onOpen(id);
+            })
+          }
+        />
+      )}
       {open?.kind === 'date' && (
         <DatePicker
           point={open.point}
