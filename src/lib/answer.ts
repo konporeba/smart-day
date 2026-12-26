@@ -12,6 +12,12 @@ const DAYS = /^\[\[\s*days\s+(\d{4}-\d\d-\d\d)(?:\W+(\d{4}-\d\d-\d\d))?\s*\]\]$/
 /** Around a task's id within a sentence. These two characters appear in no text. */
 export const [HERE, THERE] = ['\uE000', '\uE001'];
 
+/** Words in bold are bold from their first letter on, also while the end of them is still to come. */
+function closed(text: string): string {
+  const said = text.replace(/(^|[^*])\*$/, '$1').trimEnd();
+  if (said.split('**').length % 2) return said;
+  return said.endsWith('**') ? said.slice(0, -2).trimEnd() : `${said}**`;
+}
 export function pieces(
   text: string,
   /** The task behind a short name; an answer can only show tasks that are there. */
@@ -50,5 +56,7 @@ export function pieces(
       );
   }
   for (const p of out) if (p.kind === 'text') p.text = p.text.trim();
+  const last = out.at(-1);
+  if (writing && last?.kind === 'text') last.text = closed(last.text);
   return out.filter((p) => p.kind !== 'text' || p.text);
 }

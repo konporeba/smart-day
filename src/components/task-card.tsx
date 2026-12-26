@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Data, useData } from '@/data';
 import { build, newId } from '@/lib/db';
@@ -143,7 +144,11 @@ export function TaskCard({
         role="dialog"
         aria-label="Task"
       >
-        {low && <button className="grip" aria-label="Close" onClick={onClose} />}
+        {low && (
+          <button className="grip" aria-label="Close" onClick={onClose}>
+            <X size={20} aria-hidden />
+          </button>
+        )}
         <TaskDetail id={id} draft={draft} card onClose={onClose} onOpen={onOpen} />
       </div>
     </>

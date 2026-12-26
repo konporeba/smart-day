@@ -27,10 +27,11 @@ import { toggleScheme, useAppearance } from './lib/appearance-store';
 import { takeAside } from './lib/new-task';
 import { commit, redo, undo } from './lib/store';
 import { getSyncState, onSyncState, sync } from './lib/sync';
-import { ASK, Asker, isTyping, layersOpen, Modal, toast, Toaster, useMedia } from './ui';
+import { Asker, isTyping, layersOpen, Modal, toast, Toaster } from './ui';
+import type { Arrival } from './views/ask';
 import { TasksPage } from './views/tasks';
 
-const AskPanel = lazy(async () => ({ default: (await import('./components/ask')).AskPanel }));
+const AskPage = lazy(async () => ({ default: (await import('./views/ask')).AskPage }));
 const CalendarPage = lazy(async () => ({ default: (await import('./views/calendar')).CalendarPage }));
 const PlanPage = lazy(async () => ({ default: (await import('./views/plan')).PlanPage }));
 const MatrixPage = lazy(async () => ({ default: (await import('./views/matrix')).MatrixPage }));
@@ -48,6 +49,7 @@ export function App() {
               <Route path="/tasks/:scope" element={<TasksPage />} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/plan" element={<PlanPage />} />
+              <Route path="/ask" element={<AskPage />} />
               <Route path="/matrix" element={<MatrixPage />} />
               <Route path="/habits" element={<HabitsPage />} />
               <Route path="/focus" element={<FocusPage />} />
@@ -82,34 +84,6 @@ function Shell() {
   const s = useSyncExternalStore(onSyncState, getSyncState);
   const { scheme } = useAppearance();
   const f = prefs.features;
-  const [beside, setBeside] = useState(false);
-  /** On a small screen Ask covers the page, so it is a step in the history: Back closes it. */
-  const small = useMedia('(max-width: 760px)');
-  const kept = place.state as { ask?: boolean } | null;
-  const asking = f.ask && (small ? !!kept?.ask : beside);
-  const openAsk = () => {
-    if (!small) setBeside(true);
-    else if (!kept?.ask) go(place, { state: { ...kept, ask: true } });
-  };
-  // Where Ask lies over the page, a task opened on that page would be hidden by it.
-  const room = useMedia('(min-width: 1380px)');
-  const task = new URLSearchParams(place.search).get('task');
-  useEffect(() => {
-    if (task && !room) setBeside(false);
-  }, [task]);
-  const closeAsk = () => (small ? go(-1) : setBeside(false));
-  const toAsk = useRef(openAsk);
-  toAsk.current = openAsk;
-  /** A question from another page. */
-  const [wanted, setWanted] = useState<string | null>(null);
-  useEffect(() => {
-    const take = (e: Event) => {
-      setWanted((e as CustomEvent<string>).detail);
-      toAsk.current();
-    };
-    addEventListener(ASK, take);
-    return () => removeEventListener(ASK, take);
-  }, []);
   const links = (
     [
       ['/tasks/today', 'Tasks', <ListTodo key="i" size={21} />, true],
@@ -121,6 +95,18 @@ function Shell() {
       ['/stats', 'Progress', <TrendingUp key="i" size={21} />, true],
     ] as [string, string, ReactNode, boolean][]
   ).filter((l) => l[3]);
+  const askLink: (typeof links)[number] = ['/ask', 'Ask', <MessageCircle key="i" size={21} />, f.ask];
+  /** What Ask is told about where it was opened. */
+  const here: Arrival = {
+    from: {
+      name: links.find(([to]) => path.startsWith(`/${to.split('/')[1]}`))?.[1] ?? 'Settings',
+      task: new URLSearchParams(place.search).get('task'),
+    },
+  };
+  const toAsk = useRef(() => {});
+  toAsk.current = () => {
+    if (path !== '/ask') go('/ask', { state: here });
+  };
   useEffect(() => {
     let g = 0;
     const key = (e: KeyboardEvent) => {
@@ -198,6 +184,7 @@ function Shell() {
     <NavLink
       key={to}
       to={to}
+      state={to === '/ask' && path !== to ? here : undefined}
       className={({ isActive }) =>
         isActive || (to.startsWith('/tasks') && location.pathname.startsWith('/tasks')) ? 'active' : ''
       }
@@ -207,22 +194,12 @@ function Shell() {
     </NavLink>
   );
   return (
-    <div className={`shell${asking ? ' asking' : ''}`}>
+    <div className="shell">
       <nav className="rail" aria-label="Main">
         <img src="/icon.svg" alt="SmartDay" />
         {links.map(link)}
         <span className="gap" />
-        {f.ask && (
-          <button
-            className={asking ? 'active' : ''}
-            aria-expanded={asking}
-            title="Ask about your tasks and time"
-            onClick={asking ? closeAsk : openAsk}
-          >
-            <MessageCircle size={21} />
-            Ask
-          </button>
-        )}
+        {f.ask && link(askLink)}
         <button title="Search (⌘K)" onClick={() => setFind(true)}>
           <Search size={21} />
           Search
@@ -262,12 +239,7 @@ function Shell() {
       </main>
       <nav className="bar" aria-label="Main">
         {links.slice(0, f.ask ? 3 : 4).map(link)}
-        {f.ask && (
-          <button onClick={openAsk}>
-            <MessageCircle size={21} />
-            Ask
-          </button>
-        )}
+        {f.ask && link(askLink)}
         <button onClick={() => setFind(true)}>
           <Search size={21} />
           {s.phase === 'error' && <span className="dot bad" />}More
@@ -278,15 +250,14 @@ function Shell() {
           <Plus size={26} />
         </button>
       )}
-      {asking && (
-        <Suspense fallback={null}>
-          <AskPanel first={wanted} onFirst={() => setWanted(null)} onClose={closeAsk} />
-        </Suspense>
-      )}
       {find && (
         <Palette
           onClose={() => setFind(false)}
-          links={[...links, ['/settings', 'Settings', <Settings key="i" size={18} />, true]]}
+          links={[
+            ...links,
+            ...(f.ask ? [askLink] : []),
+            ['/settings', 'Settings', <Settings key="i" size={18} />, true],
+          ]}
           status={status}
           onAdd={() => setAdd(true)}
         />
