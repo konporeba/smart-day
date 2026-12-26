@@ -16,8 +16,11 @@ import {
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
+import { DateField } from '@/components/fields';
 import { face, keep, useNow } from '@/components/focus-run';
+import { TimeField } from '@/components/time-field';
 import { type Prefs, useData } from '@/data';
+import { atMinute } from '@/lib/calendar';
 import { dayKey, dayLabel, time } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import {
@@ -37,7 +40,7 @@ import { SOUNDS } from '@/lib/noise';
 import { commit, remove, update } from '@/lib/store';
 import type { FocusSession } from '@/lib/types';
 import { fold } from '@/lib/views';
-import { at, Empty, Menu, Modal, type Point, Popover, Seg, toast } from '@/ui';
+import { at, Empty, Menu, Modal, type Point, Popover, Seg, Stepper, toast } from '@/ui';
 
 type Link = { task_id: string | null; habit_id: string | null; title: string };
 const NOTHING: Link = { task_id: null, habit_id: null, title: '' };
@@ -230,7 +233,12 @@ export function FocusPage() {
           </div>
         </div>
         {!run && mode === 'pomo' && (
-          <div className="row small" role="group" aria-label="Length">
+          <div
+            className="row wrap small"
+            style={{ justifyContent: 'center' }}
+            role="group"
+            aria-label="Length"
+          >
             {[...new Set([15, 25, 45, 60, pomo.work])]
               .sort((a, b) => a - b)
               .map((m) => (
@@ -242,18 +250,12 @@ export function FocusPage() {
                   {m}m
                 </button>
               ))}
-            <input
-              className="field"
-              style={{ width: 74, padding: '4px 8px' }}
-              type="number"
-              min={1}
-              max={180}
-              aria-label="Minutes"
+            <Stepper
+              label="Minutes"
               value={pomo.work}
-              onChange={(e) => {
-                const work = Math.max(1, Math.min(180, Number(e.target.value) || 1));
-                void setPrefs({ pomo: { ...pomo, work } });
-              }}
+              max={180}
+              by={5}
+              onChange={(work) => void setPrefs({ pomo: { ...pomo, work } })}
             />
           </div>
         )}
@@ -548,11 +550,15 @@ function SessionEditor({ value, onClose }: { value: Partial<FocusSession>; onClo
   });
   const [pick, setPick] = useState<Point | null>(null);
   const [bad, setBad] = useState('');
+  const minute = (d: Date) => d.getHours() * 60 + d.getMinutes();
+  const [day, setDay] = useState(dayKey(from));
+  const [start, setStart] = useState(minute(from));
+  const [end, setEnd] = useState(minute(to));
   const save = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const a = new Date(`${f.get('day')}T${f.get('a')}`);
-    const b = new Date(`${f.get('day')}T${f.get('b')}`);
+    const a = atMinute(day, start);
+    const b = atMinute(day, end);
     if (b <= a) b.setDate(b.getDate() + 1);
     if (b.getTime() - a.getTime() > 12 * 3_600_000) {
       setBad('A record can be 12 hours at most.');
@@ -590,35 +596,10 @@ function SessionEditor({ value, onClose }: { value: Partial<FocusSession>; onClo
           {link.title || 'Link a task or habit'}
         </button>
         <div className="row wrap">
-          <input
-            className="field"
-            style={{ width: 160 }}
-            name="day"
-            type="date"
-            max={today}
-            aria-label="Day"
-            defaultValue={dayKey(from)}
-            required
-          />
-          <input
-            className="field"
-            style={{ width: 110 }}
-            name="a"
-            type="time"
-            aria-label="From"
-            defaultValue={time(from)}
-            required
-          />
+          <DateField label="Day" value={day} max={today} onChange={setDay} />
+          <TimeField label="From" value={start} onChange={setStart} />
           to
-          <input
-            className="field"
-            style={{ width: 110 }}
-            name="b"
-            type="time"
-            aria-label="To"
-            defaultValue={time(to)}
-            required
-          />
+          <TimeField label="To" value={end} after={start} onChange={setEnd} />
         </div>
         <textarea
           className="field"

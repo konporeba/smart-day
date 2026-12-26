@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Bell, Download, FileText, LogOut, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { Bell, Download, FileText, Flag, LogOut, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import {
   type FormEvent,
   lazy,
@@ -12,8 +12,10 @@ import {
 } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AppearanceSettings } from '@/components/appearance-settings';
+import { type Choice, Select } from '@/components/fields';
 import { ListIcon } from '@/components/item-icon';
-import { ListPicker, TagPicker } from '@/components/task-bits';
+import { ListPicker, pColor, TagPicker } from '@/components/task-bits';
+import { TimeField } from '@/components/time-field';
 import { type Prefs, type Show, SMART, type SmartId, useData } from '@/data';
 import { today as todayKey } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
@@ -21,12 +23,13 @@ import { makeBackup, makeCsv, readBackup, restore, saveFile } from '@/lib/backup
 import { displayName } from '@/lib/list-icons';
 import { SOUNDS } from '@/lib/noise';
 import { disablePush, enablePush, pushState, type PushState, testPush } from '@/lib/push';
-import { describeReminder, reminderText } from '@/lib/recurrence';
+import { describeReminder, reminderAmong } from '@/lib/recurrence';
 import { commit, remove } from '@/lib/store';
 import { getSyncState, onSyncState, signOutHere, supabase, sync } from '@/lib/sync';
 import type { Priority, Template } from '@/lib/types';
 import { PRIORITIES } from '@/lib/views';
-import { at, Modal, type Point, Seg, Title, toast } from '@/ui';
+import { clockText, parseClock } from '@/lib/when';
+import { at, Modal, type Point, Seg, Stepper, Switch, Title, toast } from '@/ui';
 
 const ImportPanel = lazy(async () => ({ default: (await import('./import')).ImportPanel }));
 const PARTS: [string, string][] = [
@@ -41,6 +44,16 @@ const PARTS: [string, string][] = [
   ['account', 'Account'],
 ];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const PRIORITY_CHOICES = PRIORITIES.map((p): Choice<Priority> => [
+  p.value,
+  p.name,
+  <Flag
+    key={p.value}
+    size={16}
+    style={{ color: pColor(p.value) }}
+    fill={p.value ? 'currentColor' : 'none'}
+  />,
+]);
 const KEYS: [string, string][] = [
   ['⌘K or /', 'Search everything'],
   ['N', 'New task'],
@@ -128,7 +141,7 @@ function Check({
   set: (on: boolean) => void;
 }) {
   return (
-    <label className="opt" style={{ cursor: 'pointer' }}>
+    <label className="opt">
       <span>
         {name}
         {hint && (
@@ -137,42 +150,10 @@ function Check({
           </span>
         )}
       </span>
-      <input
-        type="checkbox"
-        style={{ width: 20, height: 20, accentColor: 'var(--brand)' }}
-        checked={on}
-        onChange={(e) => set(e.target.checked)}
-      />
+      <Switch label={name} on={on} onChange={set} />
     </label>
   );
 }
-function NumberField({
-  name,
-  value,
-  min = 1,
-  max,
-  set,
-}: {
-  name: string;
-  value: number;
-  min?: number;
-  max: number;
-  set: (n: number) => void;
-}) {
-  return (
-    <input
-      className="field"
-      style={{ width: 90 }}
-      type="number"
-      aria-label={name}
-      min={min}
-      max={max}
-      value={value}
-      onChange={(e) => set(Math.max(min, Math.min(max, Math.round(Number(e.target.value)) || min)))}
-    />
-  );
-}
-
 function Look() {
   const { prefs, setPrefs } = useData();
   return (
@@ -190,18 +171,12 @@ function Look() {
         />
       </Opt>
       <Opt name="Weeks start on">
-        <select
-          className="field"
-          aria-label="Weeks start on"
+        <Select
+          label="Weeks start on"
           value={prefs.weekStart}
-          onChange={(e) => void setPrefs({ weekStart: Number(e.target.value) })}
-        >
-          {[0, 5, 6].map((d) => (
-            <option key={d} value={d}>
-              {DAYS[d]}
-            </option>
-          ))}
-        </select>
+          options={[0, 5, 6].map((d) => [d, DAYS[d]!] as const)}
+          onChange={(weekStart) => void setPrefs({ weekStart })}
+        />
       </Opt>
       <Check
         name="Week numbers"
@@ -283,7 +258,7 @@ function Tasks() {
   const [tags, setTags] = useState<Point | null>(null);
   const chips = (key: 'timedReminders' | 'allDayReminders', options: number[], allDay: boolean) => (
     <div className="row wrap">
-      {[...new Set([...options.map(reminderText), ...prefs[key]])].map((r) => (
+      {[...new Set([...options.map((m) => reminderAmong(prefs[key], m)), ...prefs[key]])].map((r) => (
         <button
           key={r}
           className={`chip${prefs[key].includes(r) ? ' on' : ''}`}
@@ -321,27 +296,22 @@ function Tasks() {
         />
       </Opt>
       <Opt name="Length" hint="Minutes, when a task has a time">
-        <NumberField
-          name="Length"
+        <Stepper
+          label="Length"
           value={prefs.defaultMinutes}
           min={0}
           max={720}
-          set={(defaultMinutes) => void setPrefs({ defaultMinutes })}
+          by={5}
+          onChange={(defaultMinutes) => void setPrefs({ defaultMinutes })}
         />
       </Opt>
       <Opt name="Priority">
-        <select
-          className="field"
-          aria-label="Priority"
+        <Select
+          label="Priority"
           value={prefs.defaultPriority}
-          onChange={(e) => void setPrefs({ defaultPriority: Number(e.target.value) as Priority })}
-        >
-          {PRIORITIES.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+          options={PRIORITY_CHOICES}
+          onChange={(defaultPriority) => void setPrefs({ defaultPriority })}
+        />
       </Opt>
       <Opt name="Tags">
         <button className="btn" onClick={(e) => setTags(at(e))}>
@@ -465,12 +435,10 @@ function Reminders() {
       />
       {prefs.daily && (
         <Opt name="Sent at">
-          <input
-            className="field"
-            type="time"
-            aria-label="Sent at"
-            value={prefs.daily}
-            onChange={(e) => e.target.value && void setPrefs({ daily: e.target.value })}
+          <TimeField
+            label="Sent at"
+            value={parseClock(prefs.daily)}
+            onChange={(m) => void setPrefs({ daily: clockText(m) })}
           />
         </Opt>
       )}
@@ -493,36 +461,30 @@ function Focus() {
   return (
     <>
       <Opt name="Focus" hint="Minutes">
-        <NumberField name="Focus minutes" value={p.work} max={180} set={(work) => set({ work })} />
+        <Stepper label="Focus minutes" value={p.work} max={180} by={5} onChange={(work) => set({ work })} />
       </Opt>
       <Opt name="Short break" hint="Minutes">
-        <NumberField name="Short break minutes" value={p.short} max={60} set={(short) => set({ short })} />
+        <Stepper label="Short break minutes" value={p.short} max={60} onChange={(short) => set({ short })} />
       </Opt>
       <Opt name="Long break" hint="Minutes">
-        <NumberField name="Long break minutes" value={p.long} max={120} set={(long) => set({ long })} />
+        <Stepper label="Long break minutes" value={p.long} max={120} onChange={(long) => set({ long })} />
       </Opt>
       <Opt name="Long break after" hint="Focus rounds">
-        <NumberField
-          name="Rounds before a long break"
+        <Stepper
+          label="Rounds before a long break"
           value={p.every}
           max={12}
-          set={(every) => set({ every })}
+          onChange={(every) => set({ every })}
         />
       </Opt>
       <Check name="Start the next part by itself" on={p.auto} set={(auto) => set({ auto })} />
       <Opt name="Background sound">
-        <select
-          className="field"
-          aria-label="Background sound"
+        <Select
+          label="Background sound"
           value={p.sound}
-          onChange={(e) => set({ sound: e.target.value })}
-        >
-          {SOUNDS.map(([k, n]) => (
-            <option key={k} value={k}>
-              {n}
-            </option>
-          ))}
-        </select>
+          options={SOUNDS}
+          onChange={(sound) => set({ sound })}
+        />
       </Opt>
     </>
   );

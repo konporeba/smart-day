@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
+import { ListFilter } from '@/components/fields';
 import { useData } from '@/data';
 import { addDays, dayKey, dayLabel, fromDay, startDay, startOfWeek } from '@/lib/dates';
 import { db } from '@/lib/db';
@@ -66,20 +67,7 @@ export function Recap() {
     <div className="scroll stack" style={{ alignContent: 'start' }}>
       <div className="row wrap">
         <Seg label="Period" value={range} options={RANGES} onChange={setRange} />
-        <select
-          className="field"
-          style={{ width: 'auto' }}
-          aria-label="List"
-          value={listId}
-          onChange={(e) => setListId(e.target.value)}
-        >
-          <option value="">Every list</option>
-          {[...look.lists.values()].map((l) => (
-            <option key={l.id} value={l.id}>
-              {displayName(l.name)}
-            </option>
-          ))}
-        </select>
+        <ListFilter value={listId} lists={[...look.lists.values()]} onChange={setListId} />
         <label className="row small">
           <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />
           Include open tasks

@@ -9,6 +9,7 @@ import {
   habitDue,
   nextDay,
   reminderMinutes,
+  reminderAmong,
   reminderText,
   splitEnd,
   usualRule,
@@ -122,6 +123,12 @@ describe('repeats', () => {
 });
 
 describe('reminders', () => {
+  it('finds one that is written in another way', () => {
+    const chosen = ['SNOOZE:PT0S', 'TRIGGER:-PT5M', 'PT0S'];
+    expect(reminderAmong(chosen, 0)).toBe('PT0S');
+    expect(reminderAmong(chosen, -5)).toBe('TRIGGER:-PT5M');
+    expect(reminderAmong(chosen, -15)).toBe(reminderText(-15));
+  });
   it('reads every form TickTick exports', () => {
     expect(reminderMinutes('TRIGGER:-PT5M')).toBe(-5);
     expect(reminderMinutes('PT0S')).toBe(0);

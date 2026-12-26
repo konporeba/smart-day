@@ -204,6 +204,9 @@ export function reminderText(minutes: number): string {
   const a = Math.abs(minutes);
   return `${minutes < 0 ? '-' : ''}P${Math.floor(a / 1440)}DT${Math.floor((a % 1440) / 60)}H${a % 60}M0S`;
 }
+/** A reminder this many minutes from the start, the way `chosen` has it if it does: PT0S is P0DT0H0M0S too. */
+export const reminderAmong = (chosen: string[], minutes: number) =>
+  chosen.find((r) => !isSnooze(r) && reminderMinutes(r) === minutes) ?? reminderText(minutes);
 export function describeReminder(trigger: string, allDay: boolean): string {
   const m = reminderMinutes(trigger);
   if (m === null) return trigger;

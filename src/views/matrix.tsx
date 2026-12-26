@@ -28,7 +28,7 @@ import {
   quadrantOf,
   sortTasks,
 } from '@/lib/views';
-import { Modal, type Point, Title, toast } from '@/ui';
+import { Modal, type Point, Seg, Title, toast } from '@/ui';
 
 const TONES = ['q1', 'q2', 'q3', 'q4'];
 /** The smallest change that makes a task fit a quadrant's rule. */
@@ -243,18 +243,18 @@ function RuleEditor({ rule, onChange }: { rule: TaskRule; onChange: (r: TaskRule
   );
   return (
     <div className="stack">
-      <label className="row small">
+      <div className="row small">
         A task must match
-        <select
-          className="field"
-          style={{ width: 'auto' }}
+        <Seg
+          label="A task must match"
           value={rule.match ?? 'all'}
-          onChange={(e) => onChange({ ...rule, match: e.target.value as 'all' })}
-        >
-          <option value="all">every part</option>
-          <option value="any">any part</option>
-        </select>
-      </label>
+          options={[
+            ['all', 'Every part'],
+            ['any', 'Any part'],
+          ]}
+          onChange={(match) => onChange({ ...rule, match })}
+        />
+      </div>
       {chips('Date', DATE_CHOICES, rule.dates, (dates) => onChange({ ...rule, dates }))}
       {chips<Priority>(
         'Priority',

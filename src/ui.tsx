@@ -242,6 +242,7 @@ export function Seg<T extends string>({
       {options.map(([v, name]) => (
         <button
           key={v}
+          type="button"
           className={v === value ? 'on' : ''}
           aria-pressed={v === value}
           onClick={() => onChange(v)}
@@ -272,48 +273,82 @@ export function Switch({
     />
   );
 }
-/** A whole number with a button on each side. */
+/** A number with a button on each side. */
 export function Stepper({
   value,
   onChange,
   label,
   min = 1,
   max = 999,
+  by = 1,
+  decimal,
+  whenDone,
+  autoFocus,
 }: {
   value: number;
   onChange: (n: number) => void;
   label: string;
   min?: number;
   max?: number;
+  /** How much a button adds or takes away. */
+  by?: number;
+  /** Takes parts of a whole too. */
+  decimal?: boolean;
+  /** A typed number counts once the field is left, not at every key. */
+  whenDone?: boolean;
+  autoFocus?: boolean;
 }) {
   // While typing, the field may be empty.
   const [draft, setDraft] = useState<string | null>(null);
-  const set = (n: number) => onChange(Math.max(min, Math.min(max, n)));
+  const set = (n: number) => {
+    const next = Math.max(min, Math.min(max, Number(n.toFixed(3))));
+    if (next !== value) onChange(next);
+  };
+  const done = () => {
+    if (whenDone && draft && !Number.isNaN(Number(draft))) set(Number(draft));
+    setDraft(null);
+  };
   return (
     <span className="stepper">
-      <button type="button" aria-label="Less" disabled={value <= min} onClick={() => set(value - 1)}>
+      <button
+        type="button"
+        aria-label={`${label}: less`}
+        disabled={value <= min}
+        onClick={() => set(value - by)}
+      >
         <Minus size={14} />
       </button>
       <input
-        inputMode="numeric"
+        inputMode={decimal ? 'decimal' : 'numeric'}
+        autoComplete="off"
+        autoFocus={autoFocus}
         aria-label={label}
+        style={{ width: `max(34px, ${String(max).length + (decimal ? 2 : 1)}ch)` }}
         value={draft ?? value}
         onFocus={(e) => e.target.select()}
         onChange={(e) => {
-          const v = e.target.value.replace(/\D/g, '');
+          const v = decimal
+            ? (/\d*\.?\d*/.exec(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))?.[0] ?? '')
+            : e.target.value.replace(/\D/g, '');
           setDraft(v);
-          if (v) set(Number(v));
+          if (!whenDone && /\d/.test(v)) set(Number(v));
         }}
-        onBlur={() => setDraft(null)}
+        onBlur={done}
         onKeyDown={(e) => {
-          const step = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+          if (e.key === 'Enter') done();
+          const step = e.key === 'ArrowUp' ? by : e.key === 'ArrowDown' ? -by : 0;
           if (!step) return;
           e.preventDefault();
           setDraft(null);
           set(value + step);
         }}
       />
-      <button type="button" aria-label="More" disabled={value >= max} onClick={() => set(value + 1)}>
+      <button
+        type="button"
+        aria-label={`${label}: more`}
+        disabled={value >= max}
+        onClick={() => set(value + by)}
+      >
         <Plus size={14} />
       </button>
     </span>
@@ -370,6 +405,20 @@ export const COLORS = [
   '#b98a6b',
   '#98a0b3',
 ];
+/** Hue 0-360, the rest 0-1. */
+const hslHex = (h: number, s: number, l: number) =>
+  `#${[0, 8, 4]
+    .map((n) => {
+      const k = (n + h / 30) % 12;
+      const c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+      return Math.round(c * 255)
+        .toString(16)
+        .padStart(2, '0');
+    })
+    .join('')}`;
+const SHADES = [0.78, 0.67, 0.56, 0.45, 0.34].flatMap((l) =>
+  Array.from({ length: 12 }, (_, i) => hslHex(i * 30, 0.6, l)),
+);
 export function ColorPick({
   value,
   onChange,
@@ -377,8 +426,15 @@ export function ColorPick({
   value: string | null;
   onChange: (c: string | null) => void;
 }) {
+  const [open, setOpen] = useState<Point | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const own = value !== null && !COLORS.includes(value);
+  const close = () => {
+    setOpen(null);
+    setDraft(null);
+  };
   return (
-    <div className="row wrap" role="group" aria-label="Colour">
+    <div className="colors" role="group" aria-label="Colour">
       {[null, ...COLORS].map((c) => (
         <button
           key={c ?? 'none'}
@@ -386,22 +442,61 @@ export function ColorPick({
           aria-label={c ?? 'No colour'}
           aria-pressed={value === c}
           onClick={() => onChange(c)}
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 99,
-            background: c ?? 'transparent',
-            border: `2px solid ${value === c ? 'var(--ink)' : (c ?? 'var(--line)')}`,
-          }}
+          style={{ background: c ?? 'transparent', borderColor: c ?? 'var(--line)' }}
         />
       ))}
-      <input
-        type="color"
+      <button
+        type="button"
+        className={own ? '' : 'any'}
         aria-label="Custom colour"
-        value={value ?? '#0f766e'}
-        onChange={(e) => onChange(e.target.value)}
-        style={{ width: 34, height: 28, padding: 0, border: 0, background: 'none' }}
+        aria-haspopup="dialog"
+        aria-pressed={own}
+        title="Another colour"
+        onClick={(e) => setOpen(at(e))}
+        style={own ? { background: value, borderColor: value } : undefined}
       />
+      {open && (
+        <Popover point={open} onClose={close}>
+          <div className="shades" role="dialog" aria-label="Another colour">
+            <div>
+              {SHADES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={c}
+                  aria-pressed={value === c}
+                  style={{ background: c }}
+                  onClick={() => {
+                    onChange(c);
+                    close();
+                  }}
+                />
+              ))}
+            </div>
+            <label className="row small">
+              Code
+              <input
+                className="field"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="#5b9bf0"
+                value={draft ?? value ?? ''}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  const code = /^#?([\da-f]{6})$/i.exec(e.target.value.trim())?.[1];
+                  if (code) onChange(`#${code.toLowerCase()}`);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  close();
+                }}
+              />
+            </label>
+          </div>
+        </Popover>
+      )}
     </div>
   );
 }

@@ -87,7 +87,10 @@ export function TimeField({
           const step = e.key === 'ArrowUp' ? -SNAP : e.key === 'ArrowDown' ? SNAP : 0;
           if (!step) return;
           e.preventDefault();
-          pick(((value ?? 540 - step) + step + 1440) % 1440);
+          if (value !== null) return pick((value + step + 1440) % 1440);
+          // With no time yet the arrows only look for one; leaving the field or Enter takes it.
+          const near = draft === null ? null : parseClock(draft);
+          setDraft(clockText(near === null ? 540 : (near + step + 1440) % 1440));
         }}
       />
       {open && (

@@ -21,8 +21,11 @@ import { habitStats, nextCheckin } from '@/lib/habits';
 import { describeRule, habitDue, ruleParts, ruleText } from '@/lib/recurrence';
 import { type Change, commit, create, remove, update } from '@/lib/store';
 import type { Checkin, Habit } from '@/lib/types';
-import { at, ColorPick, Empty, Menu, Modal, type Point, Title, toast } from '@/ui';
+import { clockText } from '@/lib/when';
+import { at, ColorPick, Empty, Menu, Modal, type Point, Seg, Stepper, Title, toast } from '@/ui';
+import { DateField, NameModal, Select } from '@/components/fields';
 import { MonthGrid } from '@/components/month-grid';
+import { TimeField } from '@/components/time-field';
 
 const IDEAS: Partial<Habit>[] = [
   { name: 'Drink water', icon: '💧', color: '#5b9bf0', kind: 'amount', goal: 8, unit: 'glasses' },
@@ -53,7 +56,7 @@ export function HabitsPage() {
   const [grid, setGrid] = useState(false);
   const [old, setOld] = useState(false);
   const [ideas, setIdeas] = useState<Point | null>(null);
-  const [amount, setAmount] = useState<Habit | null>(null);
+  const [amount, setAmount] = useState<{ habit: Habit; value: number } | null>(null);
   useEffect(() => {
     document.title = 'Habits · SmartDay';
   }, []);
@@ -100,7 +103,8 @@ export function HabitsPage() {
   };
   const tap = (h: Habit, d: string) => {
     if (d > today) return;
-    if (h.kind === 'amount' && !h.auto_log && h.step >= h.goal && !find(h, d)) setAmount(h);
+    if (h.kind === 'amount' && !h.auto_log && h.step >= h.goal && !find(h, d))
+      setAmount({ habit: h, value: h.goal });
     else void put(h, d, nextCheckin(h, find(h, d)));
   };
   const shown = rows.habits.filter((h) => !!h.archived_at === old);
@@ -333,28 +337,29 @@ export function HabitsPage() {
         />
       )}
       {amount && (
-        <Modal title={amount.name} onClose={() => setAmount(null)}>
+        <Modal title={amount.habit.name} onClose={() => setAmount(null)}>
           <form
             className="stack"
             onSubmit={(e) => {
               e.preventDefault();
-              const value = Number(new FormData(e.currentTarget).get('v'));
-              void put(amount, day, { value, status: value >= amount.goal ? 2 : 0 });
+              const { habit, value } = amount;
+              void put(habit, day, { value, status: value >= habit.goal ? 2 : 0 });
               setAmount(null);
             }}
           >
-            <label className="row">
-              How many {amount.unit}?
-              <input
-                className="field"
-                name="v"
-                type="number"
-                step="any"
+            <div className="row">
+              How many {amount.habit.unit}?
+              <Stepper
+                label="Amount"
+                value={amount.value}
                 min={0}
-                defaultValue={amount.goal}
+                max={99999}
+                by={amount.habit.step}
+                decimal
                 autoFocus
+                onChange={(value) => setAmount({ ...amount, value })}
               />
-            </label>
+            </div>
             <button className="btn main">Save</button>
           </form>
         </Modal>
@@ -456,18 +461,15 @@ function HabitDetail({
             {c?.status === 2 ? 'Clear' : h.kind === 'amount' ? `Add ${h.step} ${h.unit}` : 'Done'}
           </button>
           {h.kind === 'amount' && (
-            <input
-              className="field"
-              style={{ width: 90 }}
-              type="number"
-              step="any"
-              aria-label="Amount"
-              key={`${day}${c?.value}`}
-              defaultValue={c?.value ?? 0}
-              onBlur={(e) => {
-                const value = Number(e.target.value);
-                if (value !== (c?.value ?? 0)) onPut(day, { value, status: value >= h.goal ? 2 : 0 });
-              }}
+            <Stepper
+              label="Amount"
+              value={c?.value ?? 0}
+              min={0}
+              max={99999}
+              by={h.step}
+              decimal
+              whenDone
+              onChange={(value) => onPut(day, { value, status: value >= h.goal ? 2 : 0 })}
             />
           )}
           <button className="btn" onClick={() => onPut(day, { status: 1, value: 0 })}>
@@ -553,6 +555,7 @@ function HabitEditor({
   const [h, setH] = useState<Habit>(() =>
     value.id ? (value as Habit) : build('habits', { start_date: today, sort_order: last + 1024, ...value }),
   );
+  const [naming, setNaming] = useState(false);
   const set = (p: Partial<Habit>) => setH({ ...h, ...p });
   const p = ruleParts(h.repeat_rule);
   const mode = p.TT_TIMES ? 'times' : p.FREQ === 'WEEKLY' ? 'days' : 'every';
@@ -592,65 +595,50 @@ function HabitEditor({
           />
         </div>
         <ColorPick value={h.color} onChange={(color) => set({ color })} />
-        <label className="row">
+        <div className="row">
           How often
-          <select
-            className="field grow"
+          <Select
+            grow
+            label="How often"
             value={mode}
-            onChange={(e) =>
+            options={[
+              ['every', 'Every so many days'],
+              ['days', 'On chosen weekdays'],
+              ['times', 'A number of times a week'],
+            ]}
+            onChange={(x) =>
               set({
                 repeat_rule: {
                   days: 'FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR',
                   every: 'FREQ=DAILY;INTERVAL=1',
                   times: 'FREQ=WEEKLY;TT_TIMES=3',
-                }[e.target.value]!,
+                }[x],
               })
             }
-          >
-            <option value="every">Every so many days</option>
-            <option value="days">On chosen weekdays</option>
-            <option value="times">A number of times a week</option>
-          </select>
-        </label>
+          />
+        </div>
         {mode === 'every' && (
-          <label className="row">
+          <div className="row">
             Every
-            <input
-              className="field"
-              style={{ width: 80 }}
-              type="number"
-              min={1}
+            <Stepper
+              label="Days between"
+              value={Number(p.INTERVAL ?? 1)}
               max={365}
-              value={p.INTERVAL ?? 1}
-              onChange={(e) =>
-                set({
-                  repeat_rule: ruleText({
-                    FREQ: 'DAILY',
-                    INTERVAL: String(Math.max(1, Number(e.target.value) || 1)),
-                  }),
-                })
-              }
+              onChange={(n) => set({ repeat_rule: ruleText({ FREQ: 'DAILY', INTERVAL: String(n) }) })}
             />
             days
-          </label>
+          </div>
         )}
         {mode === 'times' && (
-          <label className="row">
-            <input
-              className="field"
-              style={{ width: 80 }}
-              type="number"
-              min={1}
+          <div className="row">
+            <Stepper
+              label="Times a week"
+              value={Number(p.TT_TIMES)}
               max={7}
-              value={p.TT_TIMES}
-              onChange={(e) =>
-                set({
-                  repeat_rule: `FREQ=WEEKLY;TT_TIMES=${Math.max(1, Math.min(7, Number(e.target.value) || 1))}`,
-                })
-              }
+              onChange={(n) => set({ repeat_rule: `FREQ=WEEKLY;TT_TIMES=${n}` })}
             />
             times a week
-          </label>
+          </div>
         )}
         {mode === 'days' && (
           <div className="row wrap">
@@ -669,30 +657,27 @@ function HabitEditor({
             ))}
           </div>
         )}
-        <label className="row">
+        <div className="row wrap">
           Goal
-          <select
-            className="field grow"
+          <Seg
+            label="Goal"
             value={h.kind}
-            onChange={(e) =>
-              set(e.target.value === 'yesno' ? { kind: 'yesno', goal: 1, step: 1 } : { kind: 'amount' })
-            }
-          >
-            <option value="yesno">Just do it</option>
-            <option value="amount">Reach an amount</option>
-          </select>
-        </label>
+            options={[
+              ['yesno', 'Just do it'],
+              ['amount', 'Reach an amount'],
+            ]}
+            onChange={(kind) => set(kind === 'yesno' ? { kind, goal: 1, step: 1 } : { kind })}
+          />
+        </div>
         {h.kind === 'amount' && (
           <div className="row wrap">
-            <input
-              className="field"
-              style={{ width: 80 }}
-              type="number"
-              min={0.1}
-              step="any"
-              aria-label="Goal"
+            <Stepper
+              label="Goal amount"
               value={h.goal}
-              onChange={(e) => set({ goal: Number(e.target.value) })}
+              min={0.1}
+              max={99999}
+              decimal
+              onChange={(goal) => set({ goal })}
             />
             <input
               className="field"
@@ -701,18 +686,17 @@ function HabitEditor({
               value={h.unit}
               onChange={(e) => set({ unit: e.target.value })}
             />
-            <label className="row small">
+            <div className="row small">
               each tap adds
-              <input
-                className="field"
-                style={{ width: 80 }}
-                type="number"
-                min={0.1}
-                step="any"
+              <Stepper
+                label="Each tap adds"
                 value={h.step}
-                onChange={(e) => set({ step: Number(e.target.value) })}
+                min={0.1}
+                max={99999}
+                decimal
+                onChange={(step) => set({ step })}
               />
-            </label>
+            </div>
           </div>
         )}
         <div className="row wrap">
@@ -728,65 +712,47 @@ function HabitEditor({
               {r} ×
             </button>
           ))}
-          <input
-            className="field"
-            style={{ width: 120 }}
-            type="time"
-            aria-label="Add a reminder"
-            onBlur={(e) => {
-              const v = e.target.value;
-              if (v) {
-                set({ reminders: [...new Set([...h.reminders, v])].sort() });
-                e.target.value = '';
-              }
-            }}
+          <TimeField
+            label="Add a reminder"
+            placeholder="Add"
+            value={null}
+            onChange={(m) => set({ reminders: [...new Set([...h.reminders, clockText(m)])].sort() })}
           />
         </div>
-        <label className="row">
+        <div className="row">
           Part of the day
-          <select
-            className="field grow"
+          <Select
+            grow
+            label="Part of the day"
             value={h.section_id ?? ''}
-            onChange={(e) => {
-              if (e.target.value === '+') {
-                const name = prompt('Name')?.trim();
-                if (name)
-                  void create('habit_sections', { name, sort_order: Date.now() }).then((s) =>
-                    set({ section_id: s.id }),
-                  );
-              } else set({ section_id: e.target.value || null });
-            }}
-          >
-            <option value="">Any time</option>
-            {sections.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-            <option value="+">New…</option>
-          </select>
-        </label>
+            options={[
+              ['', 'Any time'],
+              ...sections.map((s) => [s.id, s.name] as const),
+              ['+', 'New…', <Plus key="+" size={16} />],
+            ]}
+            onChange={(id) => (id === '+' ? setNaming(true) : set({ section_id: id || null }))}
+          />
+        </div>
         <div className="row wrap">
           <label className="row small">
             Start
-            <input
-              className="field"
-              type="date"
-              value={h.start_date ?? ''}
-              onChange={(e) => set({ start_date: e.target.value || null })}
+            <DateField
+              label="Start"
+              value={h.start_date}
+              onChange={(start_date) => set({ start_date })}
+              onClear={() => set({ start_date: null })}
             />
           </label>
-          <label className="row small">
+          <div className="row small">
             Goal days
-            <input
-              className="field"
-              style={{ width: 80 }}
-              type="number"
-              min={0}
+            <Stepper
+              label="Goal days"
               value={h.target_days}
-              onChange={(e) => set({ target_days: Math.max(0, Number(e.target.value) || 0) })}
+              min={0}
+              max={9999}
+              onChange={(target_days) => set({ target_days })}
             />
-          </label>
+          </div>
         </div>
         <input
           className="field"
@@ -797,6 +763,17 @@ function HabitEditor({
         />
         <button className="btn main">Save</button>
       </form>
+      {naming && (
+        <NameModal
+          title="New part of the day"
+          onClose={() => setNaming(false)}
+          onSave={(name) =>
+            void create('habit_sections', { name, sort_order: Date.now() }).then((s) =>
+              setH((now) => ({ ...now, section_id: s.id })),
+            )
+          }
+        />
+      )}
     </Modal>
   );
 }

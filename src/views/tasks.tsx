@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
+import { ListFilter, NameModal } from '@/components/fields';
 import { QuickAdd, presetDay } from '@/components/quick-add';
 import { ListIcon, TagIcon } from '@/components/item-icon';
 import { inScope } from '@/components/scope';
@@ -198,6 +199,8 @@ export function TasksPage() {
   const [opts, setOpts] = useState<Point | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [secMenu, setSecMenu] = useState<{ id: string; point: Point } | null>(null);
+  /** The section being named; a new one has no id. */
+  const [naming, setNaming] = useState<{ id?: string; name?: string } | null>(null);
   const [dragging, setDragging] = useState<Task | null>(null);
   const last = useRef<string | null>(null);
   const [kind, id] = scope.includes('-')
@@ -441,15 +444,14 @@ export function TasksPage() {
       ))}
     </GroupBox>
   ));
-  const newSection = async () => {
-    const name = prompt('Section name')?.trim();
-    if (name)
-      await create('sections', {
-        name,
-        list_id: listId,
-        sort_order: Math.max(0, ...d.sections.map((s) => s.sort_order)) + 1024,
-      });
-  };
+  const saveSection = (name: string) =>
+    naming?.id
+      ? update('sections', naming.id, { name })
+      : create('sections', {
+          name,
+          list_id: listId,
+          sort_order: Math.max(0, ...d.sections.map((s) => s.sort_order)) + 1024,
+        });
   return (
     <DndContext
       sensors={sensors}
@@ -502,7 +504,7 @@ export function TasksPage() {
                 <div className="board">
                   {body}
                   {isList && group === 'section' && (
-                    <button className="btn" style={{ flex: 'none' }} onClick={() => void newSection()}>
+                    <button className="btn" style={{ flex: 'none' }} onClick={() => setNaming({})}>
                       <Plus size={16} />
                       Section
                     </button>
@@ -562,6 +564,14 @@ export function TasksPage() {
         </div>
       )}
       {menu && <TaskMenu tasks={menu.tasks} point={menu.point} onClose={() => setMenu(null)} onOpen={open} />}
+      {naming && (
+        <NameModal
+          title={naming.id ? 'Rename section' : 'New section'}
+          value={naming.name}
+          onSave={(name) => void saveSection(name)}
+          onClose={() => setNaming(null)}
+        />
+      )}
       {secMenu && (
         <Menu
           point={secMenu.point}
@@ -569,11 +579,8 @@ export function TasksPage() {
           items={[
             {
               label: 'Rename…',
-              onPick: () => {
-                const s = d.sections.find((x) => x.id === secMenu.id);
-                const name = prompt('Section name', s?.name)?.trim();
-                if (name) void update('sections', secMenu.id, { name });
-              },
+              onPick: () =>
+                setNaming({ id: secMenu.id, name: d.sections.find((x) => x.id === secMenu.id)?.name }),
             },
             {
               label: 'Move first',
@@ -625,7 +632,7 @@ export function TasksPage() {
               label: prefs.showDetails ? 'Hide notes in rows' : 'Show notes in rows',
               onPick: () => d.setPrefs({ showDetails: !prefs.showDetails }),
             },
-            isList && { label: 'New section…', onPick: () => void newSection() },
+            isList && { label: 'New section…', onPick: () => setNaming({}) },
           ]}
         />
       )}
@@ -683,20 +690,7 @@ function Closed({
   return (
     <div className="scroll">
       <div className="row wrap">
-        <select
-          className="field"
-          style={{ width: 'auto' }}
-          aria-label="List"
-          value={listId}
-          onChange={(e) => setListId(e.target.value)}
-        >
-          <option value="">Every list</option>
-          {lists.map((l) => (
-            <option key={l.id} value={l.id}>
-              {displayName(l.name)}
-            </option>
-          ))}
-        </select>
+        <ListFilter value={listId} lists={lists} onChange={setListId} />
         <span className="grow" />
         {scope === 'trash' && rows.length > 0 && (
           <button className="btn bad" onClick={() => void empty()}>
