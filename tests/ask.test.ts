@@ -253,6 +253,14 @@ describe('taking an answer apart', () => {
     for (const end of ['[', '[[', '[[t1', '[[t1]'])
       expect(pieces(`Look: ${end}`, idFor, true)).toEqual([{ kind: 'text', text: 'Look:' }]);
   });
+  it('shows words in bold as bold while they are still being written', () => {
+    const now = (text: string) => pieces(text, idFor, true).map((p) => p.kind === 'text' && p.text);
+    expect(now('It is **')).toEqual(['It is']);
+    expect(now('It is **Tue')).toEqual(['It is **Tue**']);
+    expect(now('It is **Tuesday*')).toEqual(['It is **Tuesday**']);
+    expect(now('It is **Tuesday**, at')).toEqual(['It is **Tuesday**, at']);
+    expect(pieces('It is **Tue', idFor)).toEqual([{ kind: 'text', text: 'It is **Tue' }]);
+  });
 });
 
 describe('a conversation', async () => {

@@ -1,12 +1,14 @@
 import { Check, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useData } from '@/data';
 import { NoAnswer, TROUBLES } from '@/lib/ask';
 import { guess, keptGuesses, missing, usable } from '@/lib/guesses';
 import type { Plan } from '@/lib/planner';
 import { hear, meaning, type Outcome, type Request } from '@/lib/requests';
 import type { Task } from '@/lib/types';
-import { askInstead, useMedia } from '@/ui';
+import { useMedia } from '@/ui';
+import type { Arrival } from '@/views/ask';
 import { SayBox } from './say-box';
 
 const troubleOf = (e: unknown) => {
@@ -62,6 +64,7 @@ export function PlanWords({
   onTakeBack: (id: string) => void;
 }) {
   const { today, prefs } = useData();
+  const go = useNavigate();
   const small = useMedia('(max-width: 760px)');
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLUListElement>(null);
@@ -109,8 +112,9 @@ export function PlanWords({
                 <button
                   className="link"
                   onClick={() => {
-                    askInstead(reply.question!);
+                    const state: Arrival = { question: reply.question, from: { name: 'Plan', task: null } };
                     close();
+                    go('/ask', { state });
                   }}
                 >
                   Ask this
