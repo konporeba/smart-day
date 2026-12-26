@@ -24,6 +24,7 @@ import { Meters } from '@/components/meters';
 import { OutlookModal, picturesIn } from '@/components/outlook';
 import { Peek, usePeek } from '@/components/peek';
 import { AREAS, PlanRulesForm, setRules, useAreas } from '@/components/plan-rules';
+import { PutOffBit } from '@/components/task-bits';
 import { TaskCard } from '@/components/task-card';
 import { useData } from '@/data';
 import { columns } from '@/lib/calendar';
@@ -359,6 +360,8 @@ function Why({ decision: x, act }: { decision: Decision; act: Act }) {
       <span>
         {displayName(list?.name ?? 'Inbox')} · {x.why}
       </span>
+      {/* The others say it in their reason. */}
+      {['clash', 'hours', 'full'].includes(x.kind) && <PutOffBit task={x.task} />}
       {x.guess !== null && <Length task={x.task} guess={x.guess} act={act} />}
     </div>
   );
@@ -432,6 +435,7 @@ function RestCard({ rest, act }: { rest: Rest[]; act: Act }) {
             onChange={() => act.answer(`time:${r.task.id}`, r.on ? 'no' : 'yes')}
           />
           <Name task={r.task} act={act} />
+          <PutOffBit task={r.task} />
           {r.guess !== null && <Length task={r.task} guess={r.guess} act={act} />}
           <time className={r.on ? '' : 'off'}>{r.when}</time>
         </div>

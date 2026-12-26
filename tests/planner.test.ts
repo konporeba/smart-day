@@ -155,6 +155,29 @@ describe('giving tasks a time', () => {
     ]);
     expect(table(p)).toEqual(['28 8:00-9:00 High', '28 9:00-10:00 Late low', '28 10:00-11:00 Low']);
   });
+  it('lets what was postponed most often choose first, among tasks of one priority', () => {
+    const [once, often, late, high] = [
+      on('Once', 'work', MON, 60, { priority: 3 }),
+      on('Often', 'work', MON, 60, { priority: 3 }),
+      on('Late', 'work', '2026-12-24', 60, { priority: 3 }),
+      on('High', 'work', MON, 60, { priority: 5 }),
+    ];
+    const putOffs = new Map([...slipped(once, 1), ...slipped(often, 4)]);
+    expect(table(plan([once, late, often, high], {}, { putOffs }))).toEqual([
+      '28 8:00-9:00 High',
+      '28 9:00-10:00 Often',
+      '28 10:00-11:00 Once',
+      '28 11:00-12:00 Late',
+    ]);
+  });
+  it('lets the more postponed of two tasks at the same time keep it', () => {
+    const [a, b] = [timed('A', 'work', MON, 9, 60), timed('B', 'work', MON, 9, 60)];
+    expect(table(plan([a, b]))).toEqual(['28 8:00-9:00 B', '28 9:00-10:00 A']);
+    expect(table(plan([a, b], {}, { putOffs: slipped(b, 3) }))).toEqual([
+      '28 8:00-9:00 A',
+      '28 9:00-10:00 B',
+    ]);
+  });
   it('asks how long a task takes when it does not say, and plans with the answer', () => {
     const t = on('Call', 'private', MON, null);
     expect(plan([t]).rest[0]).toMatchObject({ when: 'Mon 17:00', on: true, guess: 30 });

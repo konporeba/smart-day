@@ -3192,6 +3192,10 @@ kbd {
   font-weight: 500;
   padding: 6px 0;
 }
+.why .put-off,
+.rest-row .put-off {
+  font-size: 0.8rem;
+}
 .rest-row time {
   flex: none;
   min-width: 74px;

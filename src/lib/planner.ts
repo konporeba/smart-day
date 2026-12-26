@@ -260,6 +260,8 @@ export function makePlan({
   const minute = now.getHours() * 60 + now.getMinutes();
   const [first, last] = [days[0]!, days.at(-1)!];
   const ahead = [...days, ...Array.from({ length: BEYOND }, (_, i) => addDays(last, i + 1))];
+  /** How often it was postponed to the date it has now. */
+  const slipped = (t: Task) => putOffs.get(t.id)?.now.length ?? 0;
   /** The hours for an area that are still to come. */
   const window = (area: Area, day: string): Hours | null => {
     const h = hoursFor(rules, area, day);
@@ -307,7 +309,7 @@ export function makePlan({
     }
     const day = startDay(t)!;
     const due = lastDay(t)!;
-    const slips = putOffs.get(t.id)?.now.length ?? 0;
+    const slips = slipped(t);
     const was = `Due ${dateText(due, today)}${slips ? `, postponed ${times(slips)}` : ''}`;
     const over = hoursFor(rules, area, today);
     if (late) {
@@ -323,8 +325,10 @@ export function makePlan({
       open.push(item(t, area, day, slips >= RETHINK ? { kind: 'slips', why: was } : {}));
   }
   const there = spread(fixed, first, ahead.at(-1)!);
+  /** Who chooses a time first: what matters most, then what was put off most often. */
   const rank = (a: Item, b: Item) =>
     b.task.priority - a.task.priority ||
+    slipped(b.task) - slipped(a.task) ||
     Number(b.late) - Number(a.late) ||
     a.own.localeCompare(b.own) ||
     a.task.sort_order - b.task.sort_order;
