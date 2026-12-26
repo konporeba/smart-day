@@ -6,7 +6,6 @@ import {
   Leaf,
   ListTodo,
   Moon,
-  PartyPopper,
   Plus,
   RefreshCw,
   Search,
@@ -23,7 +22,8 @@ import { QuickAdd } from './components/quick-add';
 import { ReminderCards } from './components/reminder-cards';
 import { DataProvider, useData } from './data';
 import { toggleScheme, useAppearance } from './lib/appearance-store';
-import { redo, undo } from './lib/store';
+import { takeAside } from './lib/new-task';
+import { commit, redo, undo } from './lib/store';
 import { getSyncState, onSyncState, sync } from './lib/sync';
 import { Asker, isTyping, layersOpen, Modal, toast, Toaster } from './ui';
 import { TasksPage } from './views/tasks';
@@ -32,7 +32,6 @@ const CalendarPage = lazy(async () => ({ default: (await import('./views/calenda
 const MatrixPage = lazy(async () => ({ default: (await import('./views/matrix')).MatrixPage }));
 const HabitsPage = lazy(async () => ({ default: (await import('./views/habits')).HabitsPage }));
 const FocusPage = lazy(async () => ({ default: (await import('./views/focus')).FocusPage }));
-const CountdownsPage = lazy(async () => ({ default: (await import('./views/countdowns')).CountdownsPage }));
 const StatsPage = lazy(async () => ({ default: (await import('./views/stats')).StatsPage }));
 const SettingsPage = lazy(async () => ({ default: (await import('./views/settings')).SettingsPage }));
 export function App() {
@@ -47,7 +46,6 @@ export function App() {
               <Route path="/matrix" element={<MatrixPage />} />
               <Route path="/habits" element={<HabitsPage />} />
               <Route path="/focus" element={<FocusPage />} />
-              <Route path="/countdowns" element={<CountdownsPage />} />
               <Route path="/stats" element={<StatsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<Navigate to="/tasks/today" replace />} />
@@ -63,8 +61,14 @@ export function App() {
   );
 }
 const HOLDS_TASKS = /^\/(tasks|calendar|matrix)/;
+/** The matrix only sorts what is there. */
+const ADDS_TASKS = /^\/(tasks|calendar)/;
 function Shell() {
-  const { prefs } = useData();
+  const { prefs, userId } = useData();
+  useEffect(() => {
+    const left = takeAside(userId);
+    if (left.length) void commit('Added', left).then(() => toast('Added', true));
+  }, [userId]);
   const go = useNavigate();
   const path = useLocation().pathname;
   const [find, setFind] = useState(false);
@@ -79,7 +83,6 @@ function Shell() {
       ['/matrix', 'Matrix', <Grid2x2 key="i" size={21} />, f.matrix],
       ['/habits', 'Habits', <Leaf key="i" size={21} />, f.habits],
       ['/focus', 'Focus', <Hourglass key="i" size={21} />, f.focus],
-      ['/countdowns', 'Big days', <PartyPopper key="i" size={21} />, f.countdowns],
       ['/stats', 'Progress', <TrendingUp key="i" size={21} />, true],
     ] as [string, string, ReactNode, boolean][]
   ).filter((l) => l[3]);
@@ -130,7 +133,6 @@ function Shell() {
             m: '/matrix',
             h: '/habits',
             f: '/focus',
-            d: '/countdowns',
             p: '/stats',
             s: '/settings',
           } as Record<string, string>
@@ -214,7 +216,7 @@ function Shell() {
           {s.phase === 'error' && <span className="dot bad" />}More
         </button>
       </nav>
-      {HOLDS_TASKS.test(path) && (
+      {ADDS_TASKS.test(path) && (
         <button className="fab" aria-label="New task" onClick={() => setAdd(true)}>
           <Plus size={26} />
         </button>

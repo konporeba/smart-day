@@ -69,7 +69,6 @@ const KEYS: [string, string][] = [
   ['G then M', 'Matrix'],
   ['G then H', 'Habits'],
   ['G then F', 'Focus'],
-  ['G then D', 'Big days'],
   ['G then P', 'Progress'],
   ['G then S', 'Settings'],
   ['?', 'This list'],
@@ -219,7 +218,6 @@ function Screens() {
     matrix: 'Matrix',
     habits: 'Habits',
     focus: 'Focus',
-    countdowns: 'Big days',
   };
   return (
     <>
@@ -650,7 +648,7 @@ function DataPart() {
       <h2 style={{ margin: '30px 0 4px' }}>Backup</h2>
       <Opt
         name="Save everything to a file"
-        hint="Tasks, habits, focus, big days and settings. Attached files are listed but not included."
+        hint="Tasks, habits, focus and settings. Attached files are listed but not included."
       >
         <button
           className="btn"

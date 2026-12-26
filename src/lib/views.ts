@@ -1,4 +1,15 @@
-import { addDays, dayLabel, lastDay, isOverdue, startDay, touches } from './dates';
+import {
+  addDays,
+  dayLabel,
+  daysBetween,
+  fromDay,
+  isOverdue,
+  lastDay,
+  startDay,
+  time,
+  toLocal,
+  touches,
+} from './dates';
 import { displayName } from './list-icons';
 import type { TaskRule, List, Priority, Section, Tag, Task } from './types';
 
@@ -67,12 +78,29 @@ export function matchesRule(
   return r.match === 'any' ? tests.some(Boolean) : tests.every(Boolean);
 }
 
-export type Quadrant = { name: string; rule: TaskRule };
+/** A box of the matrix. `hint` says what belongs in it, next to its name. */
+export type Quadrant = { name: string; hint?: string; rule: TaskRule };
 export const DEFAULT_QUADRANTS: Quadrant[] = [
-  { name: 'Do now', rule: { priorities: [5, 3], dates: ['overdue', 'today'] } },
-  { name: 'Plan', rule: { priorities: [5, 3], dates: ['tomorrow', 'later', 'week', 'none'] } },
-  { name: 'Clear quickly', rule: { priorities: [1, 0], dates: ['overdue', 'today'] } },
-  { name: 'Maybe later', rule: { priorities: [1, 0], dates: ['tomorrow', 'later', 'week', 'none'] } },
+  {
+    name: 'Do now',
+    hint: 'Urgent & Important',
+    rule: { priorities: [5, 3], dates: ['overdue', 'today'] },
+  },
+  {
+    name: 'Plan',
+    hint: 'Not Urgent & Important',
+    rule: { priorities: [5, 3], dates: ['tomorrow', 'later', 'week', 'none'] },
+  },
+  {
+    name: 'Clear quickly',
+    hint: 'Urgent & Unimportant',
+    rule: { priorities: [1, 0], dates: ['overdue', 'today'] },
+  },
+  {
+    name: 'Maybe later',
+    hint: 'Not Urgent & Unimportant',
+    rule: { priorities: [1, 0], dates: ['tomorrow', 'later', 'week', 'none'] },
+  },
 ];
 /** A task sits in the first quadrant whose rule it meets. */
 export const quadrantOf = (
@@ -176,6 +204,55 @@ export function groupTasks(
   }
   void now;
   return [...groups.values()];
+}
+
+/** The task that decides where another one belongs: a subtask without a date of its own goes with its parent. */
+export function leader(t: Task, byId: Map<string, Task>): Task {
+  const seen = new Set<string>();
+  while (!t.due_at && t.parent_id && !seen.has(t.id)) {
+    const parent = byId.get(t.parent_id);
+    if (!parent || parent.status !== 0 || parent.kind === 'note') break;
+    seen.add(t.id);
+    t = parent;
+  }
+  return t;
+}
+/** Tasks by how soon they are due, in the few wide steps that suit a small box. Order is kept inside a step. */
+export function horizons(tasks: Task[], today: string, byId = new Map<string, Task>()): Group[] {
+  const named = (word: string, day: string) =>
+    `${word}, ${fromDay(day).toLocaleDateString('en-GB', { weekday: 'short' })}`;
+  const next = addDays(today, 1);
+  const steps: [string, string, (t: Task) => boolean][] = [
+    ['pinned', 'Pinned', (t) => t.pinned],
+    ['none', 'No date', (t) => !t.due_at],
+    ['late', 'Overdue', (t) => lastDay(t)! < today],
+    ['today', named('Today', today), (t) => startDay(t)! <= today],
+    ['tomorrow', named('Tomorrow', next), (t) => startDay(t)! === next],
+    ['week', 'Next 7 days', (t) => startDay(t)! <= addDays(today, 6)],
+    ['later', 'Later', () => true],
+  ];
+  const groups = steps.map(([key, title]): Group => ({
+    key,
+    title,
+    tasks: [],
+    ...(key === 'late' && { tone: 'late' }),
+  }));
+  for (const t of tasks) {
+    const by = leader(t, byId);
+    groups[steps.findIndex(([, , fits]) => fits(by))]!.tasks.push(t);
+  }
+  // Undated tasks are told apart early but shown last.
+  groups.push(...groups.splice(1, 1));
+  return groups.filter((g) => g.tasks.length);
+}
+/** How far away a task is, in the fewest characters: its time today, else the days until it or since it. */
+export function daysAway(t: Task, today: string): string {
+  if (!t.start_at) return '';
+  const from = startDay(t)!;
+  const to = lastDay(t)!;
+  if (to < today) return `${daysBetween(to, today)} D`;
+  if (from > today) return `${daysBetween(today, from)} D`;
+  return t.all_day || from !== to ? 'Today' : time(toLocal(t.start_at, t));
 }
 
 /** Subtasks whose parent is also shown sit under it; the others stand on their own. */

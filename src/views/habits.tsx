@@ -1,52 +1,76 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  Annoyed,
   Archive,
   Ban,
-  Check,
   Flame,
+  Frown,
+  Laugh,
   LayoutGrid,
   Leaf,
   List as ListIcon,
+  Meh,
   MoreHorizontal,
   Pencil,
   Plus,
+  Smile,
   Trash2,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { chime } from '@/components/task-bits';
 import { useData } from '@/data';
 import { addDays, dayLabel, fromDay } from '@/lib/dates';
 import { build, db, stableId } from '@/lib/db';
 import { habitStats, nextCheckin } from '@/lib/habits';
+import { iconFor } from '@/lib/list-icons';
 import { describeRule, habitDue, ruleParts, ruleText } from '@/lib/recurrence';
 import { type Change, commit, create, remove, update } from '@/lib/store';
 import type { Checkin, Habit } from '@/lib/types';
 import { clockText } from '@/lib/when';
-import { ask, at, ColorPick, Empty, Menu, Modal, type Point, Seg, Stepper, Title, toast } from '@/ui';
+import {
+  ask,
+  at,
+  ColorPick,
+  Empty,
+  Menu,
+  Modal,
+  type Point,
+  Popover,
+  Seg,
+  Stepper,
+  Title,
+  toast,
+} from '@/ui';
 import { DateField, NameModal, Select } from '@/components/fields';
+import { cardColumns, CheckIn, HabitCard } from '@/components/habit-card';
+import { HabitIcon, IconPick } from '@/components/item-icon';
 import { MonthGrid } from '@/components/month-grid';
 import { TimeField } from '@/components/time-field';
 
 const IDEAS: Partial<Habit>[] = [
-  { name: 'Drink water', icon: '💧', color: '#5b9bf0', kind: 'amount', goal: 8, unit: 'glasses' },
-  { name: 'Move for 30 minutes', icon: '🏃', color: '#f59a5b' },
-  { name: 'Read', icon: '📖', color: '#9b7cf0', kind: 'amount', goal: 20, step: 5, unit: 'pages' },
-  { name: 'Lights out by 23:00', icon: '🌙', color: '#7b82f0' },
+  { name: 'Drink water', icon: 'droplets', color: '#5b9bf0', kind: 'amount', goal: 8, unit: 'glasses' },
+  { name: 'Move for 30 minutes', icon: 'footprints', color: '#f59a5b' },
+  { name: 'Read', icon: 'bookOpen', color: '#9b7cf0', kind: 'amount', goal: 20, step: 5, unit: 'pages' },
+  { name: 'Lights out by 23:00', icon: 'moon', color: '#7b82f0' },
   {
     name: 'Practise a language',
-    icon: '🗣️',
+    icon: 'languages',
     color: '#3fbf85',
     kind: 'amount',
     goal: 15,
     step: 5,
     unit: 'minutes',
   },
-  { name: 'Tidy for 10 minutes', icon: '🧺', color: '#e8b931' },
-  { name: 'Phone-free evening', icon: '📵', color: '#ec7fb4' },
-  { name: 'Write three lines', icon: '✍️', color: '#b98a6b' },
+  { name: 'Tidy for 10 minutes', icon: 'brush', color: '#e8b931' },
+  { name: 'Phone-free evening', icon: 'phoneOff', color: '#ec7fb4' },
+  { name: 'Write three lines', icon: 'pen', color: '#b98a6b' },
 ];
 const CODES = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
-const FACES = ['😞', '😕', '😐', '🙂', '😄'];
+const FACES = [Frown, Annoyed, Meh, Smile, Laugh];
+const Face = ({ mood, size }: { mood: number; size: number }) => {
+  const Shape = FACES[mood - 1]!;
+  return <Shape size={size} />;
+};
 
 export function HabitsPage() {
   const { today, prefs } = useData();
@@ -57,6 +81,7 @@ export function HabitsPage() {
   const [old, setOld] = useState(false);
   const [ideas, setIdeas] = useState<Point | null>(null);
   const [amount, setAmount] = useState<{ habit: Habit; value: number } | null>(null);
+  const taps = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     document.title = 'Habits · SmartDay';
   }, []);
@@ -103,9 +128,17 @@ export function HabitsPage() {
   };
   const tap = (h: Habit, d: string) => {
     if (d > today) return;
-    if (h.kind === 'amount' && !h.auto_log && h.step >= h.goal && !find(h, d))
-      setAmount({ habit: h, value: h.goal });
-    else void put(h, d, nextCheckin(h, find(h, d)));
+    // Quick taps wait for one another, so that each counts on from what the one before it saved.
+    taps.current = taps.current
+      .catch(() => {})
+      .then(async () => {
+        const c = (await db.rows('habit_checkins').where('habit_id').equals(h.id).toArray()).find(
+          (x) => x.day === d && !x.deleted_at,
+        );
+        if (h.kind === 'amount' && !h.auto_log && h.step >= h.goal && !c)
+          setAmount({ habit: h, value: h.goal });
+        else await put(h, d, nextCheckin(h, c));
+      });
   };
   const shown = rows.habits.filter((h) => !!h.archived_at === old);
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
@@ -125,41 +158,6 @@ export function HabitsPage() {
     })),
   ].filter((g) => g.list.length);
   const picked = rows.habits.find((h) => h.id === sel);
-  const Ring = ({ h, d, size = 30 }: { h: Habit; d: string; size?: number }) => {
-    const c = find(h, d);
-    const part = c?.status === 2 ? 1 : c ? Math.min(1, c.value / (c.goal || 1)) : 0;
-    const color = h.color ?? 'var(--brand)';
-    return (
-      <button
-        aria-label={`${h.name}, ${dayLabel(d, today)}: ${c?.status === 2 ? 'done' : c?.status === 1 ? 'not done' : `${c?.value ?? 0} of ${h.goal}`}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          tap(h, d);
-        }}
-        disabled={d > today}
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size / 2.6,
-          display: 'grid',
-          placeItems: 'center',
-          background:
-            part === 1
-              ? color
-              : `linear-gradient(to top, color-mix(in srgb, ${color} 55%, transparent) ${part * 100}%, var(--sunk) 0)`,
-          color: h.color ? '#151a2d' : 'var(--brand-ink)',
-          opacity: habitDue(h.repeat_rule, h.start_date, d) ? 1 : 0.4,
-          border: d === day ? '2px solid var(--ink)' : '2px solid transparent',
-        }}
-      >
-        {part === 1 ? (
-          <Check size={size / 2} strokeWidth={3} />
-        ) : c?.status === 1 ? (
-          <Ban size={size / 2} color="var(--late)" />
-        ) : null}
-      </button>
-    );
-  };
   return (
     <div className={`habits${picked ? ' open' : ''}`}>
       <div className="page">
@@ -189,25 +187,12 @@ export function HabitsPage() {
           </button>
         </header>
         <div className="scroll">
-          <div className="row" style={{ justifyContent: 'space-between', margin: '4px 0 8px' }}>
+          <div className="week-strip">
             {week.map((d) => {
               const all = due(d);
               const n = all.filter((h) => find(h, d)?.status === 2).length;
               return (
-                <button
-                  key={d}
-                  onClick={() => setDay(d)}
-                  aria-pressed={d === day}
-                  style={{
-                    display: 'grid',
-                    justifyItems: 'center',
-                    gap: 4,
-                    padding: '6px 10px',
-                    borderRadius: 14,
-                    background: d === day ? 'var(--card)' : undefined,
-                    boxShadow: d === day ? 'var(--rest)' : undefined,
-                  }}
-                >
+                <button key={d} onClick={() => setDay(d)} aria-pressed={d === day}>
                   <span className="muted small">
                     {fromDay(d).toLocaleDateString('en-GB', { weekday: 'short' })}
                   </span>
@@ -224,48 +209,35 @@ export function HabitsPage() {
               );
             })}
           </div>
-          {groups.map((g) => (
-            <section key={g.id} className="group">
-              {g.name && (
-                <header>
-                  {g.name} <span className="muted small">{g.list.length}</span>
-                </header>
+          {grid ? (
+            <div className="habit-cards" style={{ ['--cols' as string]: cardColumns(shown.length) }}>
+              {groups.flatMap((g) =>
+                g.list.map((h) => (
+                  <HabitCard
+                    key={h.id}
+                    habit={h}
+                    checkins={byHabit.get(h.id) ?? []}
+                    section={g.id ? g.name : undefined}
+                    day={day}
+                    open={sel === h.id}
+                    onOpen={() => setSel(h.id)}
+                    onTap={(d) => tap(h, d)}
+                  />
+                )),
               )}
-              <div
-                style={
-                  grid
-                    ? {
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-                        gap: 10,
-                      }
-                    : undefined
-                }
-              >
+            </div>
+          ) : (
+            groups.map((g) => (
+              <section key={g.id} className="group">
+                {g.name && (
+                  <header>
+                    {g.name} <span className="muted small">{g.list.length}</span>
+                  </header>
+                )}
                 {g.list.map((h) => {
                   const s = habitStats(h, byHabit.get(h.id) ?? [], today);
                   const c = find(h, day);
-                  return grid ? (
-                    <div
-                      key={h.id}
-                      className="task"
-                      style={{
-                        display: 'grid',
-                        justifyItems: 'center',
-                        textAlign: 'center',
-                        gap: 8,
-                        margin: 0,
-                      }}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setSel(h.id)}
-                    >
-                      <span style={{ fontSize: '1.7rem' }}>{h.icon ?? '🌱'}</span>
-                      <b>{h.name}</b>
-                      <Ring h={h} d={day} size={48} />
-                      <span className="muted small">{s.streak} in a row</span>
-                    </div>
-                  ) : (
+                  return (
                     <div
                       key={h.id}
                       className={`task${sel === h.id ? ' open' : ''}`}
@@ -275,7 +247,7 @@ export function HabitsPage() {
                       onClick={() => setSel(h.id)}
                       style={{ alignItems: 'center' }}
                     >
-                      <span style={{ fontSize: '1.4rem' }}>{h.icon ?? '🌱'}</span>
+                      <HabitIcon habit={h} tile={38} size={19} />
                       <div className="grow">
                         <div className="t">{h.name}</div>
                         <div className="meta">
@@ -291,17 +263,19 @@ export function HabitsPage() {
                           )}
                         </div>
                       </div>
-                      <div className="row days" style={{ gap: 5 }}>
+                      <div className="days">
                         {week.map((d) => (
-                          <Ring key={d} h={h} d={d} />
+                          <span key={d} className={d === day ? 'on' : undefined}>
+                            <CheckIn habit={h} checkin={find(h, d)} day={d} onTap={(x) => tap(h, x)} />
+                          </span>
                         ))}
                       </div>
                     </div>
                   );
                 })}
-              </div>
-            </section>
-          ))}
+              </section>
+            ))
+          )}
           {!shown.length && (
             <Empty
               icon={<Leaf size={40} />}
@@ -332,7 +306,11 @@ export function HabitsPage() {
           items={[
             { label: 'Make my own…', icon: <Plus size={16} />, onPick: () => setEdit({}) },
             'line',
-            ...IDEAS.map((x) => ({ label: `${x.icon} ${x.name}`, onPick: () => setEdit(x) })),
+            ...IDEAS.map((x) => ({
+              label: x.name!,
+              icon: <HabitIcon habit={build('habits', x)} size={16} />,
+              onPick: () => setEdit(x),
+            })),
           ]}
         />
       )}
@@ -420,8 +398,9 @@ function HabitDetail({
         </button>
       </div>
       <div className="body stack" style={{ alignContent: 'start' }}>
-        <h1>
-          {h.icon} <mark>{h.name}</mark>
+        <h1 className="row" style={{ gap: 12 }}>
+          <HabitIcon habit={h} tile={44} size={23} />
+          <mark>{h.name}</mark>
         </h1>
         <p className="muted">
           {describeRule(h.repeat_rule)}
@@ -458,7 +437,11 @@ function HabitDetail({
         <h2>{dayLabel(day, today)}</h2>
         <div className="row wrap">
           <button className={`btn${c?.status === 2 ? '' : ' main'}`} onClick={() => onTap(day)}>
-            {c?.status === 2 ? 'Clear' : h.kind === 'amount' ? `Add ${h.step} ${h.unit}` : 'Done'}
+            {c?.status === 2
+              ? 'Clear'
+              : h.kind === 'amount'
+                ? `Add ${h.step}${h.unit === 'times' ? '' : ` ${h.unit}`}`
+                : 'Done'}
           </button>
           {h.kind === 'amount' && (
             <Stepper
@@ -477,16 +460,16 @@ function HabitDetail({
             Not this time
           </button>
         </div>
-        <div className="row" role="group" aria-label="Mood">
-          {FACES.map((f, i) => (
+        <div className="row" role="group" aria-label="Mood" style={{ gap: 4, marginLeft: -6 }}>
+          {FACES.map((_, i) => (
             <button
-              key={f}
+              key={i}
+              className={`icon-btn${c?.mood === i + 1 ? ' on' : ''}`}
               aria-label={`Mood ${i + 1} of 5`}
               aria-pressed={c?.mood === i + 1}
-              style={{ fontSize: '1.5rem', opacity: c?.mood === i + 1 ? 1 : 0.4 }}
               onClick={() => onPut(day, { mood: c?.mood === i + 1 ? null : i + 1 })}
             >
-              {f}
+              <Face mood={i + 1} size={23} />
             </button>
           ))}
         </div>
@@ -503,8 +486,10 @@ function HabitDetail({
           .sort((a, b) => b.day.localeCompare(a.day))
           .slice(0, 30)
           .map((x) => (
-            <p key={x.id} className="small">
-              <b>{dayLabel(x.day, today)}</b> {x.mood ? FACES[x.mood - 1] : ''} {x.note}
+            <p key={x.id} className="small row" style={{ alignItems: 'start', gap: 6 }}>
+              <b style={{ flex: 'none' }}>{dayLabel(x.day, today)}</b>
+              {x.mood ? <Face mood={x.mood} size={16} /> : null}
+              <span>{x.note}</span>
             </p>
           ))}
       </div>
@@ -561,6 +546,7 @@ function HabitEditor({
     value.id ? (value as Habit) : build('habits', { start_date: today, sort_order: last + 1024, ...value }),
   );
   const [naming, setNaming] = useState(false);
+  const [pick, setPick] = useState<Point | null>(null);
   const set = (p: Partial<Habit>) => setH({ ...h, ...p });
   const p = ruleParts(h.repeat_rule);
   const mode = p.TT_TIMES ? 'times' : p.FREQ === 'WEEKLY' ? 'days' : 'every';
@@ -580,16 +566,15 @@ function HabitEditor({
     <Modal title={value.id ? 'Edit habit' : 'New habit'} onClose={onClose}>
       <form className="stack" onSubmit={save}>
         <div className="row">
-          <input
-            className="field"
-            style={{ width: 62, textAlign: 'center' }}
-            aria-label="Icon (emoji)"
-            value={h.icon ?? ''}
-            placeholder="🌱"
-            onChange={(e) =>
-              set({ icon: [...new Intl.Segmenter().segment(e.target.value)].at(-1)?.segment ?? null })
-            }
-          />
+          <button
+            type="button"
+            className="tile-btn"
+            aria-label="Choose an icon"
+            title="Choose an icon"
+            onClick={(e) => setPick(at(e))}
+          >
+            <HabitIcon habit={h} tile={42} size={21} />
+          </button>
           <input
             className="field grow"
             aria-label="Name"
@@ -768,6 +753,20 @@ function HabitEditor({
         />
         <button className="btn main">Save</button>
       </form>
+      {pick && (
+        <Popover point={pick} onClose={() => setPick(null)}>
+          <div style={{ width: 316 }}>
+            <IconPick
+              value={iconFor(h, 'habit')}
+              color={h.color}
+              onChange={(icon) => {
+                set({ icon });
+                setPick(null);
+              }}
+            />
+          </div>
+        </Popover>
+      )}
       {naming && (
         <NameModal
           title="New part of the day"

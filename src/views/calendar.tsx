@@ -2,7 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Repeat, SlidersHorizontal } from 'lucide-react';
 import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Select } from '@/components/fields';
+import { HabitIcon } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
+import { TaskCard, useDraftTask } from '@/components/task-card';
 import { QuickAdd, presetDay } from '@/components/quick-add';
 import { Meta, pColor, TaskMenu, Tick } from '@/components/task-bits';
 import { useData } from '@/data';
@@ -24,7 +26,7 @@ import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { habitDue } from '@/lib/recurrence';
 import { update } from '@/lib/store';
-import type { Task } from '@/lib/types';
+import type { Habit, Task } from '@/lib/types';
 import { at, Menu, Modal, type Point, Title, toast, useMedia } from '@/ui';
 
 const VIEWS: [string, string][] = [
@@ -113,7 +115,14 @@ export function CalendarPage() {
       ),
     [d.tasks, done, hide],
   );
-  const { blocks, bars } = useMemo(() => spread(tasks, from, to), [tasks, from, to]);
+  const { draft, drawn, begin, end } = useDraftTask();
+  const planned = useMemo(() => spread(tasks, from, to), [tasks, from, to]);
+  /** With the new task that is being written. */
+  const { blocks, bars } = useMemo(() => {
+    if (!drawn) return planned;
+    const own = spread([{ ...drawn, title: drawn.title || 'New task' }], from, to);
+    return { blocks: [...planned.blocks, ...own.blocks], bars: [...planned.bars, ...own.bars] };
+  }, [planned, drawn, from, to]);
   const days = Array.from({ length: count }, (_, i) => addDays(from, i));
   const title =
     view === 'year'
@@ -123,28 +132,38 @@ export function CalendarPage() {
           phone ? { month: 'short' } : { month: 'long', year: 'numeric' },
         );
   const open = (id: string | null, key?: string) => {
+    end();
     setSpot(key ?? null);
-    peek(id);
+    if (id !== peeked) peek(id);
   };
-  const shown = [...blocks, ...bars].filter((b) => b.task.id === peeked);
+  const cardId = draft?.task.id ?? peeked;
+  const shown = [...blocks, ...bars].filter((b) => b.task.id === cardId);
   const chosen = (shown.find((b) => b.key === spot) ?? shown.find((b) => !b.ghost))?.key;
-  // The panel takes the other side when it would cover the task it shows.
-  const [left, setLeft] = useState(false);
-  const placed = useRef('');
+  /** The card beside a task. It stays there while the task's date is changed in it. */
+  const [point, setPoint] = useState<Point>({ x: 0, y: 0 });
+  const placed = useRef({ card: '', block: false });
+  const press = useRef({ x: innerWidth / 2 - 200, y: 120 });
+  useEffect(() => {
+    const down = (e: globalThis.PointerEvent) => (press.current = { x: e.clientX, y: e.clientY });
+    addEventListener('pointerdown', down, true);
+    return () => removeEventListener('pointerdown', down, true);
+  }, []);
   useLayoutEffect(() => {
-    const now = peeked ? `${peeked} ${spot}` : '';
-    if (!now) setLeft(false);
-    if (placed.current === now || (now && !chosen)) return;
-    placed.current = now;
-    const r = chosen && document.querySelector(`[data-key="${CSS.escape(chosen)}"]`)?.getBoundingClientRect();
-    if (!r) return;
-    const mid = r.left + r.width / 2;
-    setLeft((was) => mid > (was ? 560 : innerWidth - 480));
-  }, [peeked, spot, chosen]);
+    const was = placed.current;
+    const now = cardId ? `${cardId} ${spot}` : '';
+    if (was.card === now && (was.block || !chosen)) return;
+    placed.current = { card: now, block: !!chosen };
+    if (now) setPoint(besideBlock(chosen, press.current));
+  }, [cardId, spot, chosen]);
   const act: Act = {
     open,
     onMenu: (b, point) => setMenu({ task: b.task, point, key: b.key }),
-    onAdd: setAdding,
+    onAdd: phone
+      ? setAdding
+      : (preset) => {
+          setSpot(null);
+          begin(preset);
+        },
     lit: menu?.key ?? chosen,
   };
   return (
@@ -244,11 +263,37 @@ export function CalendarPage() {
           ]}
         />
       )}
-      <Peek onPick={open} left={left} />
+      {phone ? (
+        <Peek />
+      ) : (
+        cardId && (
+          <TaskCard id={cardId} draft={draft} point={point} onClose={() => open(null)} onOpen={open} />
+        )
+      )}
     </>
   );
 }
-type Extra = { key: string; day: string; from: number; to: number; title: string; color: string };
+/** Next to a task's block, or, when the block is as wide as the page, under it where it was clicked. */
+function besideBlock(key: string | undefined, press: { x: number; y: number }): Point {
+  const parts = key ? [...document.querySelectorAll(`[data-key="${CSS.escape(key)}"]`)] : [];
+  const holds = (r: DOMRect) =>
+    press.x >= r.left && press.x <= r.right && press.y >= r.top && press.y <= r.bottom;
+  const el = parts.find((x) => holds(x.getBoundingClientRect())) ?? parts[0];
+  if (!el) return { x: press.x + 12, y: press.y - 20, flip: press.x - 12 };
+  el.scrollIntoView({ block: 'nearest' });
+  const r = el.getBoundingClientRect();
+  if (innerWidth - r.right > 420 || r.left > 420) return { x: r.right + 8, y: r.top, flip: r.left - 8 };
+  return { x: Math.max(r.left, (holds(r) ? press.x : 0) - 200), y: r.bottom + 8, above: r.top - 8 };
+}
+type Extra = {
+  key: string;
+  day: string;
+  from: number;
+  to: number;
+  title: string;
+  color: string;
+  habit?: Habit;
+};
 function useExtras(from: string, to: string): Extra[] {
   const { prefs } = useData();
   const { showHabits, showFocus } = prefs.calendar;
@@ -286,7 +331,8 @@ function useExtras(from: string, to: string): Extra[] {
                     day: x,
                     from: m,
                     to: m + 20,
-                    title: `${h.icon ?? ''} ${h.name}`,
+                    title: h.name,
+                    habit: h,
                     color: h.color ?? 'var(--brand)',
                   });
                 }
@@ -540,7 +586,6 @@ function Grid({
           paddingRight: 8,
           paddingBottom: 4,
           overflow: 'hidden',
-          scrollbarGutter: 'stable',
           flex: 'none',
         }}
       >
@@ -575,7 +620,7 @@ function Grid({
           </div>
         </div>
       </div>
-      <div ref={box} style={{ flex: 1, overflowY: 'auto', paddingBottom: 90, scrollbarGutter: 'stable' }}>
+      <div ref={box} style={{ flex: 1, overflowY: 'auto', paddingBottom: 90 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '48px minmax(0, 1fr)', paddingRight: 8 }}>
           <div>
             {Array.from({ length: h1 - h0 }, (_, i) => (
@@ -641,7 +686,7 @@ function Grid({
                           pointerEvents: 'none',
                         }}
                       >
-                        {x.title}
+                        {x.habit && <HabitIcon habit={x.habit} size={11} />} {x.title}
                       </div>
                     ))}
                   {mine.map((b) => {

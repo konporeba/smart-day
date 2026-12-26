@@ -17,7 +17,6 @@ const STORES: Record<TableName, string> = {
   habits: 'id',
   habit_checkins: 'id, habit_id, day',
   focus_sessions: 'id, start_at, task_id',
-  countdowns: 'id',
   preferences: 'id',
 };
 export const TABLES = Object.keys(STORES) as TableName[];
@@ -27,9 +26,25 @@ export class SmartDayDB extends Dexie {
   meta!: Table<{ key: string; value: unknown }, string>;
   constructor(name = 'smartday') {
     super(name);
-    this.version(1).stores({ ...STORES, filters: 'id', outbox: '++seq, [table+id]', meta: 'key' });
+    this.version(1).stores({
+      ...STORES,
+      filters: 'id',
+      countdowns: 'id',
+      outbox: '++seq, [table+id]',
+      meta: 'key',
+    });
     // Saved filters were removed from the app.
     this.version(2).stores({ filters: null });
+    // So were big days. A change to one that was never sent would hold up every later one.
+    this.version(3)
+      .stores({ countdowns: null })
+      .upgrade(async (tx) => {
+        await tx
+          .table('outbox')
+          .filter((e: { table: string }) => e.table === 'countdowns')
+          .delete();
+        await tx.table('meta').delete('cursor:countdowns');
+      });
   }
   rows<T extends TableName>(name: T): Table<Tables[T], string> {
     return this.table(name);
@@ -160,22 +175,6 @@ const DEFAULTS: { [T in TableName]: () => Omit<Tables[T], 'id'> } = {
     title: '',
     note: '',
     manual: false,
-  }),
-  countdowns: () => ({
-    ...base(),
-    name: '',
-    kind: 'countdown',
-    day: '',
-    ignore_year: false,
-    show_age: false,
-    repeat_rule: null,
-    reminders: [],
-    note: '',
-    icon: null,
-    color: null,
-    pinned: false,
-    archived_at: null,
-    sort_order: 0,
   }),
   preferences: () => ({ ...base(), data: {} }),
 };

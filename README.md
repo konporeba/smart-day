@@ -1,6 +1,6 @@
 # SmartDay
 
-A personal day planner: tasks, calendar, priority matrix, habits, focus timer and countdowns in one app. It runs in the browser on a computer or a phone, works offline, and syncs between devices.
+A personal day planner: tasks, calendar, priority matrix, habits, focus timer and progress in one app. It runs in the browser on a computer or a phone, works offline, and syncs between devices.
 
 Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved email addresses.
 
@@ -8,9 +8,10 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 
 - **Tasks:** lists, folders, sections, tags (nested), subtasks, checklists, rich text notes (type / for headings, lists, check items and quotes), priorities, progress, comments, files, templates, history, Trash and undo. List, board and timeline views. Dates can be typed in English or Polish ("tomorrow 9:15", "jutro o 15").
 - **Repeats and reminders:** daily to yearly rules, workdays, chosen dates, repeat after completion, several reminders per task, snooze, push notifications when the app is closed.
-- **Calendar:** day, 3 days, week, month, year and agenda. Drag to move or resize.
+- **Calendar:** day, 3 days, week, month, year and agenda. Drag to move or resize. Click a free time to write a new task right there, or a task to open it in a card beside it.
 - **Planning a time:** a task's date opens right below it. Under Duration, the rest of that day is shown beside the fields: drag the task to a free time, or pull its ends to change the length.
-- **Matrix, habits, focus, big days, progress, recap.**
+- **Matrix:** four boxes by urgency and importance, each with its tasks on one line under Overdue, Today, Tomorrow, Next 7 days and Later. Groups fold, and a task dragged to another box takes on what that box asks for. The boxes only sort; new tasks are written elsewhere, or anywhere with N.
+- **Habits, focus, progress, recap:** habits as a list of the week or as cards with their last months, and charts of what was done, by priority, list, tag and day of the year.
 - **Light and dark:** light from 07:00 and dark from 19:00 by default. Change the times, or choose always light, always dark or the device's own setting, under Settings, Look. The sun and moon button switches until the next scheduled change. Each device keeps its own choice.
 - **Import and backup:** imports a TickTick backup; saves and restores everything as one file; exports tasks as CSV.
 
@@ -33,7 +34,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 | Light and dark by time of day | `src/lib/appearance.ts`; `public/theme.js` repeats the rule for the first paint |
 | Icons for lists and tags | `src/lib/list-icons.ts`, `src/components/item-icon.tsx` |
 
-Lists and tags show an interface icon: the one picked in their editor, else one guessed from an emoji or a word in the name. Stored names and emoji are left as they are, because a later TickTick import finds lists and tags by them.
+Lists, tags and habits show an interface icon: the one picked in their editor, else one guessed from an emoji or a word in the name. Stored names and emoji are left as they are, because a later TickTick import finds lists and tags by them.
 
 Every change is saved on the device first, then sent to Supabase. When two devices change the same task, each field keeps its latest value. All rows are private to their owner through row-level security.
 
@@ -65,7 +66,7 @@ Every merge to `main` is built and published by Cloudflare. The connection is se
 
 Other branches get a preview at an address of their own through `npx wrangler preview`, which needs the `previews` block in `wrangler.jsonc`. A preview works with the same Supabase project as the live app, so changes made there after signing in are real.
 
-Apply new files in `supabase/migrations/` to the database before merging: an app that sends a column the database does not have cannot sync.
+Apply new files in `supabase/migrations/` to the database before merging: an app that sends a column the database does not have cannot sync. A file that drops something goes the other way round: first the new app and the new `remind` function, then the file, because the ones before still read what it removes.
 
 To publish by hand from a computer that is signed in to Cloudflare:
 

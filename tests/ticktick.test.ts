@@ -188,7 +188,7 @@ describe('the plan', () => {
       p.changes.filter((c) => c.table === 'sections').map((c) => (c.patch as { name: string }).name),
     ).toEqual(['Now', 'Later']);
   });
-  it('adds habits, check-ins, focus, big days, templates and settings', () => {
+  it('adds habits, check-ins, focus, templates and settings', () => {
     const p = plan(
       text,
       readExtras(
@@ -286,11 +286,8 @@ describe('the plan', () => {
       pause_seconds: 600,
       task_id: tasks(p)[0]!.id,
     });
-    expect(row('countdowns')).toMatchObject({
-      kind: 'anniversary',
-      day: '2025-06-17',
-      reminders: ['-P6DT15H0M0S'],
-    });
+    // An older file may still hold big days; they are left out.
+    expect(p.changes.some((c) => (c.table as string) === 'countdowns')).toBe(false);
     expect(p.prefs).toMatchObject({
       theme: 'dark',
       defaultList: row('lists').id,

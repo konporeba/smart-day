@@ -1,9 +1,8 @@
-import { occurrence, years } from './bigdays';
 import { addDays, daysBetween, isoWeek } from './dates';
 import { endsAt, type Run } from './focus';
 import type { Notice } from './notices';
 import { habitDue, reminderMinutes, reminderText, ruleParts } from './recurrence';
-import type { Checkin, Countdown, Habit, Task } from './types';
+import type { Checkin, Habit, Task } from './types';
 
 // Shared by the app and the server, so every time zone is named: nothing here reads the machine's own.
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -99,12 +98,8 @@ export type Watched = {
     | 'kind'
     | 'priority'
   >[];
-  habits: Pick<Habit, 'id' | 'name' | 'icon' | 'quote' | 'reminders' | 'repeat_rule' | 'start_date'>[];
+  habits: Pick<Habit, 'id' | 'name' | 'quote' | 'reminders' | 'repeat_rule' | 'start_date'>[];
   checkins: Pick<Checkin, 'habit_id' | 'day' | 'status'>[];
-  countdowns: Pick<
-    Countdown,
-    'id' | 'name' | 'icon' | 'kind' | 'day' | 'ignore_year' | 'show_age' | 'repeat_rule' | 'reminders'
-  >[];
   run: Run | null;
   daily: string | null;
   habitNudges: boolean;
@@ -170,29 +165,12 @@ export function due(w: Watched, from: number, to: number): Notice[] {
             continue;
           out.push({
             at,
-            title: `${h.icon ?? '🌱'} ${h.name}`,
+            title: h.name,
             body: h.quote || 'Time for your habit',
             tag: `habit-${h.id}-${day}`,
             url: '/habits',
           });
         }
-  for (const c of w.countdowns)
-    for (const r of c.reminders) {
-      const m = reminderMinutes(r);
-      if (m === null) continue;
-      const day = occurrence(c, today);
-      const at = instant(day, m, w.zone);
-      if (!hit(at)) continue;
-      const n = daysBetween(dayIn(at, w.zone), day);
-      const age = c.kind === 'birthday' && c.show_age ? years(c, today) : null;
-      out.push({
-        at,
-        title: `${c.icon ?? '🎉'} ${c.name}`,
-        body: `${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`}${age ? `, turns ${age}` : ''}`,
-        tag: `day-${c.id}`,
-        url: '/countdowns',
-      });
-    }
   if (w.daily)
     for (const day of about) {
       const at = instant(day, toMinutes(w.daily), w.zone);

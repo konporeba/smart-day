@@ -77,15 +77,25 @@ export const averagePerDay = (total: number, s: Span, today: string) => {
   const last = s.to < today ? s.to : today;
   return last < s.from ? 0 : total / (daysBetween(s.from, last) + 1);
 };
-/** Points for finished work, and the level they add up to. Each level asks for a little more than the last. */
-export function level(
-  tasks: number,
-  checkins: number,
-  focusHours: number,
-): { points: number; level: number; from: number; to: number } {
-  const points = Math.round(tasks + checkins + focusHours * 2);
-  const at = (n: number) => 50 * n * (n - 1);
-  let n = 1;
-  while (at(n + 1) <= points) n += 1;
-  return { points, level: n, from: at(n), to: at(n + 1) };
+/** What stands out in a year of finished tasks: how many, on how many days, the fullest day and the longest run. */
+export function yearFacts(
+  counts: Map<string, number>,
+  year: string,
+  today: string,
+): { total: number; days: number; best: string | null; run: number } {
+  let total = 0;
+  let days = 0;
+  let best: string | null = null;
+  let run = 0;
+  let longest = 0;
+  for (let d = `${year}-01-01`; d <= today && d.startsWith(year); d = addDays(d, 1)) {
+    const n = counts.get(d) ?? 0;
+    run = n ? run + 1 : 0;
+    longest = Math.max(longest, run);
+    if (!n) continue;
+    total += n;
+    days += 1;
+    if (!best || n > counts.get(best)!) best = d;
+  }
+  return { total, days, best, run: longest };
 }

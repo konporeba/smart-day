@@ -148,9 +148,12 @@ body::after {
     radial-gradient(260px 220px at 100% 0, #000 20%, transparent 75%),
     radial-gradient(240px 200px at var(--rail) 100%, #000c 20%, transparent 75%);
 }
+/* Everything scrolls, and nothing shows a bar for it. */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--soft) 40%, transparent) transparent;
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
 }
 ::selection {
   background: var(--marker);
@@ -264,7 +267,6 @@ mark {
   padding: 14px 0 12px;
   border-right: 1px solid var(--line);
   overflow-y: auto;
-  scrollbar-width: none;
 }
 .rail img,
 .signin img {
@@ -792,6 +794,12 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   border: 1px solid var(--line);
   border-radius: 14px;
 }
+.pop > .icon-pick {
+  /* The pop-up is its frame already. */
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
 .icon-pick button {
   aspect-ratio: 1;
   display: grid;
@@ -852,13 +860,9 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   background: color-mix(in srgb, var(--card) 62%, transparent);
   border-right: 1px solid var(--line);
   overflow-y: auto;
-  scrollbar-width: none;
   padding: 14px 10px 72px;
 }
 /* Safari before 18.2. */
-.side::-webkit-scrollbar {
-  display: none;
-}
 .side a {
   display: flex;
   align-items: center;
@@ -1071,6 +1075,21 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 }
 .detail textarea.title {
   padding: 0;
+}
+.habits .detail textarea.field {
+  min-height: 74px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.habits .detail textarea.field:focus {
+  border-color: var(--brand);
+}
+.name-row {
+  align-items: start;
+}
+.name-row .icon-btn {
+  /* Level with the first line, and under the flag. */
+  margin: -4px -6px -6px 0;
 }
 .detail .head .chip {
   min-width: 0;
@@ -1806,7 +1825,8 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   display: flex;
   gap: 12px;
   align-items: center;
-  z-index: 80;
+  /* Over windows, under pop-ups: it must not cover their buttons. */
+  z-index: 58;
   box-shadow: var(--shadow);
   max-width: 92vw;
 }
@@ -2052,8 +2072,80 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   z-index: 40;
   box-shadow: var(--shadow);
 }
-.peek.left {
-  inset: 0 auto 0 var(--rail);
+/* A task on the calendar, beside its place. */
+.card {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  width: min(400px, calc(100vw - 16px));
+  max-height: min(620px, calc(100dvh - 16px));
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.card .detail {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+}
+.card .detail > .head {
+  gap: 10px;
+  padding: 9px 12px 9px 18px;
+}
+.card .detail > .head:last-child {
+  padding-block: 4px 9px;
+}
+.card .sep {
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+}
+.card :is(.when-text, .in-list) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+.card :is(.when-text, .in-list):hover {
+  background: var(--sunk);
+}
+.card .when-text {
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.card .when-text.late {
+  color: var(--late);
+}
+.card .when-text svg {
+  flex: none;
+}
+.card .when-text svg + svg,
+.card .when-text .extra {
+  color: var(--soft);
+}
+.card .detail .body {
+  padding: 14px 18px 12px;
+  gap: 8px;
+}
+.card .detail textarea.title {
+  flex: 1;
+  font-size: 1.2rem;
+}
+.card .notes {
+  min-height: 74px;
+}
+.card .chip.add {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--brand);
 }
 .peek .detail {
   height: 100%;
@@ -2066,6 +2158,244 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   gap: 12px;
   padding: 0 20px 20px;
 }
+.matrix > section {
+  container: box / inline-size;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 6px 0;
+  background: color-mix(in srgb, var(--q-soft) 38%, var(--card));
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--rest);
+  overflow: hidden;
+}
+.matrix > section.over {
+  border-color: var(--brand);
+  box-shadow: var(--ring);
+}
+.matrix header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 4px 6px 10px;
+  color: var(--q);
+}
+.matrix .numeral {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 99px;
+  font: 700 0.68rem/1 var(--mono);
+  letter-spacing: -0.06em;
+  background: var(--q);
+  color: var(--card);
+}
+.matrix .names {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 9px;
+}
+.matrix header .hint {
+  font-size: 0.88rem;
+  font-weight: 550;
+  opacity: 0.85;
+}
+.matrix header .chip {
+  flex: none;
+  background: var(--q-soft);
+}
+.matrix .rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+.matrix .rows > p {
+  padding: 8px 12px;
+}
+.step + .step {
+  margin-top: 8px;
+}
+.step > button {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 6px;
+  text-align: left;
+  font-size: 0.9rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--q-soft) 38%, var(--card));
+}
+.step > button .muted {
+  margin-left: 3px;
+  font-weight: 500;
+}
+.step > button svg,
+.line .turn svg {
+  color: var(--soft);
+  transition: rotate 0.14s;
+}
+:is(.step > button, .line .turn)[aria-expanded='true'] > svg {
+  rotate: 90deg;
+}
+/* One task on one line. */
+.line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding-right: 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.line.under {
+  padding-left: 22px;
+}
+.line::after {
+  /* A hairline from the name to the end. */
+  content: '';
+  position: absolute;
+  inset: auto 10px 0 56px;
+  height: 1px;
+  background: var(--line);
+}
+.line:hover {
+  background: color-mix(in srgb, var(--q) 9%, transparent);
+}
+.line.away {
+  opacity: 0.35;
+}
+.line .turn {
+  flex: none;
+  width: 18px;
+  height: 26px;
+  margin-right: -6px;
+  display: grid;
+  place-items: center end;
+}
+.line .tick {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.line .tick svg {
+  width: 11px;
+}
+.line .name {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 550;
+}
+.line .name svg {
+  margin-right: 5px;
+  vertical-align: -1px;
+  color: var(--brand);
+}
+.line :is(.tags, .list, .signs) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--soft);
+}
+.line .chip {
+  padding: 2px 8px;
+  font-size: 0.76rem;
+}
+.line .list {
+  width: 92px;
+  font-size: 0.74rem;
+}
+.line .list svg {
+  flex: none;
+}
+.line .signs {
+  /* Room for two, so that the lists stand in one column. */
+  min-width: 30px;
+  justify-content: flex-end;
+}
+.line .pie {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: conic-gradient(currentColor calc(var(--part) * 1turn), transparent 0);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.line .due {
+  flex: none;
+  width: 42px;
+  text-align: right;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--brand);
+}
+.line .due.late {
+  color: var(--late);
+}
+.line.held {
+  width: min(360px, 80vw);
+  padding: 0 14px;
+  background: var(--card);
+  border: 1px solid var(--brand);
+  box-shadow: var(--shadow);
+  cursor: grabbing;
+}
+.line.held::after {
+  display: none;
+}
+@container box (max-width: 640px) {
+  .line .list {
+    width: auto;
+  }
+  .line .signs {
+    min-width: 0;
+  }
+  .line .signs:empty {
+    display: none;
+  }
+  .line .list .clip {
+    display: none;
+  }
+}
+@container box (max-width: 520px) {
+  /* Tags shrink to their icons. */
+  .line .chip {
+    padding: 4px;
+    gap: 0;
+    font-size: 0;
+  }
+  .line .chip:not(:has(svg)) {
+    font-size: 0.7rem;
+    padding: 1px 5px;
+  }
+}
+@container box (max-width: 430px) {
+  .line {
+    gap: 7px;
+  }
+  .line .signs {
+    display: none;
+  }
+  .matrix .names {
+    flex-direction: column;
+  }
+  .matrix header .hint {
+    font-size: 0.8rem;
+  }
+}
 .bars button {
   pointer-events: auto;
 }
@@ -2077,12 +2407,192 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .habits.open {
   grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr);
 }
+.habit-tile {
+  flex: none;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 30%;
+  color: color-mix(in srgb, var(--c) 82%, var(--ink));
+  background: color-mix(in srgb, var(--c) 17%, var(--card));
+}
+.tile-btn {
+  flex: none;
+  border-radius: 13px;
+}
+.tile-btn:hover {
+  box-shadow: 0 0 0 2px var(--line);
+}
+/* One day of a habit: a ring that fills with the count, a full disc when done. */
+.check-in {
+  --track: color-mix(in srgb, var(--c) 20%, var(--sunk));
+  position: relative;
+  flex: none;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: conic-gradient(var(--c) calc(var(--part) * 1turn), var(--track) 0);
+  transition: scale 0.14s;
+}
+.check-in::before {
+  content: '';
+  position: absolute;
+  inset: 11%;
+  border-radius: 50%;
+  background: var(--card);
+}
+.check-in > * {
+  position: relative;
+}
+.check-in.full {
+  background: var(--c);
+  /* The habit colours are all light enough for dark marks. */
+  color: #151a2d;
+}
+.check-in.full::before {
+  display: none;
+}
+.check-in.off {
+  opacity: 0.45;
+}
+.check-in .hint {
+  color: var(--soft);
+  opacity: 0;
+}
+.check-in .skipped {
+  color: var(--late);
+}
+.check-in:hover:not(:disabled) .hint {
+  opacity: 1;
+}
+.check-in:active:not(:disabled) {
+  scale: 0.93;
+}
+.habits .days {
+  display: flex;
+  gap: 1px;
+}
+.habits .days > span {
+  padding: 5px;
+  border-radius: 12px;
+}
+.habits .days > .on {
+  background: var(--sunk);
+}
+.habits .scroll:has(> .habit-cards) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 20px;
+}
+/* Cards share the page: every row is as wide as the page, and the rows fill its height. */
+.habit-cards {
+  --gap: 12px;
+  flex: 1 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  margin-top: 6px;
+}
+.habit-card {
+  flex: 1 1 max(280px, calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols) - 1px));
+  min-width: 0;
+  max-height: 460px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 13px;
+  padding: 15px 16px 13px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--rest);
+  cursor: pointer;
+  transition: border-color 0.14s;
+}
+.habit-card:hover {
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
+}
+.habit-card.open {
+  border-color: var(--brand);
+}
+.habit-card > .row > .grow {
+  min-width: 0;
+}
+.habit-card .clip {
+  display: block;
+}
+.habit-card .now {
+  gap: 14px;
+}
+.habit-card .now b {
+  font-size: 1.15rem;
+  letter-spacing: -0.015em;
+}
+.history {
+  /* Squares where there is room, flatter in a low window. */
+  flex: 1 1 82px;
+  min-height: 82px;
+  max-height: 146px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+}
+.history i {
+  border-radius: 4px;
+  background: var(--sunk);
+}
+.history .now {
+  box-shadow: 0 0 0 1.5px var(--soft);
+}
+.habit-card .facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.habit-card .facts > span {
+  display: grid;
+}
+.week-strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+.week-strip button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 14px;
+}
+.week-strip button[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow: var(--rest);
+}
 @media (max-width: 760px) {
   .matrix {
     padding: 0 10px 100px;
     gap: 8px;
-    grid-template: repeat(4, minmax(200px, auto)) / minmax(0, 1fr);
+    /* The page scrolls, not each box. */
+    grid-template: repeat(4, max-content) / minmax(0, 1fr);
     overflow-y: auto;
+  }
+  .matrix > section,
+  .matrix .rows {
+    flex: none;
+    overflow: visible;
+  }
+  .step > button {
+    /* The page's background would show behind it on its way over the header. */
+    position: static;
+  }
+  .history {
+    flex-basis: 146px;
   }
   .peek {
     padding-top: env(safe-area-inset-top);
@@ -2090,6 +2600,12 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   }
   .habits.open {
     grid-template-columns: 1fr;
+  }
+  .week-strip button {
+    /* Seven that fit any phone. */
+    flex: 1;
+    min-width: 0;
+    padding-inline: 0;
   }
   .habits .detail {
     position: fixed;
@@ -2125,8 +2641,171 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 }
 .charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 14px;
+}
+.charts > .panel {
+  grid-column: span var(--span);
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 1180px) {
+  /* Two in a row; the one that is left over takes a row of its own. */
+  .charts > .panel {
+    grid-column: span 6;
+  }
+  .charts > .panel[style*='12'] {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 820px) {
+  .charts > .panel {
+    grid-column: 1 / -1;
+  }
+}
+.nothing {
+  margin: auto 0;
+  padding: 34px 0;
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.plot {
+  flex: 1;
+  display: grid;
+  grid-template: minmax(170px, 1fr) auto / auto minmax(0, 1fr);
+  gap: 0 8px;
+  padding-top: 18px;
+}
+.ranks {
+  flex: 1;
+  display: grid;
+  grid-template-columns: fit-content(42%) minmax(0, 1fr) auto;
+  align-content: space-evenly;
+  align-items: center;
+  gap: 11px 12px;
+}
+.ranks > div {
+  display: contents;
+}
+.ranks .name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ranks .name svg {
+  flex: none;
+}
+.ranks .value {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ranks .track {
+  background: color-mix(in srgb, var(--c) 16%, var(--sunk));
+  border-radius: 0 5px 5px 0;
+}
+.ranks i {
+  display: block;
+  min-width: 3px;
+  height: 14px;
+  background: var(--c);
+  border-radius: 0 5px 5px 0;
+}
+.shares {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 6px;
+}
+.shares .whole {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.shares .whole i {
+  flex-basis: 0;
+  min-width: 3px;
+}
+.shares .parts {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.shares .parts > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--c) 9%, var(--card));
+}
+.shares .big {
+  font-size: 1.6rem;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.year-map {
+  position: relative;
+  display: grid;
+  gap: clamp(2px, 0.25vw, 4px);
+}
+.year-map i {
+  aspect-ratio: 1;
+  border-radius: 24%;
+}
+.year-map .ahead {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.year-map .now {
+  box-shadow:
+    0 0 0 1.5px var(--card),
+    0 0 0 3px var(--sun);
+}
+.year-map .on {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.year-map :is(.month, .weekday) {
+  font-size: 0.72rem;
+  color: var(--soft);
+}
+.year-map .month {
+  grid-row: 1;
+  white-space: nowrap;
+}
+.year-map .weekday {
+  grid-column: 1;
+  align-self: center;
+  /* Never taller than its row of squares. */
+  height: 0;
+  line-height: 0;
+  padding-right: 6px;
+}
+.year-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  margin-top: 14px;
+}
+.year-foot b {
+  color: var(--ink);
+  font-size: 0.98rem;
+}
+.year-foot i {
+  width: 13px;
+  height: 13px;
+  border-radius: 24%;
 }
 .tip {
   position: absolute;
@@ -2219,30 +2898,6 @@ details > summary {
   box-shadow: var(--shadow);
   font-variant-numeric: tabular-nums;
 }
-.days {
-  gap: 12px;
-}
-.bigdays {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 12px;
-}
-.bigday {
-  text-align: left;
-  border-radius: 20px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  box-shadow: var(--rest);
-  display: grid;
-  gap: 4px;
-  align-content: start;
-}
-.bigday .n {
-  font-size: 1.9rem;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
-}
 .settings {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr);
@@ -2321,11 +2976,6 @@ kbd {
   }
 }
 
-@media (max-width: 760px) {
-  .settings nav {
-    scrollbar-width: none;
-  }
-}
 hr {
   border: 0;
   border-top: 1px solid var(--line);

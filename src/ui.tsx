@@ -2,6 +2,7 @@ import { Minus, Plus, X } from 'lucide-react';
 import {
   type CSSProperties,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -97,18 +98,8 @@ export function Modal({
     document.body,
   );
 }
-export function Popover({
-  point,
-  onClose,
-  children,
-  style,
-}: {
-  point: Point;
-  onClose: () => void;
-  children: ReactNode;
-  style?: CSSProperties;
-}) {
-  useEscape(onClose);
+/** Keeps a box at its point and on the screen, also while it grows. */
+export function usePlaced(point: Point) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Point>(point);
   useLayoutEffect(() => {
@@ -128,6 +119,21 @@ export function Popover({
     seen.observe(box.current!);
     return () => seen.disconnect();
   }, [point.x, point.y, point.flip, point.above]);
+  return { box, style: { left: pos.x, top: pos.y } };
+}
+export function Popover({
+  point,
+  onClose,
+  children,
+  style,
+}: {
+  point: Point;
+  onClose: () => void;
+  children: ReactNode;
+  style?: CSSProperties;
+}) {
+  useEscape(onClose);
+  const placed = usePlaced(point);
   return createPortal(
     <>
       <div
@@ -139,7 +145,7 @@ export function Popover({
           onClose();
         }}
       />
-      <div ref={box} className="pop" style={{ left: pos.x, top: pos.y, ...style }}>
+      <div ref={placed.box} className="pop" style={{ ...placed.style, ...style }}>
         {children}
       </div>
     </>,
@@ -558,6 +564,19 @@ export function ColorPick({
       )}
     </div>
   );
+}
+/** An element's own width, kept up to date. */
+export function useWidth(ref: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const watch = new ResizeObserver(() => setWidth(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ref]);
+  return width;
 }
 export function useMedia(query: string) {
   return useSyncExternalStore(

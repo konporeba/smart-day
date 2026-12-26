@@ -1,18 +1,17 @@
 import { CalendarDays, FileText, Flag, Plus } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useData } from '@/data';
-import { addDays, allDayIso, startDay } from '@/lib/dates';
+import { allDayIso, startDay } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
-import { parsedDates, parseQuickAdd } from '@/lib/quickadd';
-import { type Change, commit } from '@/lib/store';
+import { addNew, readNew } from '@/lib/new-task';
+import { commit } from '@/lib/store';
 import type { Priority, Task } from '@/lib/types';
-import { fold } from '@/lib/views';
 import { ask, at, Menu, type Point, toast } from '@/ui';
 import { DatePicker, type When } from './date-picker';
 import { ListIcon } from './item-icon';
-import { ListPicker, pColor, tagNamed, whenText } from './task-bits';
+import { ListPicker, pColor, whenText } from './task-bits';
 
 export function QuickAdd({
   preset = {},
@@ -25,7 +24,8 @@ export function QuickAdd({
   onAdded?: (t: Task) => void;
   placeholder?: string;
 }) {
-  const { prefs, lists, tags, today, tasks } = useData();
+  const data = useData();
+  const { lists, today } = data;
   const [text, setText] = useState('');
   const [when, setWhen] = useState<When | null>(null);
   const [priority, setPriority] = useState<Priority | null>(null);
@@ -46,69 +46,20 @@ export function QuickAdd({
   useEffect(() => {
     if (autoFocus) input.current?.focus();
   }, [autoFocus]);
-  const parsed = useMemo(
-    () => parseQuickAdd(text, new Date(), { dates: prefs.dateWords, keepDateText: prefs.keepDateText }),
-    [text, prefs.dateWords, prefs.keepDateText],
-  );
-  const fields = (): Partial<Task> => {
-    const typed = parsedDates(parsed, prefs.defaultMinutes);
-    const day =
-      prefs.defaultDate === 'today' ? today : prefs.defaultDate === 'tomorrow' ? addDays(today, 1) : null;
-    const fallback: Partial<Task> =
-      'start_at' in preset
-        ? {}
-        : day && preset.kind !== 'note'
-          ? { start_at: allDayIso(day), due_at: allDayIso(day), all_day: true }
-          : {};
-    const dates: Partial<Task> = when ?? {
-      ...fallback,
-      ...Object.fromEntries(
-        Object.entries(preset).filter(([k]) => ['start_at', 'due_at', 'all_day'].includes(k)),
-      ),
-      ...typed,
-    };
-    if (!when && dates.start_at)
-      dates.reminders = dates.all_day ? prefs.allDayReminders : prefs.timedReminders;
-    const named = parsed.list ? lists.find((l) => fold(l.name).includes(fold(parsed.list!))) : undefined;
-    return {
-      list_id: prefs.defaultList && lists.some((l) => l.id === prefs.defaultList) ? prefs.defaultList : null,
-      priority: prefs.defaultPriority,
-      ...preset,
-      ...dates,
-      ...(parsed.priority !== null && { priority: parsed.priority }),
+  const line = {
+    text,
+    preset,
+    own: {
+      ...when,
       ...(priority !== null && { priority }),
-      ...(named && { list_id: named.id, section_id: null }),
       ...(list !== undefined && { list_id: list, section_id: null }),
-    };
+    },
   };
-  const chosen = fields();
+  const { title: typed, fields: chosen } = readNew(line, data);
   const save = async (extra: Partial<Task> = {}) => {
-    const title = parsed.title || extra.title;
-    if (!title) return;
-    const changes: Change[] = [];
-    const tagIds = [...new Set([...(preset.tag_ids ?? prefs.defaultTags), ...(extra.tag_ids ?? [])])];
-    for (const name of parsed.tags) {
-      let id = tags.find((t) => tagNamed(t, name))?.id;
-      if (!id) {
-        const row = build('tags', { name, sort_order: (tags.at(-1)?.sort_order ?? 0) + 1024 });
-        changes.push({ table: 'tags', id: row.id, patch: row });
-        id = row.id;
-      }
-      if (!tagIds.includes(id)) tagIds.push(id);
-    }
-    const orders = tasks.filter((t) => t.list_id === (chosen.list_id ?? null)).map((t) => t.sort_order);
-    const sort_order =
-      preset.sort_order ??
-      (prefs.addTo === 'top' ? Math.min(0, ...orders) - 1024 : Math.max(0, ...orders) + 1024);
-    const row = build('tasks', {
-      ...chosen,
-      ...extra,
-      title,
-      tag_ids: tagIds,
-      sort_order,
-      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
-    changes.push({ table: 'tasks', id: row.id, patch: row });
+    const tag_ids = [...(chosen.tag_ids ?? []), ...(extra.tag_ids ?? [])];
+    const { row, changes } = addNew({ ...line, own: { ...line.own, ...extra, tag_ids } }, data);
+    if (!row.title) return;
     await commit('Added', changes);
     setText('');
     setWhen(null);
@@ -205,7 +156,7 @@ export function QuickAdd({
       {open?.kind === 'date' && (
         <DatePicker
           point={open.point}
-          title={parsed.title}
+          title={typed}
           value={{
             start_at: null,
             due_at: null,

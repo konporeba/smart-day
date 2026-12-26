@@ -1,12 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
-import { ListFilter } from '@/components/fields';
+import { ListFilter, Select } from '@/components/fields';
 import { useData } from '@/data';
 import { addDays, dayKey, dayLabel, fromDay, startDay, startOfWeek } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
-import { Seg, toast } from '@/ui';
+import { Seg, toast, useMedia } from '@/ui';
 
 const RANGES = [
   ['today', 'Today'],
@@ -18,6 +18,7 @@ const RANGES = [
 /** A ready-to-paste text of what was done and what is still open. */
 export function Recap() {
   const { today, prefs, tasks, look, listOf } = useData();
+  const phone = useMedia('(max-width: 760px)');
   const [range, setRange] = useState('week');
   const [listId, setListId] = useState('');
   const [open, setOpen] = useState(true);
@@ -64,9 +65,13 @@ export function Recap() {
     lines.push('', 'Still open', ...left.map((t) => `- ${t.title}${t.progress ? ` (${t.progress}%)` : ''}`));
   const text = lines.join('\n');
   return (
-    <div className="scroll stack" style={{ alignContent: 'start' }}>
+    <div className="scroll stack" style={{ alignContent: 'start', gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <div className="row wrap">
-        <Seg label="Period" value={range} options={RANGES} onChange={setRange} />
+        {phone ? (
+          <Select label="Period" value={range} options={RANGES} onChange={setRange} />
+        ) : (
+          <Seg label="Period" value={range} options={RANGES} onChange={setRange} />
+        )}
         <ListFilter value={listId} lists={[...look.lists.values()]} onChange={setListId} />
         <label className="row small">
           <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />

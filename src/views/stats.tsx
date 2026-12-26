@@ -1,14 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { type BarRow, Bars, Columns, Panel, YearMap } from '@/components/charts';
+import { ChevronLeft, ChevronRight, Flag } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type BarRow, Bars, Columns, Panel, Split, YearMap } from '@/components/charts';
+import { HabitIcon, ListIcon, TagIcon } from '@/components/item-icon';
 import { useData } from '@/data';
 import { addDays, dayKey, dayLabel, fromDay } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { hours, sessionMinutes } from '@/lib/focus';
 import { habitStats } from '@/lib/habits';
 import { displayName } from '@/lib/list-icons';
-import { averagePerDay, buckets, level, period, type Period, shiftPeriod, tally, timing } from '@/lib/stats';
+import { averagePerDay, buckets, period, type Period, shiftPeriod, tally, timing } from '@/lib/stats';
 import { PRIORITIES } from '@/lib/views';
 import { Seg, Title } from '@/ui';
 
@@ -36,13 +37,11 @@ export function StatsPage() {
     const sessions = (await db.rows('focus_sessions').toArray()).filter((s) => !s.deleted_at);
     const checkins = (await db.rows('habit_checkins').toArray()).filter((c) => !c.deleted_at);
     const habits = (await db.rows('habits').toArray()).filter((h) => !h.deleted_at);
-    const done = await db.rows('tasks').where('status').equals(2).count();
     return {
       first: first?.completed_at ? dayKey(new Date(first.completed_at)) : today,
       sessions,
       checkins,
       habits,
-      done,
     };
   }, [today]);
   const span = useMemo(
@@ -91,16 +90,11 @@ export function StatsPage() {
   const minutes = sessions.reduce((n, s) => n + sessionMinutes(s), 0);
   const checks = totals.checkins.filter((c) => c.status === 2 && inside(c.day));
   const dated = done.map(timing).filter((t) => t !== 'no date');
-  const onTime = dated.length
-    ? Math.round((100 * dated.filter((t) => t === 'on time').length) / dated.length)
-    : null;
+  const kept = (all: typeof dated) =>
+    all.length ? Math.round((100 * all.filter((t) => t === 'on time').length) / all.length) : null;
+  const onTime = kept(dated);
   const diff = tasks.then === null ? null : done.length - tasks.then;
   const word = { week: 'week', month: 'month', year: 'year', all: '' }[p];
-  const lvl = level(
-    totals.done,
-    totals.checkins.filter((c) => c.status === 2).length,
-    totals.sessions.reduce((n, s) => n + sessionMinutes(s), 0) / 60,
-  );
   const tiles: [string, string, string][] = [
     [
       'Tasks done',
@@ -123,13 +117,14 @@ export function StatsPage() {
     m: Map<string, number>,
     name: (id: string) => string | undefined,
     color?: (id: string) => string | null | undefined,
+    icon?: (id: string) => ReactNode,
   ): BarRow[] => {
     const rows = new Map<string, BarRow>();
     for (const [key, value] of m) {
       const n = name(key) ?? 'Deleted';
       const r = rows.get(n);
       if (r) r.value += value;
-      else rows.set(n, { key, name: n, value, color: color?.(key) });
+      else rows.set(n, { key, name: n, value, color: color?.(key), icon: icon?.(key) });
     }
     return [...rows.values()].sort((a, b) => b.value - a.value);
   };
@@ -204,7 +199,7 @@ export function StatsPage() {
           ))}
         </div>
         <div className="charts">
-          <Panel title="Tasks done">
+          <Panel title="Tasks done" span={7}>
             <Columns
               name="Tasks done"
               data={buckets(
@@ -214,28 +209,39 @@ export function StatsPage() {
               )}
             />
           </Panel>
-          <Panel title="Focus time">
-            <Columns
-              name="Focus time"
-              format={hours}
-              top={hourTop}
-              data={buckets(
-                p,
-                span,
-                sessions.map((s) => ({ day: dayKey(new Date(s.start_at)), value: sessionMinutes(s) })),
-              )}
+          <Panel title="Done by priority" span={5}>
+            <Split
+              parts={PRIORITIES.map((x) => {
+                const mine = done.filter((t) => t.priority === x.value);
+                const rate = kept(mine.map(timing).filter((t) => t !== 'no date'));
+                const color = `var(--p${x.value})`;
+                return {
+                  key: String(x.value),
+                  name: x.name,
+                  value: mine.length,
+                  color,
+                  icon: <Flag size={14} fill={x.value ? color : 'none'} style={{ color, flex: 'none' }} />,
+                  note: rate === null ? 'no dates' : `${rate}% on time`,
+                };
+              })}
             />
           </Panel>
-          <Panel title="Done by list">
+          <Panel title={`Every day of ${year}`} span={12}>
+            {map && <YearMap year={year} counts={map} today={today} weekStart={prefs.weekStart} />}
+          </Panel>
+          <Panel title="Done by list" span={4}>
             <Bars
               rows={named(
                 tally(done, (t) => [t.list_id]),
                 listName,
                 listColor,
+                (id) => (
+                  <ListIcon list={look.lists.get(id)} size={15} />
+                ),
               )}
             />
           </Panel>
-          <Panel title="Done by tag">
+          <Panel title="Done by tag" span={4}>
             <Bars
               rows={named(
                 tally(
@@ -244,31 +250,14 @@ export function StatsPage() {
                 ),
                 (id) => shownName(look.tags.get(id)),
                 (id) => look.tags.get(id)?.color,
+                (id) => {
+                  const tag = look.tags.get(id);
+                  return tag && <TagIcon tag={tag} size={15} />;
+                },
               )}
             />
           </Panel>
-          <Panel title="Time of day">
-            <Columns name="Tasks done" sparse data={clock} />
-          </Panel>
-          <Panel title="Done by priority">
-            <Bars
-              rows={named(
-                tally(done, (t) => [String(t.priority)]),
-                (k) => PRIORITIES.find((x) => String(x.value) === k)?.name,
-                (k) => `var(--p${k})`,
-              )}
-            />
-          </Panel>
-          <Panel title="Focus by subject">
-            <Bars
-              format={hours}
-              rows={named(
-                tally(sessions, (s) => [s.title || 'No subject'], sessionMinutes),
-                (k) => k,
-              )}
-            />
-          </Panel>
-          <Panel title="Habits">
+          <Panel title="Habits" span={4}>
             <Bars
               full={100}
               format={(n) => `${n}%`}
@@ -276,8 +265,9 @@ export function StatsPage() {
                 .filter((h) => !h.archived_at)
                 .map((h) => ({
                   key: h.id,
-                  name: `${h.icon ?? ''} ${h.name}`.trim(),
+                  name: h.name,
                   color: h.color,
+                  icon: <HabitIcon habit={h} size={15} />,
                   value: habitStats(
                     h,
                     totals.checkins.filter((c) => c.habit_id === h.id),
@@ -290,23 +280,31 @@ export function StatsPage() {
               Share of asked days kept since the first check-in.
             </p>
           </Panel>
+          <Panel title="Time of day" span={4}>
+            <Columns name="Tasks done" sparse data={clock} />
+          </Panel>
+          <Panel title="Focus time" span={4}>
+            <Columns
+              name="Focus time"
+              format={hours}
+              top={hourTop}
+              data={buckets(
+                p,
+                span,
+                sessions.map((s) => ({ day: dayKey(new Date(s.start_at)), value: sessionMinutes(s) })),
+              )}
+            />
+          </Panel>
+          <Panel title="Focus by subject" span={4}>
+            <Bars
+              format={hours}
+              rows={named(
+                tally(sessions, (s) => [s.title || 'No subject'], sessionMinutes),
+                (k) => k,
+              )}
+            />
+          </Panel>
         </div>
-        <Panel title={`Every day of ${year}`}>
-          {map && <YearMap year={year} counts={map} today={today} weekStart={prefs.weekStart} />}
-        </Panel>
-        <Panel title={`Level ${lvl.level}`}>
-          <div
-            style={{
-              height: 10,
-              borderRadius: 9,
-              background: `linear-gradient(90deg, var(--chart), var(--q2)) 0 / ${(100 * (lvl.points - lvl.from)) / (lvl.to - lvl.from)}% 100% no-repeat var(--sunk)`,
-            }}
-          />
-          <p className="muted small" style={{ marginTop: 8 }}>
-            {lvl.points.toLocaleString('en-GB')} points, {(lvl.to - lvl.points).toLocaleString('en-GB')} to
-            the next level. A finished task or habit check-in gives 1 point, an hour of focus gives 2.
-          </p>
-        </Panel>
       </div>
     </>
   );

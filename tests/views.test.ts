@@ -6,7 +6,17 @@ import { undo } from '@/lib/store';
 import { close, duplicate, moveToList, setParent, trash } from '@/lib/tasks';
 import type { Task } from '@/lib/types';
 import { batches } from '@/lib/sync';
-import { DEFAULT_QUADRANTS, groupTasks, matchesRule, nest, quadrantOf, sortTasks } from '@/lib/views';
+import {
+  daysAway,
+  DEFAULT_QUADRANTS,
+  groupTasks,
+  horizons,
+  leader,
+  matchesRule,
+  nest,
+  quadrantOf,
+  sortTasks,
+} from '@/lib/views';
 
 const today = '2026-12-25';
 const now = new Date(2026, 11, 25, 10);
@@ -36,6 +46,67 @@ describe('views', () => {
         look,
       )[0]!.title,
     ).toBe('Today');
+  });
+  it('splits a box of the matrix into steps of time, in order and without empty ones', () => {
+    const tasks = [
+      on(null),
+      on('2027-01-01'),
+      on('2026-12-31'),
+      on('2026-12-26'),
+      on(today),
+      on('2026-12-20'),
+      on('2027-02-01', { pinned: true }),
+    ];
+    const g = horizons(tasks, today);
+    expect(g.map((x) => x.title)).toEqual([
+      'Pinned',
+      'Overdue',
+      'Today, Fri',
+      'Tomorrow, Sat',
+      'Next 7 days',
+      'Later',
+      'No date',
+    ]);
+    expect(g.every((x) => x.tasks.length === 1)).toBe(true);
+    expect(horizons([on(today), on(today)], today).map((x) => x.tasks.length)).toEqual([2]);
+    expect(horizons([], today)).toEqual([]);
+  });
+  it('counts a task that is under way as today, and one that ended as overdue', () => {
+    const span = (a: string, b: string) => build('tasks', { start_at: allDayIso(a), due_at: allDayIso(b) });
+    const steps = [span('2026-12-20', '2026-12-31'), span('2026-12-20', '2026-12-24')];
+    expect(horizons(steps, today).map((x) => x.key)).toEqual(['late', 'today']);
+    expect(steps.map((t) => daysAway(t, today))).toEqual(['Today', '1 D']);
+  });
+  it('keeps an undated subtask with its parent, and a dated one on its own day', () => {
+    const top = on(today, { priority: 5 });
+    const plain = on(null, { parent_id: top.id });
+    const deep = on(null, { parent_id: plain.id });
+    const dated = on('2026-12-26', { parent_id: top.id });
+    const all = [top, plain, deep, dated];
+    const byId = new Map(all.map((t) => [t.id, t]));
+    expect(all.map((t) => leader(t, byId))).toEqual([top, top, top, dated]);
+    expect(horizons(all, today, byId).map((g) => g.tasks)).toEqual([[top, plain, deep], [dated]]);
+    // Finished parents, and loops, lead nobody.
+    expect(leader(plain, new Map([[top.id, { ...top, status: 2 }]]))).toBe(plain);
+    const a = on(null, { id: 'a', parent_id: 'b' });
+    const b = on(null, { id: 'b', parent_id: 'a' });
+    expect(['a', 'b']).toContain(
+      leader(
+        a,
+        new Map([
+          ['a', a],
+          ['b', b],
+        ]),
+      ).id,
+    );
+  });
+  it('says how far away a task is', () => {
+    const at = (h: number) => new Date(2026, 11, 25, h).toISOString();
+    const timed = build('tasks', { start_at: at(9), due_at: at(10), all_day: false });
+    expect(daysAway(timed, today)).toBe('09:00');
+    expect(daysAway(on('2026-12-23'), today)).toBe('2 D');
+    expect(daysAway(on('2027-01-13'), today)).toBe('19 D');
+    expect(daysAway(on(null), today)).toBe('');
   });
   it('puts every task in exactly one default quadrant', () => {
     for (const priority of [0, 1, 3, 5] as const)
