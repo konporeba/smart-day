@@ -9,6 +9,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 - **Tasks:** lists, folders, sections, tags (nested), subtasks, checklists, rich text notes (type / for headings, lists, check items and quotes), priorities, progress, comments, files, templates, history, Trash and undo. List, board and timeline views. Dates can be typed in English or Polish ("tomorrow 9:15", "jutro o 15").
 - **Repeats and reminders:** daily to yearly rules, workdays, chosen dates, repeat after completion, several reminders per task, snooze, push notifications when the app is closed.
 - **Calendar:** day, 3 days, week, month, year and agenda. Drag to move or resize.
+- **Planning a time:** a task's date opens right below it. Under Duration, the rest of that day is shown beside the fields: drag the task to a free time, or pull its ends to change the length.
 - **Matrix, habits, focus, big days, progress, recap.**
 - **Light and dark:** light from 07:00 and dark from 19:00 by default. Change the times, or choose always light, always dark or the device's own setting, under Settings, Look. The sun and moon button switches until the next scheduled change. Each device keeps its own choice.
 - **Import and backup:** imports a TickTick backup; saves and restores everything as one file; exports tasks as CSV.
@@ -24,6 +25,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 | Reminder logic shared by app and server | `src/lib/reminders.ts` |
 | Server that sends push notifications | `server/`, built into `supabase/functions/remind/` |
 | Database tables and access rules | `supabase/migrations/` |
+| Date pop-up, its menus and the day plan | `src/components/date-picker.tsx`, `date-menus.tsx`, `day-plan.tsx`; the logic is in `src/lib/when.ts` |
 | Rich text notes, stored as Markdown | `src/components/notes.tsx`, `src/lib/richtext.ts` |
 | TickTick import | `src/lib/ticktick.ts`, `src/views/import.tsx` |
 | Colours, type and shapes (the Daylight design system, shared with Kairos) | `src/styles.css` |

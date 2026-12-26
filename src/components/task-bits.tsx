@@ -4,15 +4,17 @@ import {
   AlignLeft,
   Ban,
   CalendarDays,
+  CalendarX2,
   Check,
-  CheckCheck,
+  ChevronRight,
   Copy,
   CornerDownRight,
   Flag,
+  FolderInput,
   Hash,
+  Link,
   ListChecks,
   ListTree,
-  MoveRight,
   Pin,
   Play,
   Repeat,
@@ -24,15 +26,15 @@ import {
 import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { type Data, useData } from '@/data';
-import { addDays, dayLabel, dueDay, hasDuration, isOverdue, startDay, time, toLocal } from '@/lib/dates';
+import { dayLabel, hasDuration, isOverdue, lastDay, startDay, time, toLocal } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { commit } from '@/lib/store';
 import { close, duplicate, moveToList, reopen, setDay, setMany, skip, trash } from '@/lib/tasks';
 import type { List, Priority, Tag, Task } from '@/lib/types';
 import { fold, PRIORITIES } from '@/lib/views';
-import { Menu, type MenuItem, type Point, Popover, toast } from '@/ui';
-import { DatePicker } from './date-picker';
+import { beside, Menu, type MenuItem, MenuItems, type Point, Popover, toast } from '@/ui';
+import { DatePicker, quickDays } from './date-picker';
 import { ListIcon, TagIcon } from './item-icon';
 
 export const pColor = (p: Priority) => `var(--p${p})`;
@@ -96,7 +98,7 @@ export function Tick({ task }: { task: Task }) {
 export function whenText(t: Task, today: string): string {
   if (!t.start_at) return '';
   const a = startDay(t)!;
-  const b = dueDay(t)!;
+  const b = lastDay(t)!;
   const clock = (iso: string) => time(toLocal(iso, t));
   if (a !== b) return `${dayLabel(a, today)} – ${dayLabel(b, today)}`;
   return `${dayLabel(a, today)}${t.all_day ? '' : ` ${clock(t.start_at)}${hasDuration(t) ? `–${clock(t.due_at!)}` : ''}`}`;
@@ -311,14 +313,18 @@ export function TaskMenu({
 }) {
   const data = useData();
   const go = useNavigate();
-  const [step, setStep] = useState<'menu' | 'date' | 'list' | 'tags' | 'gone'>('menu');
+  const [picking, setPicking] = useState(false);
+  const [sub, setSub] = useState<{ kind: 'list' | 'tags'; point: Point } | null>(null);
   const one = tasks.length === 1 ? tasks[0]! : null;
   const first = tasks[0];
-  if (!first || step === 'gone') return null;
-  if (step === 'date')
+  if (!first) return null;
+  if (picking)
     return (
       <DatePicker
+        point={point}
         value={first}
+        title={one ? one.title : `${tasks.length} tasks`}
+        skip={tasks.map((t) => t.id)}
         onClose={onClose}
         onSave={(w) => {
           void setMany(tasks, w, 'Date changed');
@@ -326,49 +332,47 @@ export function TaskMenu({
         }}
       />
     );
-  if (step === 'list')
-    return (
-      <ListPicker
-        point={point}
-        onClose={onClose}
-        onPick={(id) => {
-          void moveToList(tasks, id);
-          toast('Moved', true);
-        }}
-      />
-    );
-  if (step === 'tags')
-    return (
-      <TagPicker
-        point={point}
-        onClose={onClose}
-        value={tasks.map((t) => t.tag_ids).reduce((a, b) => a.filter((x) => b.includes(x)))}
-        onChange={(ids) => void setMany(tasks, { tag_ids: ids }, 'Tags changed')}
-      />
-    );
   const { today } = data;
-  const day = (name: string, d: string | null) => (
+  const move = (d: string | null) => {
+    void setDay(tasks, d);
+    toast(d ? `Moved to ${dayLabel(d, today)}` : 'Date cleared', true);
+    onClose();
+  };
+  const dateButton = (name: string, icon: ReactNode, onPick: () => void, on = false, disabled = false) => (
     <button
-      className="btn small"
       key={name}
-      onClick={() => {
-        void setDay(tasks, d);
-        toast(d ? `Moved to ${dayLabel(d, today)}` : 'Date cleared', true);
-        onClose();
-      }}
+      className={`icon-btn${on ? ' on' : ''}`}
+      title={name}
+      aria-label={name}
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={onPick}
     >
-      {name}
+      {icon}
     </button>
   );
-  const items: MenuItem[] = [
+  const more = (kind: 'list' | 'tags', icon: ReactNode, label: string) => (
+    <button
+      className={`item${sub?.kind === kind ? ' shown' : ''}`}
+      aria-haspopup="dialog"
+      aria-expanded={sub?.kind === kind}
+      onClick={(e) => setSub(sub?.kind === kind ? null : { kind, point: beside(e) })}
+    >
+      {icon}
+      <span className="grow">{label}</span>
+      <ChevronRight size={16} />
+    </button>
+  );
+  const pinned = tasks.every((t) => t.pinned);
+  const before: MenuItem[] = [
     {
-      label: tasks.every((t) => t.pinned) ? 'Unpin' : 'Pin to top',
-      icon: <Pin size={16} />,
-      onPick: () => void setMany(tasks, { pinned: !tasks.every((t) => t.pinned) }, 'Pinned'),
+      label: pinned ? 'Unpin' : 'Pin to top',
+      icon: <Pin size={17} />,
+      onPick: () => void setMany(tasks, { pinned: !pinned }, 'Pinned'),
     },
     {
       label: "Won't do",
-      icon: <Ban size={16} />,
+      icon: <Ban size={17} />,
       onPick: () => {
         void close(tasks, -1);
         toast("Marked as won't do", true);
@@ -376,22 +380,25 @@ export function TaskMenu({
     },
     !!one?.repeat_rule && {
       label: 'Skip this time',
-      icon: <SkipForward size={16} />,
+      icon: <SkipForward size={17} />,
       onPick: () => {
         void skip(one);
         toast('Skipped to the next date', true);
       },
     },
-    data.prefs.features.focus &&
-      !!one &&
-      one.kind !== 'note' && {
-        label: 'Focus on this',
-        icon: <Play size={16} />,
-        onPick: () => go(`/focus?task=${one.id}`),
-      },
+  ];
+  const focus = data.prefs.features.focus && !!one && one.kind !== 'note';
+  const after: MenuItem[] = [
+    'line',
+    focus && {
+      label: 'Focus on this',
+      icon: <Play size={17} />,
+      onPick: () => go(`/focus?task=${one.id}`),
+    },
+    focus && 'line',
     !!one && {
       label: 'Duplicate',
-      icon: <Copy size={16} />,
+      icon: <Copy size={17} />,
       onPick: () =>
         void duplicate(one).then((id) => {
           onOpen?.(id);
@@ -400,16 +407,15 @@ export function TaskMenu({
     },
     !!one && {
       label: 'Copy link',
-      icon: <CheckCheck size={16} />,
+      icon: <Link size={17} />,
       onPick: () =>
         void navigator.clipboard
           .writeText(`${location.origin}/tasks/all?task=${one.id}`)
           .then(() => toast('Link copied')),
     },
-    'line',
     {
       label: 'Move to Trash',
-      icon: <Trash2 size={16} />,
+      icon: <Trash2 size={17} />,
       bad: true,
       onPick: () => {
         void trash(tasks);
@@ -418,63 +424,80 @@ export function TaskMenu({
     },
   ];
   return (
-    <Popover point={point} onClose={onClose}>
-      {tasks.length > 1 && (
-        <p className="muted small" style={{ padding: '4px 10px' }}>
-          {tasks.length} tasks
-        </p>
+    <>
+      <Popover point={point} onClose={onClose}>
+        <div className="task-menu">
+          {tasks.length > 1 && <p className="muted small count">{tasks.length} tasks</p>}
+          <h3>Date</h3>
+          <div className="icons" role="group" aria-label="Date">
+            {quickDays(today).map(([name, d, icon]) =>
+              dateButton(
+                name,
+                icon,
+                () => move(d),
+                tasks.every((t) => startDay(t) === d),
+              ),
+            )}
+            {dateButton('Pick a date', <CalendarDays size={19} />, () => setPicking(true))}
+            {dateButton(
+              'Clear the date',
+              <CalendarX2 size={19} />,
+              () => move(null),
+              false,
+              !tasks.some((t) => t.start_at),
+            )}
+          </div>
+          <h3>Priority</h3>
+          <div className="icons" role="group" aria-label="Priority">
+            {PRIORITIES.map((p) => {
+              const on = tasks.every((t) => t.priority === p.value);
+              return (
+                <button
+                  key={p.value}
+                  className={`icon-btn${on ? ' on' : ''}`}
+                  title={`${p.name} priority`}
+                  aria-label={`${p.name} priority`}
+                  aria-pressed={on}
+                  onClick={() => {
+                    void setMany(tasks, { priority: p.value }, 'Priority changed');
+                    onClose();
+                  }}
+                >
+                  <Flag
+                    size={19}
+                    style={{ color: pColor(p.value) }}
+                    fill={p.value ? 'currentColor' : 'none'}
+                  />
+                </button>
+              );
+            })}
+          </div>
+          <hr />
+          <MenuItems items={before} onClose={onClose} />
+          {more('list', <FolderInput size={17} />, 'Move to')}
+          {more('tags', <Hash size={17} />, 'Tags')}
+          <MenuItems items={after} onClose={onClose} />
+        </div>
+      </Popover>
+      {sub?.kind === 'list' && (
+        <ListPicker
+          point={sub.point}
+          onClose={onClose}
+          onPick={(id) => {
+            void moveToList(tasks, id);
+            toast('Moved', true);
+          }}
+        />
       )}
-      <div className="row wrap" style={{ padding: 6, maxWidth: 290 }}>
-        {day('Today', today)}
-        {day('Tomorrow', addDays(today, 1))}
-        {day('+1 week', addDays(today, 7))}
-        <button className="btn small" onClick={() => setStep('date')}>
-          Pick…
-        </button>
-        {tasks.some((t) => t.start_at) && day('Clear', null)}
-      </div>
-      <div className="row" style={{ padding: '2px 8px 6px' }} role="group" aria-label="Priority">
-        {PRIORITIES.map((p) => (
-          <button
-            key={p.value}
-            className={`icon-btn${tasks.every((t) => t.priority === p.value) ? ' on' : ''}`}
-            title={`${p.name} priority`}
-            aria-label={`${p.name} priority`}
-            onClick={() => {
-              void setMany(tasks, { priority: p.value }, 'Priority changed');
-              onClose();
-            }}
-          >
-            <Flag size={18} style={{ color: pColor(p.value) }} fill={p.value ? 'currentColor' : 'none'} />
-          </button>
-        ))}
-      </div>
-      <button className="item" onClick={() => setStep('list')}>
-        <MoveRight size={16} />
-        Move to list…
-      </button>
-      <button className="item" onClick={() => setStep('tags')}>
-        <Hash size={16} />
-        Tags…
-      </button>
-      {items.map((it, i) =>
-        !it ? null : it === 'line' ? (
-          <hr key={i} />
-        ) : (
-          <button
-            key={i}
-            className={`item${it.bad ? ' bad' : ''}`}
-            onClick={() => {
-              it.onPick?.();
-              onClose();
-            }}
-          >
-            {it.icon}
-            {it.label}
-          </button>
-        ),
+      {sub?.kind === 'tags' && (
+        <TagPicker
+          point={sub.point}
+          onClose={onClose}
+          value={tasks.map((t) => t.tag_ids).reduce((a, b) => a.filter((x) => b.includes(x)))}
+          onChange={(ids) => void setMany(tasks, { tag_ids: ids }, 'Tags changed')}
+        />
       )}
-    </Popover>
+    </>
   );
 }
 export const RestoreIcon = Undo2;

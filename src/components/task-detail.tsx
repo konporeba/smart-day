@@ -186,8 +186,9 @@ function Editor({
       )}
       <div className="body stack" style={{ alignContent: 'start' }}>
         {t.deleted_at && (
-          <div className="row chip" style={{ padding: 10 }}>
-            <span className="grow">This task is in Trash.</span>
+          <div className="banner" role="status">
+            <Trash2 size={17} />
+            <span className="grow">This task is in Trash</span>
             <button className="btn small" onClick={() => save({ deleted_at: null }, 'Restored')}>
               Restore
             </button>
@@ -330,7 +331,14 @@ function Editor({
         </button>
       </div>
       {open?.kind === 'date' && (
-        <DatePicker value={t} onClose={close} onSave={(w) => save(w, 'Date changed')} />
+        <DatePicker
+          point={open.point}
+          value={t}
+          title={title}
+          skip={[t.id]}
+          onClose={close}
+          onSave={(w) => save(w, 'Date changed')}
+        />
       )}
       {open?.kind === 'list' && (
         <ListPicker point={open.point} onClose={close} onPick={(x) => void moveToList([t], x)} />

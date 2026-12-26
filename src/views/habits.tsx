@@ -22,7 +22,7 @@ import { describeRule, habitDue, ruleParts, ruleText } from '@/lib/recurrence';
 import { type Change, commit, create, remove, update } from '@/lib/store';
 import type { Checkin, Habit } from '@/lib/types';
 import { at, ColorPick, Empty, Menu, Modal, type Point, Title, toast } from '@/ui';
-import { MonthGrid } from '@/components/date-picker';
+import { MonthGrid } from '@/components/month-grid';
 
 const IDEAS: Partial<Habit>[] = [
   { name: 'Drink water', icon: '💧', color: '#5b9bf0', kind: 'amount', goal: 8, unit: 'glasses' },

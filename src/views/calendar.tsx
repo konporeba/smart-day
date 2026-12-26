@@ -5,7 +5,7 @@ import { Peek, usePeek } from '@/components/peek';
 import { QuickAdd, presetDay } from '@/components/quick-add';
 import { Meta, pColor, TaskMenu, Tick } from '@/components/task-bits';
 import { useData } from '@/data';
-import { atMinute, type Bar, type Block, columns, spread, stack } from '@/lib/calendar';
+import { atMinute, type Bar, type Block, columns, spread, stack, tint } from '@/lib/calendar';
 import {
   addDays,
   dayKey,
@@ -284,10 +284,6 @@ type Act = {
   onMenu: (t: Task, p: Point) => void;
   onAdd: (p: Partial<Task>) => void;
 };
-const tint = (t: Task, lists: Map<string, { color: string | null }>) => ({
-  background: `color-mix(in srgb, ${lists.get(t.list_id ?? '')?.color ?? 'var(--brand)'} 26%, var(--card))`,
-  borderLeft: `4px solid ${pColor(t.priority)}`,
-});
 
 function BarStrip({
   days,

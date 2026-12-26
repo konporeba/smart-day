@@ -4,11 +4,15 @@ import { build } from '@/lib/db';
 import {
   advance,
   daysWithin,
+  describeEnd,
   describeRule,
   habitDue,
   nextDay,
   reminderMinutes,
   reminderText,
+  splitEnd,
+  usualRule,
+  usualRules,
 } from '@/lib/recurrence';
 import { reminderAt } from '@/lib/reminders';
 
@@ -73,6 +77,38 @@ describe('repeats', () => {
     expect(describeRule('FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR')).toBe('Every weekday');
     expect(describeRule('FREQ=MONTHLY;INTERVAL=1;BYDAY=-1MO')).toBe('Every month on the last Mon');
     expect(describeRule(null)).toBe('Never');
+  });
+  it('names the usual rules after the day of the task', () => {
+    expect(usualRules('2026-12-25').map(([name]) => name)).toEqual([
+      'Daily',
+      'Every weekday (Mon–Fri)',
+      'Weekly (Friday)',
+      'Monthly (25th)',
+      'Monthly (4th Friday)',
+      'Yearly (25 Dec)',
+    ]);
+    expect(usualRules('2026-12-31')[4]).toEqual([
+      'Monthly (last Thursday)',
+      'FREQ=MONTHLY;INTERVAL=1;BYDAY=-1TH',
+    ]);
+  });
+  it('knows a usual rule however it is written', () => {
+    const name = (r: string) => usualRule(r, '2026-12-25')?.[0];
+    expect(name('RRULE:FREQ=WEEKLY;WKST=MO;BYDAY=FR,TH,WE,TU,MO;UNTIL=20270101')).toBe(
+      'Every weekday (Mon–Fri)',
+    );
+    expect(name('FREQ=DAILY;INTERVAL=1;COUNT=3')).toBe('Daily');
+    expect(name('FREQ=DAILY;INTERVAL=2')).toBeUndefined();
+    expect(name('FREQ=DAILY;INTERVAL=1;TT_SKIP=WEEKEND')).toBeUndefined();
+  });
+  it('keeps a rule apart from its end', () => {
+    expect(splitEnd('FREQ=DAILY;INTERVAL=1;COUNT=3')).toEqual({
+      rule: 'FREQ=DAILY;INTERVAL=1',
+      end: { COUNT: '3' },
+    });
+    expect(describeEnd('FREQ=DAILY;INTERVAL=1')).toBe('Endlessly');
+    expect(describeEnd('FREQ=DAILY;COUNT=1')).toBe('1 more time');
+    expect(describeEnd('FREQ=DAILY;UNTIL=20270325T000000Z')).toBe('Until 25 Mar 2027');
   });
   it('knows when a habit is due', () => {
     expect(habitDue('FREQ=WEEKLY;INTERVAL=1;BYDAY=MO', null, '2026-12-28')).toBe(true);

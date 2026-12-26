@@ -45,6 +45,13 @@ export function fromLocal(d: Date, t: Pick<Dated, 'all_day' | 'floating'>): stri
 export const startDay = (t: Dated) => (t.start_at ? dayKey(toLocal(t.start_at, t)) : null);
 export const dueDay = (t: Dated) => (t.due_at ? dayKey(toLocal(t.due_at, t)) : null);
 export const hasDuration = (t: Dated) => !!t.start_at && !!t.due_at && t.start_at !== t.due_at;
+/** The last day a task takes up. One that ends at midnight does not reach into the day that begins then. */
+export function lastDay(t: Dated): string | null {
+  const day = dueDay(t);
+  if (!day || t.all_day || !hasDuration(t)) return day;
+  const end = toLocal(t.due_at!, t);
+  return end.getHours() || end.getMinutes() ? day : addDays(day, -1);
+}
 
 export function isOverdue(t: Dated & Pick<Task, 'status' | 'kind'>, now = new Date()): boolean {
   if (t.status !== 0 || t.kind === 'note' || !t.due_at) return false;
@@ -53,7 +60,7 @@ export function isOverdue(t: Dated & Pick<Task, 'status' | 'kind'>, now = new Da
 /** True when any day the task covers falls in [from, to]. */
 export const touches = (t: Dated, from: string, to: string) => {
   const a = startDay(t);
-  return !!a && a <= to && dueDay(t)! >= from;
+  return !!a && a <= to && lastDay(t)! >= from;
 };
 
 /** Moves a task to another day and keeps its time of day and length. */

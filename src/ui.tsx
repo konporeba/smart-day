@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Minus, Plus, X } from 'lucide-react';
 import {
   type CSSProperties,
   type ReactNode,
@@ -11,10 +11,17 @@ import {
 import { createPortal } from 'react-dom';
 import { undo } from '@/lib/store';
 
-export type Point = { x: number; y: number };
+/** Where a pop-up opens. With no room to the right of `x` it ends at `flip`, and with none below `y`, at `above`. */
+export type Point = { x: number; y: number; flip?: number; above?: number };
+/** Right below what was clicked. */
 export const at = (e: { currentTarget: Element }): Point => {
   const r = e.currentTarget.getBoundingClientRect();
   return { x: r.left, y: r.bottom + 6 };
+};
+/** Next to a row of a menu, like a submenu. */
+export const beside = (e: { currentTarget: Element }): Point => {
+  const r = e.currentTarget.getBoundingClientRect();
+  return { x: r.right + 10, y: r.top - 7, flip: r.left - 10 };
 };
 
 const closers: (() => void)[] = [];
@@ -105,16 +112,20 @@ export function Popover({
   useLayoutEffect(() => {
     const place = () => {
       const r = box.current!.getBoundingClientRect();
+      const left = (point.flip ?? 0) - r.width;
+      const x = point.x + r.width > innerWidth - 8 && left >= 8 ? left : point.x;
+      const top = (point.above ?? 0) - r.height;
+      const y = point.y + r.height > innerHeight - 8 && top >= 8 ? top : point.y;
       setPos({
-        x: Math.max(8, Math.min(point.x, innerWidth - r.width - 8)),
-        y: Math.max(8, Math.min(point.y, innerHeight - r.height - 8)),
+        x: Math.max(8, Math.min(x, innerWidth - r.width - 8)),
+        y: Math.max(8, Math.min(y, innerHeight - r.height - 8)),
       });
     };
     place();
     const seen = new ResizeObserver(place);
     seen.observe(box.current!);
     return () => seen.disconnect();
-  }, [point.x, point.y]);
+  }, [point.x, point.y, point.flip, point.above]);
   return createPortal(
     <>
       <div
@@ -139,29 +150,33 @@ export type MenuItem =
   | false
   | null
   | undefined;
+/** The rows of a menu. */
+export function MenuItems({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
+  return items.map((it, i) =>
+    !it ? null : it === 'line' ? (
+      <hr key={i} />
+    ) : (
+      <button
+        key={i}
+        role="menuitem"
+        className={`item${it.bad ? ' bad' : ''}${it.on ? ' on' : ''}`}
+        onClick={() => {
+          onClose();
+          it.onPick?.();
+        }}
+      >
+        {it.icon}
+        <span className="grow">{it.label}</span>
+        {it.hint && <span className="muted small">{it.hint}</span>}
+      </button>
+    ),
+  );
+}
 export function Menu({ point, items, onClose }: { point: Point; items: MenuItem[]; onClose: () => void }) {
   return (
     <Popover point={point} onClose={onClose}>
       <div role="menu">
-        {items.map((it, i) =>
-          !it ? null : it === 'line' ? (
-            <hr key={i} />
-          ) : (
-            <button
-              key={i}
-              role="menuitem"
-              className={`item${it.bad ? ' bad' : ''}${it.on ? ' on' : ''}`}
-              onClick={() => {
-                onClose();
-                it.onPick?.();
-              }}
-            >
-              {it.icon}
-              <span className="grow">{it.label}</span>
-              {it.hint && <span className="muted small">{it.hint}</span>}
-            </button>
-          ),
-        )}
+        <MenuItems items={items} onClose={onClose} />
       </div>
     </Popover>
   );
@@ -213,14 +228,17 @@ export function Seg<T extends string>({
   options,
   onChange,
   label,
+  fill,
 }: {
   value: T;
   options: [T, string][];
   onChange: (v: T) => void;
   label: string;
+  /** As wide as its place, in equal parts. */
+  fill?: boolean;
 }) {
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div className={`seg${fill ? ' fill' : ''}`} role="group" aria-label={label}>
       {options.map(([v, name]) => (
         <button
           key={v}
@@ -232,6 +250,73 @@ export function Seg<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+export function Switch({
+  on,
+  onChange,
+  label,
+}: {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="switch"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={() => onChange(!on)}
+    />
+  );
+}
+/** A whole number with a button on each side. */
+export function Stepper({
+  value,
+  onChange,
+  label,
+  min = 1,
+  max = 999,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  label: string;
+  min?: number;
+  max?: number;
+}) {
+  // While typing, the field may be empty.
+  const [draft, setDraft] = useState<string | null>(null);
+  const set = (n: number) => onChange(Math.max(min, Math.min(max, n)));
+  return (
+    <span className="stepper">
+      <button type="button" aria-label="Less" disabled={value <= min} onClick={() => set(value - 1)}>
+        <Minus size={14} />
+      </button>
+      <input
+        inputMode="numeric"
+        aria-label={label}
+        value={draft ?? value}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          const v = e.target.value.replace(/\D/g, '');
+          setDraft(v);
+          if (v) set(Number(v));
+        }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => {
+          const step = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+          if (!step) return;
+          e.preventDefault();
+          setDraft(null);
+          set(value + step);
+        }}
+      />
+      <button type="button" aria-label="More" disabled={value >= max} onClick={() => set(value + 1)}>
+        <Plus size={14} />
+      </button>
+    </span>
   );
 }
 /** A page's heading: a small line in mono above it, and a highlighter stroke under the words that matter. */

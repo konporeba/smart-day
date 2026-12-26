@@ -1,5 +1,5 @@
 import { RRule } from 'rrule';
-import { addDays, dayKey, daysBetween, moveToDay, startDay, startOfWeek, weekday } from './dates';
+import { addDays, dayKey, daysBetween, fromDay, moveToDay, startDay, startOfWeek, weekday } from './dates';
 import type { Task } from './types';
 
 const CODES = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
@@ -90,7 +90,7 @@ export function advance(t: Task, now = new Date()): Partial<Task> | null {
   };
 }
 
-const ordinal = (n: number) =>
+export const ordinal = (n: number) =>
   n === -1 ? 'last' : `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 export function describeRule(rule: string | null): string {
   if (!rule) return 'Never';
@@ -119,6 +119,57 @@ export function describeRule(rule: string | null): string {
   if (p.UNTIL) text += ` until ${p.UNTIL.slice(0, 4)}-${p.UNTIL.slice(4, 6)}-${p.UNTIL.slice(6, 8)}`;
   if (p.COUNT) text += `, ${p.COUNT} more`;
   return text;
+}
+
+/** A rule apart from when it stops. */
+export function splitEnd(rule: string): { rule: string; end: Parts } {
+  const { UNTIL, COUNT, ...rest } = ruleParts(rule);
+  return { rule: ruleText(rest), end: { ...(UNTIL && { UNTIL }), ...(COUNT && { COUNT }) } };
+}
+export function describeEnd(rule: string): string {
+  const { UNTIL: u, COUNT: n } = splitEnd(rule).end;
+  if (u)
+    return `Until ${fromDay(`${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6, 8)}`).toLocaleDateString(
+      'en-GB',
+      {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      },
+    )}`;
+  return n ? `${n} more time${n === '1' ? '' : 's'}` : 'Endlessly';
+}
+/** The usual rules for a task on this day, with their names. */
+export function usualRules(day: string): [name: string, rule: string][] {
+  const d = fromDay(day);
+  const code = CODES[weekday(day)];
+  const name = d.toLocaleDateString('en-GB', { weekday: 'long' });
+  const nth = Math.ceil(d.getDate() / 7);
+  return [
+    ['Daily', 'FREQ=DAILY;INTERVAL=1'],
+    ['Every weekday (Mon–Fri)', 'FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR'],
+    [`Weekly (${name})`, `FREQ=WEEKLY;INTERVAL=1;BYDAY=${code}`],
+    [`Monthly (${ordinal(d.getDate())})`, `FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=${d.getDate()}`],
+    [
+      `Monthly (${nth > 4 ? 'last' : ordinal(nth)} ${name})`,
+      `FREQ=MONTHLY;INTERVAL=1;BYDAY=${nth > 4 ? -1 : nth}${code}`,
+    ],
+    [
+      `Yearly (${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})`,
+      `FREQ=YEARLY;INTERVAL=1;BYMONTH=${d.getMonth() + 1};BYMONTHDAY=${d.getDate()}`,
+    ],
+  ];
+}
+/** The usual rule this one is, whatever the order of its parts and whenever it stops. */
+export function usualRule(rule: string, day: string): [name: string, rule: string] | undefined {
+  const key = (r: string) => {
+    const { WKST: _, ...p } = ruleParts(splitEnd(r).rule);
+    return Object.entries({ INTERVAL: '1', ...p })
+      .map(([k, v]) => `${k}=${v.split(',').sort().join()}`)
+      .sort()
+      .join(';');
+  };
+  return usualRules(day).find(([, r]) => key(r) === key(rule));
 }
 
 /** Whether a habit is asked for on a day. "N times a week" habits are open every day. */
