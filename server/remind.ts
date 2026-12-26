@@ -3,6 +3,7 @@
 //   POST with x-tick         the once-a-minute job: send what became due since the last run
 //   POST with a user's token sends a test notification to that user's devices
 import postgres from 'npm:postgres@3';
+import { areaBy, DEFAULT_RULES, type PlanRules } from '../src/lib/planner';
 import { due, safeZone, type Watched } from '../src/lib/reminders';
 import { type Device, type Keys, makeKeys, send } from './push';
 
@@ -41,16 +42,20 @@ const plain = (rows: Iterable<Row>) =>
   );
 
 async function watched(user: string): Promise<Watched> {
-  const [prefs, tasks, habits, checkins] = await Promise.all([
+  const [prefs, tasks, habits, checkins, lists] = await Promise.all([
     sql`select data from public.preferences where user_id = ${user}`,
-    sql`select t.id, t.title, t.start_at, t.due_at, t.all_day, t.floating, t.reminders, t.status, t.kind, t.priority from public.tasks t left join public.lists l on l.id = t.list_id
+    sql`select t.id, t.title, t.start_at, t.due_at, t.all_day, t.floating, t.reminders, t.status, t.kind, t.priority, t.repeat_rule, t.list_id from public.tasks t left join public.lists l on l.id = t.list_id
         where t.user_id = ${user} and t.status = 0 and t.deleted_at is null and t.start_at is not null and l.archived_at is null`,
     sql`select id, name, quote, reminders, repeat_rule, start_date::text from public.habits where user_id = ${user} and deleted_at is null and archived_at is null and cardinality(reminders) > 0`,
     sql`select habit_id, day::text, status from public.habit_checkins where user_id = ${user} and deleted_at is null and day > current_date - 10`,
+    sql`select id, name from public.lists where user_id = ${user} and deleted_at is null`,
   ]);
   const p = (prefs[0]?.data ?? {}) as {
     timeZone?: string;
     daily?: string | null;
+    evening?: string | null;
+    features?: { plan?: boolean };
+    plan?: Partial<PlanRules>;
     habitNudges?: boolean;
     run?: Watched['run'];
   };
@@ -60,6 +65,11 @@ async function watched(user: string): Promise<Watched> {
     checkins: plain(checkins),
     run: p.run ?? null,
     daily: p.daily ?? null,
+    evening: p.features?.plan === false ? null : (p.evening ?? null),
+    areaOf: areaBy(
+      { ...DEFAULT_RULES, ...p.plan },
+      new Map(lists.map((l) => [l.id as string, { name: l.name as string }])),
+    ),
     habitNudges: p.habitNudges !== false,
     zone: safeZone(p.timeZone),
   } as unknown as Watched;

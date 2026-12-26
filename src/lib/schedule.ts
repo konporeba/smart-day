@@ -1,0 +1,117 @@
+/** The days as they are now, before anyone plans anything. Plan shows how they could become. */
+import { spread } from './calendar';
+import { addDays, dayKey, daysBetween, hasDuration, lastDay, startDay } from './dates';
+import {
+  type Area,
+  type DayPlan,
+  type Hours,
+  hoursFor,
+  isFixed,
+  loadsOf,
+  overlap,
+  type PlanRules,
+} from './planner';
+import type { Task } from './types';
+import { beginAt, SNAP, type Span } from './when';
+
+export type Ground = {
+  /** Open tasks. */
+  tasks: Task[];
+  rules: PlanRules;
+  areaOf: (t: Pick<Task, 'list_id' | 'title'>) => Area;
+  /** Minutes for a task that does not say how long it takes. */
+  usual: number;
+  now: Date;
+};
+export type Timed = { task: Task; from: number; to: number; area: Area };
+export type Today = Pick<DayPlan, 'day' | 'work' | 'home' | 'lunch'> & {
+  timed: Timed[];
+  /** On this day, but without a time. `known`: the task says itself how long it takes. */
+  loose: { task: Task; area: Area; length: number; known: boolean }[];
+  /** The whole day, or several. */
+  bars: Task[];
+};
+const minuteOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
+
+export function daysNow(from: string, to: string, { tasks, rules, areaOf, usual, now }: Ground): Today[] {
+  const there = spread(
+    // Meetings that take the whole day do not take up time.
+    tasks.filter((t) => t.kind !== 'note' && t.status === 0 && !(t.all_day && areaOf(t) === 'meeting')),
+    from,
+    to,
+  );
+  const single = (t: Task) => t.all_day && !t.repeat_rule && startDay(t) === lastDay(t);
+  return Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => {
+    const day = addDays(from, i);
+    const timed = there.blocks
+      .filter((b) => b.day === day)
+      .map(({ task, from: start, to: end }) => {
+        const area = areaOf(task);
+        const length = hasDuration(task)
+          ? end - start
+          : task.estimate_minutes || (isFixed(task, area) ? 0 : usual);
+        return { task, area, from: start, to: Math.min(1440, start + length) };
+      })
+      .sort((a, b) => a.from - b.from);
+    const all = there.bars.filter((b) => b.from <= day && b.to >= day).map((b) => b.task);
+    const loose = all.filter(single).map((task) => ({
+      task,
+      area: areaOf(task),
+      length: task.estimate_minutes || usual,
+      known: !!task.estimate_minutes,
+    }));
+    return {
+      ...{ day, timed, loose, bars: all.filter((t) => !single(t)) },
+      ...loadsOf(day, timed, loose, rules, now),
+    };
+  });
+}
+
+/** The parts of these hours with nothing in them, from now on. */
+export function gaps(hours: Hours | null, taken: Hours[], day: string, now: Date, least = SNAP): Hours[] {
+  if (!hours || day < dayKey(now)) return [];
+  let at = day === dayKey(now) ? Math.max(hours[0], Math.ceil(minuteOf(now) / SNAP) * SNAP) : hours[0];
+  const out: Hours[] = [];
+  const upTo = (end: number) => end - at >= least && out.push([at, end]);
+  for (const [a, b] of [...taken].sort((x, y) => x[0] - y[0])) {
+    if (b <= at || a >= hours[1]) continue;
+    upTo(a);
+    at = Math.max(at, Math.ceil(b / SNAP) * SNAP);
+  }
+  upTo(hours[1]);
+  return out;
+}
+/** When there is time for something of this kind on a day. */
+export function freeOn(d: Today, area: Area, { rules, now }: Ground, least = SNAP): Hours[] {
+  const taken = d.timed.map((b): Hours => [b.from, b.to]);
+  if (area === 'work' && rules.lunch) taken.push(rules.lunch);
+  return gaps(hoursFor(rules, area, d.day), taken, d.day, now, least);
+}
+/** The next times this fits: two a day at most, so that there is a choice of days. */
+export function openings(area: Area, length: number, from: string, ground: Ground, most = 6): Span[] {
+  const out: Span[] = [];
+  for (const d of daysNow(from, addDays(from, 13), ground)) {
+    const starts = freeOn(d, area, ground, length).flatMap(([a, b]) =>
+      b - a >= 3 * length ? [a, b - length] : [a],
+    );
+    out.push(...starts.slice(0, 2).map((m) => beginAt(d.day, m, length)));
+    if (out.length >= most) break;
+  }
+  return out.slice(0, most);
+}
+/** Why a time does not suit what it is for; null when it does. */
+export function misplaced(
+  { day, from, to }: { day: string; from: number; to: number },
+  area: Area,
+  rules: PlanRules,
+): string | null {
+  const h = hoursFor(rules, area, day);
+  if (h && from >= h[0] && to <= h[1]) return null;
+  const work = area === 'work' || area === 'meeting';
+  if (work) return h ? 'outside work hours' : 'on a day off';
+  const job = hoursFor(rules, 'work', day);
+  if (job && overlap(job, [from, to])) return 'in work hours';
+  // A workout may also go in private time.
+  const home = hoursFor(rules, 'private', day)!;
+  return area === 'workout' && from >= home[0] && to <= home[1] ? null : 'outside private time';
+}

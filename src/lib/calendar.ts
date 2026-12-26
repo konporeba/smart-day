@@ -32,10 +32,11 @@ export function spread(tasks: Task[], from: string, to: string): { blocks: Block
   }
   return { blocks, bars };
 }
+type Placed = Pick<Block, 'key' | 'from' | 'to'>;
 /** Side-by-side columns for blocks that overlap. */
-export function columns(blocks: Block[]): Map<string, { col: number; of: number }> {
+export function columns(blocks: Placed[]): Map<string, { col: number; of: number }> {
   const out = new Map<string, { col: number; of: number }>();
-  let cluster: Block[] = [];
+  let cluster: Placed[] = [];
   let ends: number[] = [];
   let until = -1;
   const flush = () => {

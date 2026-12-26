@@ -9,6 +9,9 @@
     "test": "vitest run",
     "build": "vite build",
     "build:remind": "esbuild server/remind.ts --bundle --format=esm --platform=neutral --main-fields=module,main --target=es2022 --alias:rrule=./server/rrule.ts --external:npm:* --charset=utf8 --outfile=supabase/functions/remind/index.js",
+    "build:outlook": "esbuild server/outlook.ts --bundle --format=esm --platform=neutral --target=es2022 --alias:@anthropic-ai/sdk=npm:@anthropic-ai/sdk@1.25.0 --external:npm:* --charset=utf8 --outfile=supabase/functions/outlook/index.js",
+    "build:ask": "esbuild server/ask.ts --bundle --format=esm --platform=neutral --target=es2022 --alias:@anthropic-ai/sdk=npm:@anthropic-ai/sdk@1.25.0 --external:npm:* --charset=utf8 --outfile=supabase/functions/ask/index.js",
+    "build:plan": "esbuild server/plan.ts --bundle --format=esm --platform=neutral --target=es2022 --alias:@anthropic-ai/sdk=npm:@anthropic-ai/sdk@1.25.0 --external:npm:* --charset=utf8 --outfile=supabase/functions/plan/index.js",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
@@ -32,6 +35,7 @@
     "rrule": "^2.8.1"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

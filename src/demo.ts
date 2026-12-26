@@ -1,7 +1,11 @@
 // Development only: made-up data for trying the interface without an account (open /?demo).
-import { addDays, allDayIso, fromDay, today } from '@/lib/dates';
+import type { Block, Message, Reply } from '@/lib/chat';
+import { addDays, allDayIso, fromDay, today, weekday } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
+import type { Ask, Guessed, Heard } from '@/lib/planning';
+import type { Reading } from '@/lib/screenshot';
 import type { Priority, Task } from '@/lib/types';
+import { fold } from '@/lib/views';
 
 export const DEMO_ID = '00000000-0000-4000-a000-000000000001';
 export async function seedDemo() {
@@ -12,11 +16,13 @@ export async function seedDemo() {
     d.setHours(h, m);
     return d.toISOString();
   };
-  const [home, work, garden] = [
+  const [home, work, garden, meetings] = [
     ['Home', '#2bb8a6', '🏡'],
     ['Studio', '#9b7cf0', '🎨'],
     ['Garden', '#8dbb4a', '🌿'],
+    ['Meetings', '#5b9bf0', '👥'],
   ].map(([name, color, icon], i) => build('lists', { name, color, icon, sort_order: i })) as [
+    ReturnType<typeof build<'lists'>>,
     ReturnType<typeof build<'lists'>>,
     ReturnType<typeof build<'lists'>>,
     ReturnType<typeof build<'lists'>>,
@@ -44,6 +50,18 @@ export async function seedDemo() {
       created_at: at(addDays(now, -30), 9),
       ...(day && { start_at: allDayIso(day), due_at: allDayIso(day) }),
       ...more,
+    });
+  /** The workday this many workdays from now; 0 is today, or the next one. */
+  const workday = (n: number) => {
+    let day = now;
+    while (weekday(day) > 4 || n-- > 0) day = addDays(day, 1);
+    return day;
+  };
+  const meet = (title: string, n: number, h: number, minutes: number) =>
+    t(title, meetings.id, null, 0, {
+      all_day: false,
+      start_at: at(workday(n), h),
+      due_at: at(workday(n), h, minutes),
     });
   const parent = t('Plan the spring workshop', work.id, addDays(now, 2), 5, {
     content: 'Room for **twelve** people.\n\n- [x] Pick a date\n- [ ] Ask about chairs',
@@ -85,6 +103,16 @@ export async function seedDemo() {
       due_at: allDayIso(addDays(now, 6)),
       tag_ids: [tags[2]!.id],
     }),
+    meet('Team stand-up', 0, 9, 30),
+    meet('Quarterly review', 1, 14, 60),
+    meet('Supplier workshop', 1, 10, 90),
+    meet('Budget talk', 2, 11, 60),
+    t('Budget draft', work.id, workday(0), 3, { estimate_minutes: 120 }),
+    t('Answer the tender', work.id, workday(1), 5, { estimate_minutes: 180 }),
+    t('Expense report', work.id, workday(1), 0, { estimate_minutes: 90 }),
+    t('Write the onboarding guide', work.id, workday(1), 1, { estimate_minutes: 120 }),
+    t('Prepare the yearly slides', work.id, addDays(now, 13), 5, { progress: 10 }),
+    t('Call the insurance', home.id, workday(1), 0),
     t('Learn to bake rye bread', null, null, 0),
     t('Paint colours that worked', home.id, null, 0, { kind: 'note', content: 'Hall: warm white' }),
     ...Array.from({ length: 40 }, (_, i) =>
@@ -149,7 +177,7 @@ export async function seedDemo() {
   );
   await db.transaction('rw', db.tables, async () => {
     await Promise.all([
-      db.rows('lists').bulkAdd([home, work, garden]),
+      db.rows('lists').bulkAdd([home, work, garden, meetings]),
       db.rows('tags').bulkAdd(tags),
       db.rows('sections').bulkAdd(sections),
       db.rows('tasks').bulkAdd(tasks.map((x, i) => ({ ...x, sort_order: i * 1024 }))),
@@ -176,4 +204,202 @@ export async function seedDemo() {
       ),
     ]);
   });
+}
+
+/** What any picture "shows" here: a work week that differs a little from the demo's meetings. */
+export async function demoReading(from: string): Promise<Reading> {
+  await new Promise((done) => setTimeout(done, 1200));
+  let day = from;
+  while (weekday(day) > 4) day = addDays(day, 1);
+  const days: string[] = [];
+  for (; days.length < 3; day = addDays(day, 1)) if (weekday(day) < 5) days.push(day);
+  const seen = (
+    title: string,
+    on: number,
+    start: number,
+    end: number,
+    more: Partial<Reading['meetings'][number]> = {},
+  ) => ({
+    ...{ title, place: null, day: days[on]!, from: start * 60, to: end * 60, cancelled: false, unclear: [] },
+    at: [0.05 + (0.95 * (on + 1)) / 3, 0.18 + (0.82 * (start - 8)) / 9] as [number, number],
+    ...more,
+  });
+  return {
+    days,
+    dated: true,
+    hours: [480, 1020],
+    meetings: [
+      seen('Team stand-up', 0, 9, 9.5),
+      seen('Safety briefing', 0, 13, 13.5, { place: 'Room 4' }),
+      seen('Quarterly review', 1, 15, 16),
+      seen('1:1 with Ewa', 1, 16, 16.75, { unclear: ['time'], place: 'Microsoft Teams' }),
+      seen('Budget talk', 2, 11, 12, { cancelled: true }),
+      seen('Project kick-off', 2, 13, 14.5),
+    ],
+    folded: [days[2]!],
+  };
+}
+
+/** Made-up answers, so that the demo needs no account and no key. The lookups in between are real. */
+export async function demoReply(
+  messages: Message[],
+  onText: (text: string) => void,
+  signal: AbortSignal,
+): Promise<Reply> {
+  const wait = (ms: number) =>
+    new Promise<void>((done, stop) => {
+      const t = setTimeout(done, ms);
+      signal.addEventListener('abort', () => (clearTimeout(t), stop(new Error('stopped'))), { once: true });
+    });
+  const start = messages.findLastIndex((m) => m.content.some((b) => b.type === 'text' && m.role === 'user'));
+  const question = fold(String(messages[start]!.content.at(-1)!.text));
+  /** What the lookups for this question brought so far. */
+  const found = messages
+    .slice(start + 1)
+    .flatMap((m) =>
+      m.role === 'user' ? m.content.map((b) => ({ failed: b.is_error, text: String(b.content) })) : [],
+    );
+  const result = (i: number) => JSON.parse(found[i]!.text);
+  const call = (name: string, input: object): Block => ({ type: 'tool_use', id: newId(), name, input });
+  const now = today();
+  const rows = (tasks: { id: string }[]) => tasks.map((t) => `[[${t.id}]]`).join('\n');
+  const ask = async (...content: Block[]): Promise<Reply> => {
+    await wait(700);
+    return { content, more: true, tokens: 0 };
+  };
+  const say = async (text: string): Promise<Reply> => {
+    await wait(500);
+    for (const word of text.split(/(?<=\s)/)) {
+      await wait(18);
+      onText(word);
+    }
+    return { content: [{ type: 'text', text }], more: false, tokens: 0 };
+  };
+  const step = found.length;
+  if (/fail/.test(question)) throw new TypeError('demo');
+  if (/week|free|full/.test(question)) {
+    const to = addDays(now, 4);
+    if (!step)
+      return ask(call('look_at_days', { from: now, to }), call('find_tasks', { postponed: true, limit: 3 }));
+    type Day = { day: string; work: { percent: number } | 'day off' };
+    const share = (d: Day) => (d.work === 'day off' ? 0 : Number(d.work.percent) || 0);
+    const top = (result(0).days as Day[]).reduce((a, b) => (share(b) > share(a) ? b : a));
+    const name = fromDay(top.day.slice(4)).toLocaleDateString('en-GB', { weekday: 'long' });
+    const more = share(top) > 100 ? 'More work is planned than fits.' : 'Leave it some air.';
+    return say(
+      `**${name} is the fullest day,** at ${share(top)}% of your work time. ${more}\n\n[[days ${now} ${to}]]\n\nThree tasks keep slipping:\n\n${rows(result(1).tasks)}`,
+    );
+  }
+  if (/slip|postpon/.test(question)) {
+    if (!step) return ask(call('find_tasks', { postponed: true, limit: 3 }));
+    const { tasks } = result(0);
+    return say(
+      `Three tasks. **[[${tasks[0].id}]] is the one to rethink:** you have moved it ${tasks[0].postponed} times.\n\n${rows(tasks)}`,
+    );
+  }
+  if (/tap|move/.test(question)) {
+    if (!step) return ask(call('find_tasks', { text: 'kitchen tap' }));
+    const task = result(0).tasks[0].id;
+    // In work hours at first, which the app refuses.
+    let day = addDays(now, 1);
+    while (weekday(day) > 4) day = addDays(day, 1);
+    const move = { kind: 'move', task, day, minutes: 60 };
+    if (step === 1) return ask(call('suggest_changes', { changes: [{ ...move, start: '10:00' }] }));
+    if (step === 2) {
+      const [on, start] = result(1).refused[0].free[0].split(' ');
+      return ask(call('suggest_changes', { changes: [{ ...move, day: on, start }] }));
+    }
+    return say('I suggest the first free hour after work, so it no longer waits for a weekend.');
+  }
+  if (/tidy|overdue/.test(question)) {
+    if (!step) return ask(call('find_tasks', { postponed: true, limit: 4 }));
+    const [a, b, c] = result(0).tasks;
+    const day = addDays(now, 7);
+    if (step === 1)
+      return ask(
+        call('suggest_changes', {
+          changes: [
+            { kind: 'drop', task: a.id },
+            { kind: 'move', task: b.id, day },
+            { kind: 'complete', task: c.id },
+            {
+              kind: 'add',
+              title: 'Buy a washer for the tap',
+              list: 'Home',
+              day,
+              start: '18:00',
+              user_chose_time: true,
+            },
+          ],
+        }),
+      );
+    return say('**Four small steps clear the backlog.** Take out any you do not agree with.');
+  }
+  if (!step) return ask(call('find_tasks', { overdue: true }));
+  const { tasks, total } = result(0);
+  return say(
+    total
+      ? `**Begin with [[${tasks[0].id}]].** It has waited the longest, and it is quick.\n\n${rows(tasks.slice(0, 4))}\n\n[[plan]]`
+      : 'Nothing is overdue.',
+  );
+}
+
+/** Made-up help with a plan. It knows only a few sentences; the plan that comes of them is real. */
+export async function demoHelp(ask: Ask): Promise<Heard | Guessed> {
+  await new Promise((done) => setTimeout(done, 900));
+  if (ask.kind === 'lengths') {
+    const typical: [RegExp, number][] = [
+      [/insurance|call/, 15],
+      [/books|room/, 20],
+      [/tap|plan/, 60],
+      [/invitation/, 45],
+    ];
+    return {
+      lengths: ask.tasks.map((t) => ({
+        task: t.task,
+        minutes: typical.find(([r]) => r.test(fold(t.title)))?.[1] ?? 0,
+      })),
+    };
+  }
+  const said = fold(ask.said);
+  if (/fail/.test(said)) throw new TypeError('demo');
+  const none: Heard = {
+    ...{ keep_free: [], place: [], lengths: [], answers: [], limits: [], pause: null, replaces: [] },
+    ...{ is_question: false, not_possible: null },
+  };
+  if (/^(why|how|when|what)\b/.test(said)) return { ...none, is_question: true };
+  const days = [...ask.plan.split('\n')[1]!.matchAll(/(\w{3}) (\d{4}-\d\d-\d\d)/g)];
+  const on = days.slice(1, 8).filter(([, name]) => new RegExp(`\\b${name}`, 'i').test(said));
+  const parts: [RegExp, string, string][] = [
+    [/morning/, '08:00', '12:00'],
+    [/afternoon/, '12:00', '17:00'],
+    [/evening/, '17:00', '22:00'],
+  ];
+  const [, from, to] = parts.find(([r]) => r.test(said)) ?? [null, null, null];
+  const tasks = ask.plan
+    .split('\n')
+    .filter((l) => l.startsWith('{'))
+    .map((l) => JSON.parse(l) as { id: string; title: string })
+    .filter((t) =>
+      fold(t.title)
+        .split(' ')
+        .some((w) => w.length > 4 && said.includes(w)),
+    );
+  const [task] = tasks;
+  const list = [...new Map(on.map((d) => [d[1], d[2]!])).values()];
+  const minutes = Number(/(\d+) min/.exec(said)?.[1] ?? 0);
+  const clock = /\bat (\d\d?)(?::(\d\d))?/.exec(said);
+  if (/free/.test(said))
+    return { ...none, keep_free: list.map((day) => ({ day, from: from ?? '00:00', to: to ?? '24:00' })) };
+  if (/light|easy/.test(said))
+    return { ...none, limits: list.map((day) => ({ day, part: 'work' as const, percent: 60 })) };
+  if (/between/.test(said)) return { ...none, pause: minutes || 15 };
+  if (/never mind|forget/.test(said)) return { ...none, replaces: ['r1'] };
+  if (task && /done|already/.test(said)) return { ...none, answers: [{ task: task.id, answer: 'done' }] };
+  if (task && minutes) return { ...none, lengths: [{ task: task.id, minutes }] };
+  if (task && list.length) {
+    const start = clock ? `${clock[1]!.padStart(2, '0')}:${clock[2] ?? '00'}` : null;
+    return { ...none, place: [{ task: task.id, days: list, start, earliest: from, latest: to }] };
+  }
+  return { ...none, not_possible: 'The demo knows only a few sentences, and this is not one of them.' };
 }

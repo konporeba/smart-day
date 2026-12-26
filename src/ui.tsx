@@ -255,6 +255,10 @@ const setToast = (t: Toast) => {
   toastNow = t;
   watchers.forEach((w) => w());
 };
+/** Opens Ask, wherever it is wanted, with a question. */
+export const ASK = 'sd-ask';
+export const askInstead = (question: string) => dispatchEvent(new CustomEvent(ASK, { detail: question }));
+
 export function toast(text: string, undoable = false) {
   clearTimeout(hide);
   setToast({ text, undoable, key: Date.now() });

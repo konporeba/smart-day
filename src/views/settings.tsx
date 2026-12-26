@@ -14,6 +14,8 @@ import { useLocation } from 'react-router-dom';
 import { AppearanceSettings } from '@/components/appearance-settings';
 import { type Choice, Select } from '@/components/fields';
 import { ListIcon } from '@/components/item-icon';
+import { Check, Opt } from '@/components/options';
+import { PlanRulesForm } from '@/components/plan-rules';
 import { ListPicker, pColor, TagPicker } from '@/components/task-bits';
 import { TimeField } from '@/components/time-field';
 import { type Prefs, type Show, SMART, type SmartId, useData } from '@/data';
@@ -29,13 +31,14 @@ import { getSyncState, onSyncState, signOutHere, supabase, sync } from '@/lib/sy
 import type { Priority, Template } from '@/lib/types';
 import { PRIORITIES } from '@/lib/views';
 import { clockText, parseClock } from '@/lib/when';
-import { ask, at, Modal, type Point, Seg, Stepper, Switch, Title, toast } from '@/ui';
+import { ask, at, Modal, type Point, Seg, Stepper, Title, toast } from '@/ui';
 
 const ImportPanel = lazy(async () => ({ default: (await import('./import')).ImportPanel }));
 const PARTS: [string, string][] = [
   ['look', 'Look'],
   ['screens', 'Screens'],
   ['tasks', 'New tasks'],
+  ['plan', 'Planning'],
   ['reminders', 'Reminders'],
   ['focus', 'Focus'],
   ['templates', 'Templates'],
@@ -66,6 +69,8 @@ const KEYS: [string, string][] = [
   ['G then I', 'Inbox'],
   ['G then W', 'Next 7 days'],
   ['G then C', 'Calendar'],
+  ['G then L', 'Plan'],
+  ['G then A', 'Ask'],
   ['G then M', 'Matrix'],
   ['G then H', 'Habits'],
   ['G then F', 'Focus'],
@@ -86,6 +91,7 @@ export function SettingsPage() {
     look: <Look />,
     screens: <Screens />,
     tasks: <Tasks />,
+    plan: <PlanRulesForm />,
     reminders: <Reminders />,
     focus: <Focus />,
     templates: <Templates />,
@@ -115,42 +121,6 @@ export function SettingsPage() {
         </div>
       </div>
     </div>
-  );
-}
-function Opt({ name, hint, children }: { name: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="opt">
-      <div>
-        {name}
-        {hint && <div className="muted small">{hint}</div>}
-      </div>
-      {children}
-    </div>
-  );
-}
-function Check({
-  name,
-  hint,
-  on,
-  set,
-}: {
-  name: string;
-  hint?: string;
-  on: boolean;
-  set: (on: boolean) => void;
-}) {
-  return (
-    <label className="opt">
-      <span>
-        {name}
-        {hint && (
-          <span className="muted small" style={{ display: 'block' }}>
-            {hint}
-          </span>
-        )}
-      </span>
-      <Switch label={name} on={on} onChange={set} />
-    </label>
   );
 }
 function Look() {
@@ -215,6 +185,8 @@ function Screens() {
   const { prefs, setPrefs } = useData();
   const names: Record<keyof Prefs['features'], string> = {
     calendar: 'Calendar',
+    plan: 'Plan',
+    ask: 'Ask',
     matrix: 'Matrix',
     habits: 'Habits',
     focus: 'Focus',
@@ -437,6 +409,23 @@ function Reminders() {
             label="Sent at"
             value={parseClock(prefs.daily)}
             onChange={(m) => void setPrefs({ daily: clockText(m) })}
+          />
+        </Opt>
+      )}
+      {prefs.features.plan && (
+        <Check
+          name="Evening planning"
+          hint="A message when tasks are still open, or tomorrow’s have no time yet. It opens Plan."
+          on={!!prefs.evening}
+          set={(on) => void setPrefs({ evening: on ? '20:00' : null })}
+        />
+      )}
+      {prefs.features.plan && prefs.evening && (
+        <Opt name="Sent at">
+          <TimeField
+            label="Evening planning sent at"
+            value={parseClock(prefs.evening)}
+            onChange={(m) => void setPrefs({ evening: clockText(m) })}
           />
         </Opt>
       )}

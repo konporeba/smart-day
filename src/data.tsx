@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { today as todayKey } from '@/lib/dates';
 import { db } from '@/lib/db';
+import { DEFAULT_RULES, type PlanRules } from '@/lib/planner';
 import { type PutOff, putOffsByTask } from '@/lib/postpone';
 import { write } from '@/lib/store';
 import type { Run } from '@/lib/focus';
@@ -27,7 +28,14 @@ export type Prefs = {
   weekNumbers: boolean;
   completionSound: boolean;
   smart: Record<SmartId, Show>;
-  features: { calendar: boolean; matrix: boolean; focus: boolean; habits: boolean };
+  features: {
+    calendar: boolean;
+    plan: boolean;
+    ask: boolean;
+    matrix: boolean;
+    focus: boolean;
+    habits: boolean;
+  };
   defaultList: string | null;
   defaultDate: 'none' | 'today' | 'tomorrow';
   defaultMinutes: number;
@@ -52,9 +60,12 @@ export type Prefs = {
     from: number;
     to: number;
   };
+  plan: PlanRules;
   run: Run | null;
   timeZone: string;
   daily: string | null;
+  /** When to remind the owner to plan the next day. */
+  evening: string | null;
   habitNudges: boolean;
 };
 export const DEFAULT_PREFS: Prefs = {
@@ -73,7 +84,7 @@ export const DEFAULT_PREFS: Prefs = {
     trash: 'show',
     summary: 'show',
   },
-  features: { calendar: true, matrix: true, focus: true, habits: true },
+  features: { calendar: true, plan: true, ask: true, matrix: true, focus: true, habits: true },
   defaultList: null,
   defaultDate: 'none',
   defaultMinutes: 30,
@@ -91,10 +102,12 @@ export const DEFAULT_PREFS: Prefs = {
   views: {},
   pomo: { work: 25, short: 5, long: 15, every: 4, auto: false, sound: 'none' },
   calendar: { view: 'week', showDone: true, showHabits: false, showFocus: false, from: 0, to: 24 },
+  plan: DEFAULT_RULES,
   run: null,
   // Empty until a device saves its own: the server sends reminders by what is stored, not by this default.
   timeZone: '',
   daily: null,
+  evening: null,
   habitNudges: true,
 };
 let saving: Promise<unknown> = Promise.resolve();
@@ -178,6 +191,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       features: { ...D.features, ...saved.features },
       pomo: { ...D.pomo, ...saved.pomo },
       calendar: { ...D.calendar, ...saved.calendar },
+      plan: { ...D.plan, ...saved.plan },
     };
     const byId = new Map(allLists.map((l) => [l.id, l]));
     const taskById = new Map(open.map((t) => [t.id, t]));

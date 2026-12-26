@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useData } from '@/data';
 import { db } from '@/lib/db';
 import { type Notice, showNotice } from '@/lib/notices';
+import { areaBy } from '@/lib/planner';
 import { renewDevice } from '@/lib/push';
 import { due, snooze } from '@/lib/reminders';
 import { update } from '@/lib/store';
@@ -71,7 +72,12 @@ export function ReminderCards() {
       localStorage.setItem(KEY, String(now));
       // A focus round announces itself.
       const fresh = due(
-        { tasks: d.tasks, ...r, run: null, daily: d.prefs.daily, habitNudges: d.prefs.habitNudges, zone },
+        {
+          ...{ tasks: d.tasks, ...r, run: null, zone },
+          ...{ daily: d.prefs.daily, habitNudges: d.prefs.habitNudges },
+          evening: d.prefs.features.plan ? d.prefs.evening : null,
+          areaOf: areaBy(d.prefs.plan, d.look.lists),
+        },
         from,
         now,
       );

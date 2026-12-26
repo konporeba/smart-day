@@ -1,0 +1,54 @@
+/** Takes an answer apart: what it says, and where it shows tasks, days or the way to Plan. */
+export type Piece =
+  | { kind: 'text'; text: string }
+  | { kind: 'tasks'; ids: string[] }
+  | { kind: 'days'; from: string; to: string }
+  | { kind: 'plan' };
+
+const MARK = /\[\[\s*(t\d+)\s*\]\]/g;
+/** A line with nothing but tasks, also as an item of a list. */
+const ROW = /^\s*(?:[-*•]\s+|\d+[.)]\s+)?(?:\[\[\s*t\d+\s*\]\][\s,;.]*)+$/;
+const DAYS = /^\[\[\s*days\s+(\d{4}-\d\d-\d\d)(?:\W+(\d{4}-\d\d-\d\d))?\s*\]\]$/;
+/** Around a task's id within a sentence. These two characters appear in no text. */
+export const [HERE, THERE] = ['\uE000', '\uE001'];
+
+export function pieces(
+  text: string,
+  /** The task behind a short name; an answer can only show tasks that are there. */
+  idFor: (name: string) => string | undefined,
+  /** Still being written: a mark that is not finished yet stays out of sight. */
+  writing = false,
+): Piece[] {
+  const out: Piece[] = [];
+  const whole = writing ? text.replace(/\[(\[[^\]]*\]?)?$/, '') : text;
+  const say = (line: string) => {
+    const last = out.at(-1);
+    if (last?.kind === 'text') last.text += `\n${line}`;
+    else if (line.trim()) out.push({ kind: 'text', text: line });
+  };
+  for (const line of whole.replace(/\[\[\s*(days\b[^\]]*|plan)\s*\]\]/g, '\n$&\n').split('\n')) {
+    const bare = line.trim();
+    const days = DAYS.exec(bare);
+    if (days) {
+      const [from, to = from] = [days[1]!, days[2]];
+      out.push(from <= to ? { kind: 'days', from, to } : { kind: 'days', from: to, to: from });
+    } else if (/^\[\[\s*plan\s*\]\]$/.test(bare)) out.push({ kind: 'plan' });
+    else if (ROW.test(line)) {
+      const ids = [...line.matchAll(MARK)].flatMap((m) => idFor(m[1]!) ?? []);
+      const last = out.at(-1);
+      const rows = last?.kind === 'tasks' ? last : { kind: 'tasks' as const, ids: [] as string[] };
+      if (rows !== last && ids.length) out.push(rows);
+      for (const id of ids) if (!rows.ids.includes(id)) rows.ids.push(id);
+    } else if (bare || out.at(-1)?.kind === 'text')
+      say(
+        line
+          .replace(/["“„]?\[\[\s*(t\d+)\s*\]\]["”]?/g, (_, name: string) => {
+            const id = idFor(name);
+            return id ? `${HERE}${id}${THERE}` : '';
+          })
+          .replace(/\[\[[^\]]*\]\]/g, ''),
+      );
+  }
+  for (const p of out) if (p.kind === 'text') p.text = p.text.trim();
+  return out.filter((p) => p.kind !== 'text' || p.text);
+}
