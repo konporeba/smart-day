@@ -439,7 +439,7 @@ export function Answer({
         p.kind === 'text' ? (
           <Words key={i} text={p.text} lead={i === 0} open={open} />
         ) : p.kind === 'tasks' ? (
-          <div className="rows" key={i}>
+          <div className="task-rows" key={i}>
             {p.ids.map((id) => (
               <Row key={id} id={id} lit={id === lit} open={open} />
             ))}

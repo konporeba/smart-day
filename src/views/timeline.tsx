@@ -166,7 +166,7 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
                           left: a * w,
                           width: len * w - 4,
                           height: 28,
-                          borderRadius: 9,
+                          borderRadius: 'var(--r-block)',
                           background: `color-mix(in srgb, ${look.lists.get(t.list_id ?? '')?.color ?? 'var(--brand)'} 32%, var(--card))`,
                           borderLeft: `4px solid ${pColor(t.priority)}`,
                           padding: '4px 8px',

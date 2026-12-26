@@ -52,6 +52,10 @@
   --shadow: 0 2px 6px #151a2d0f, 0 22px 48px -20px #151a2d47;
   --ring: 0 0 0 4px #0f766e29;
   --r: 14px;
+  /* Corners of what is pressed, of its small kin, and of a task on a calendar. */
+  --r-btn: 10px;
+  --r-small: 8px;
+  --r-block: 5px;
   --rail: 76px;
   --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font:
@@ -351,7 +355,7 @@ mark {
   height: 36px;
   display: inline-grid;
   place-items: center;
-  border-radius: 99px;
+  border-radius: var(--r-btn);
   color: var(--soft);
   flex: none;
   transition: background-color 0.14s;
@@ -365,7 +369,7 @@ mark {
 }
 .btn {
   padding: 8px 16px;
-  border-radius: 99px;
+  border-radius: var(--r-btn);
   border: 1px solid var(--line);
   background: var(--card);
   font-weight: 600;
@@ -394,7 +398,8 @@ mark {
   background: color-mix(in srgb, var(--ink) 88%, var(--brand));
 }
 .btn.small {
-  padding: 5px 13px;
+  padding: 5px 12px;
+  border-radius: var(--r-small);
 }
 .btn.bad {
   color: var(--late);
@@ -415,14 +420,14 @@ mark {
   width: 100%;
   padding: 9px 13px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-btn);
   background: var(--card);
 }
 .field:focus {
   outline: 0;
   border-color: var(--brand);
   box-shadow: var(--ring);
-  border-radius: 12px;
+  border-radius: var(--r-btn);
 }
 .row {
   display: flex;
@@ -454,7 +459,7 @@ mark {
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border-radius: 99px;
+  border-radius: var(--r-small);
   background: var(--sunk);
   font-size: 0.82rem;
   font-weight: 500;
@@ -472,7 +477,7 @@ mark {
 .seg {
   display: inline-flex;
   background: var(--sunk);
-  border-radius: 99px;
+  border-radius: 11px;
   padding: 3px;
   gap: 2px;
 }
@@ -481,7 +486,7 @@ mark {
   align-items: center;
   gap: 6px;
   padding: 5px 13px;
-  border-radius: 99px;
+  border-radius: var(--r-small);
   color: var(--soft);
   font-weight: 600;
 }
@@ -532,7 +537,7 @@ mark {
   align-items: center;
   flex: none;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-btn);
   background: var(--card);
 }
 .stepper:focus-within {
@@ -832,11 +837,11 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   box-shadow: var(--rest);
   overflow: hidden;
   /* Beside the blocks of a day, to add another task at the same time. */
-  --room: clamp(5px, 8%, 26px);
+  --room: clamp(3px, 4%, 13px);
 }
 @media (pointer: coarse) {
   .sheet {
-    --room: clamp(6px, 15%, 30px);
+    --room: clamp(4px, 7.5%, 15px);
   }
 }
 .sheet.month {
@@ -1002,7 +1007,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .put-off[data-level='3'] {
   /* Filled, so that the last level does not depend on telling two colours apart. */
   padding: 1px 8px 1px 5px;
-  border-radius: 99px;
+  border-radius: 6px;
   background: var(--put3);
   color: var(--card);
   font-weight: 650;
@@ -1745,7 +1750,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 }
 .plan .all-day > span {
   padding: 1px 6px;
-  border-radius: 7px;
+  border-radius: var(--r-block);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1787,7 +1792,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .plan .slot-block,
 .plan .mine {
   position: absolute;
-  border-radius: 8px;
+  border-radius: var(--r-block);
   padding: 1px 6px;
   font-size: 0.76rem;
   line-height: 1.35;
@@ -2061,7 +2066,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
     bottom: calc(82px + env(safe-area-inset-bottom));
     width: 56px;
     height: 56px;
-    border-radius: 50%;
+    border-radius: 17px;
     background: var(--ink);
     color: var(--on-ink);
     box-shadow: var(--shadow);
@@ -2956,7 +2961,7 @@ details > summary {
   align-items: center;
   background: var(--ink);
   color: var(--on-ink);
-  border-radius: 99px;
+  border-radius: var(--r-btn);
   padding: 8px 14px;
   font-weight: 650;
   text-decoration: none;
@@ -3159,7 +3164,7 @@ kbd {
 .guess .field.select {
   padding: 2px 9px;
   gap: 4px;
-  border-radius: 99px;
+  border-radius: var(--r-small);
   border-color: color-mix(in srgb, var(--sun) 45%, var(--line));
   color: var(--sun);
   font-size: 0.82rem;
@@ -3173,9 +3178,9 @@ kbd {
 }
 .choice {
   min-height: 32px;
-  padding: 5px 13px;
+  padding: 5px 10px;
   border: 1px solid var(--line);
-  border-radius: 99px;
+  border-radius: var(--r-btn);
   background: var(--card);
   font-size: 0.87rem;
   font-weight: 600;
@@ -3188,6 +3193,71 @@ kbd {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--on-ink);
+}
+.choice.own {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.choice.own:not([aria-pressed='true']) svg {
+  color: var(--soft);
+}
+.why .swatch {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.further {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 18px 0 8px;
+  font:
+    650 1rem/1.4 Geist,
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink);
+}
+.further span {
+  font-size: 0.86rem;
+  font-weight: 450;
+  color: var(--soft);
+}
+/* The owner's own time for a task: a day, its free times, or any other. */
+.own-time {
+  width: 304px;
+  max-width: 100%;
+  padding: 6px;
+  outline: 0;
+}
+.own-time section,
+.own-time footer {
+  margin-top: 10px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.own-time p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.free-times {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+.free-times .choice {
+  padding-inline: 0;
+  font-variant-numeric: tabular-nums;
+}
+.own-time footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .choice.more {
   display: inline-grid;
@@ -3235,16 +3305,30 @@ kbd {
 .rest-row .put-off {
   font-size: 0.8rem;
 }
-.rest-row time {
+.rest-row .time {
   flex: none;
-  min-width: 74px;
-  text-align: right;
+  margin-right: -8px;
+  padding: 4px 8px;
+  border-radius: var(--r-small);
   font-size: 0.86rem;
+  font-weight: 550;
   color: var(--soft);
   font-variant-numeric: tabular-nums;
 }
-.rest-row time.off {
+.rest-row .time:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+.rest-row .time.own {
+  color: var(--brand);
+}
+.rest-row .time.off {
   text-decoration: line-through;
+}
+.rest-row .undo {
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
 }
 .notes-card ul {
   margin: 6px 0 0;
@@ -3257,12 +3341,12 @@ kbd {
   flex: none;
   padding: 7px;
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 18px;
   background: var(--card);
   box-shadow: 0 10px 30px -14px #151a2d59;
 }
 .plan-words .say {
-  border-radius: 17px;
+  border-radius: 12px;
 }
 .plan-words ul {
   list-style: none;
@@ -3343,6 +3427,10 @@ kbd {
 .meter.home > i > i {
   background: color-mix(in srgb, var(--q2) 78%, var(--card));
 }
+/* In no list's colour on the Plan page: the tasks below have those. */
+:is(.days, .day-list) .meter:not(.over) > i > i {
+  background: color-mix(in srgb, var(--ink) 62%, var(--card));
+}
 .meter b {
   width: 42px;
   flex: none;
@@ -3359,6 +3447,7 @@ kbd {
 }
 .days {
   overflow-x: auto;
+  container-type: inline-size;
 }
 .range .field.time {
   width: 84px;
@@ -3406,8 +3495,7 @@ kbd {
   width: 100%;
   margin-top: 4px;
   padding: 1px 7px;
-  border-radius: 7px;
-  background: var(--sunk);
+  border-radius: var(--r-block);
   font-size: 0.78rem;
   text-align: left;
   overflow: hidden;
@@ -3463,10 +3551,10 @@ kbd {
   background: var(--card);
 }
 .days .zone.home {
-  background: color-mix(in srgb, var(--q2-soft) 32%, var(--card));
+  background: color-mix(in srgb, var(--sunk) 38%, var(--card));
 }
 .days .zone.sport {
-  background: color-mix(in srgb, var(--q3-soft) 40%, var(--card));
+  background: color-mix(in srgb, var(--sunk) 38%, var(--card));
 }
 .days .zone:is(.lunch, .sport, .free) {
   z-index: 1;
@@ -3489,15 +3577,15 @@ kbd {
 .days .spot {
   position: absolute;
   z-index: 2;
-  padding: 1px 7px;
-  border: 1.5px solid;
-  border-radius: 8px;
+  padding: 2px 6px;
+  border-radius: var(--r-block);
   overflow: hidden;
   text-align: left;
   font-size: 0.79rem;
   line-height: 1.35;
   /* From the top, where a button would centre it. */
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
 }
 .days .spot b {
@@ -3520,40 +3608,49 @@ kbd {
   margin-right: 2px;
   color: var(--soft);
 }
-[data-area] {
-  --own: var(--q4);
-  --own-soft: var(--q4-soft);
+/* As in the Calendar: the list's colour, with the priority at the left. What the plan sets has a line around it. */
+.days :is(.spot, .loose),
+.day-list .rows button > span {
+  background: color-mix(in srgb, var(--own) 26%, var(--card));
+  border: 1.5px solid transparent;
+  border-left: 4px solid var(--pri);
 }
-[data-area='work'] {
-  --own: var(--brand);
-  --own-soft: var(--tint);
-}
-[data-area='private'] {
-  --own: var(--q2);
-  --own-soft: var(--q2-soft);
-}
-[data-area='workout'] {
-  --own: var(--q3);
-  --own-soft: var(--q3-soft);
-}
-.days .spot,
-.legend [data-area]::before {
-  background: var(--own-soft);
-  border-color: color-mix(in srgb, var(--own) 28%, var(--own-soft));
-}
-.days .spot:is([data-mark='placed'], [data-mark='focus']) {
-  border-color: var(--own);
+.days .spot:is([data-mark='placed'], [data-mark='focus']),
+.day-list .rows [data-mark='placed'] > span {
+  border-block-color: var(--own);
+  border-right-color: var(--own);
 }
 .days .spot[data-mark='focus'] {
   border-style: dashed;
+  border-left-style: solid;
 }
 .days .spot[data-clash] {
-  border-color: var(--late);
+  border-block-color: var(--late);
+  border-right-color: var(--late);
 }
 .days .spot[data-lit] {
+  background: color-mix(in srgb, var(--own) 45%, var(--card));
   box-shadow: var(--ring);
 }
+.days .spot[data-loose] {
+  cursor: grab;
+}
+.days .spot[data-held] {
+  opacity: 0.35;
+}
+.days .spot.held {
+  z-index: 4;
+  left: 3px;
+  right: 3px;
+  background: color-mix(in srgb, var(--own) 45%, var(--card));
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
 .legend {
+  /* It stays in view when there are more days than fit. */
+  position: sticky;
+  left: 0;
+  width: 100cqw;
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -3569,11 +3666,30 @@ kbd {
   gap: 6px;
 }
 .legend span::before {
+  border-radius: 4px;
+}
+.legend .of-list::before,
+.legend .set::before {
   content: '';
   width: 14px;
   height: 14px;
-  border: 1.5px solid var(--brand);
-  border-radius: 4px;
+}
+.legend .of-list::before {
+  background: color-mix(in srgb, var(--own) 45%, var(--card));
+}
+.legend .set::before {
+  border: 1.5px solid var(--soft);
+}
+.days .spot.held > span {
+  display: block;
+}
+.legend .hand {
+  margin-left: auto;
+}
+@media (pointer: coarse) {
+  .legend .hand {
+    display: none;
+  }
 }
 @media (max-width: 1080px) {
   /* One under the other, and the page scrolls. */
@@ -3643,17 +3759,17 @@ kbd {
   margin-bottom: 14px;
   font-size: 0.95rem;
 }
+/* The suggestion over the whole width, the others two in a row where they fit. */
 .ask.tall .choices {
-  display: grid;
   gap: 8px;
 }
 .ask.tall .choice {
+  flex: 1 1 calc(50% - 4px);
   min-height: 46px;
   font-size: 0.98rem;
 }
-.ask.tall .choice.more {
-  border-color: transparent;
-  background: none;
+.ask.tall .choice:first-child {
+  flex-basis: 100%;
 }
 .day-list .rows {
   display: grid;
@@ -3687,9 +3803,8 @@ kbd {
   flex: 1;
   min-width: 0;
   padding: 6px 11px;
-  border: 1.5px solid transparent;
-  border-radius: 10px;
-  background: var(--own-soft, var(--sunk));
+  border-radius: 7px;
+  background: var(--sunk);
   font-size: 0.92rem;
   overflow-wrap: anywhere;
 }
@@ -3698,8 +3813,8 @@ kbd {
   margin-right: 5px;
   color: var(--soft);
 }
-.day-list [data-lit] span {
-  border-color: var(--own);
+.day-list .rows [data-lit] > span {
+  background: color-mix(in srgb, var(--own) 45%, var(--card));
   font-weight: 600;
 }
 .step-foot {
@@ -3944,7 +4059,7 @@ kbd {
   display: grid;
   place-items: center;
   border: 1px solid var(--line);
-  border-radius: 99px;
+  border-radius: var(--r-btn);
   background: var(--card);
 }
 .chat .head .icon-btn:hover:not(:disabled) {
@@ -4157,7 +4272,7 @@ kbd {
   text-decoration: line-through;
 }
 /* Its tasks, as one list. */
-.rows,
+.task-rows,
 .loads,
 .offer,
 .way {
@@ -4167,10 +4282,10 @@ kbd {
   border-radius: 18px;
   box-shadow: var(--rest);
 }
-.rows {
+.task-rows {
   overflow: hidden;
 }
-.rows .task {
+.task-rows .task {
   margin: 0;
   padding: 13px 16px;
   gap: 13px;
@@ -4178,32 +4293,32 @@ kbd {
   border-radius: 0;
   background: none;
 }
-.rows .task + .task {
+.task-rows .task + .task {
   border-top: 1px solid var(--line);
 }
-.rows .task:hover {
+.task-rows .task:hover {
   box-shadow: none;
   background: color-mix(in srgb, var(--sunk) 55%, transparent);
 }
-.rows .task.open {
+.task-rows .task.open {
   background: color-mix(in srgb, var(--tint) 60%, var(--card));
   box-shadow: inset 3px 0 0 var(--brand);
 }
-.rows .task .grow {
+.task-rows .task .grow {
   min-width: 0;
 }
-.rows .task .t {
+.task-rows .task .t {
   font-weight: 450;
   text-align: left;
 }
-.rows .task .meta {
+.task-rows .task .meta {
   margin-top: 4px;
 }
-.rows .gone {
+.task-rows .gone {
   cursor: default;
   color: var(--faint);
 }
-.rows .gone .t {
+.task-rows .gone .t {
   flex: 1;
 }
 /* How full the days are: work and private time side by side. */
@@ -4276,7 +4391,7 @@ kbd {
 .loads .day > b {
   margin: 9px 0 2px;
   padding: 1px 9px;
-  border-radius: 99px;
+  border-radius: 7px;
   font-size: 0.87rem;
 }
 .loads .day.now > b {
@@ -4462,7 +4577,7 @@ label.change {
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: 99px;
+  border-radius: var(--r-small);
   background: var(--sunk);
 }
 .facts > .was {
@@ -4651,7 +4766,7 @@ label.change {
   gap: 7px;
   padding: 6px 13px;
   border: 1px solid var(--line);
-  border-radius: 99px;
+  border-radius: var(--r-btn);
   background: var(--card);
   color: var(--soft);
   font-size: 0.87rem;
@@ -4674,7 +4789,7 @@ label.change {
   gap: 6px;
   padding: 5px 5px 5px 14px;
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 15px;
 }
 .say:focus-within {
   border-color: var(--brand);
@@ -4696,7 +4811,7 @@ label.change {
   height: 36px;
   display: grid;
   place-items: center;
-  border-radius: 99px;
+  border-radius: var(--r-btn);
   background: var(--ink);
   color: var(--on-ink);
 }
@@ -4706,8 +4821,8 @@ label.change {
   cursor: default;
 }
 .chat .say {
-  padding: 7px 7px 7px 21px;
-  border-radius: 28px;
+  padding: 7px 7px 7px 18px;
+  border-radius: 17px;
   background: var(--card);
 }
 .chat .say:not(:focus-within) {
@@ -4771,9 +4886,6 @@ label.change {
     width: 44px;
     height: 44px;
   }
-  .say {
-    border-radius: 27px;
-  }
   .say textarea,
   .chat .say textarea {
     padding: 11px 0;
@@ -4815,7 +4927,7 @@ label.change {
   .words .lead {
     font-size: 1.13rem;
   }
-  .rows .task {
+  .task-rows .task {
     padding-inline: 14px;
   }
   .loads {

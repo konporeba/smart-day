@@ -94,6 +94,12 @@ export type Decision = {
   choice: string;
   /** The length to plan with, when the task does not say how long it takes. */
   guess: number | null;
+  /** The time the owner chose instead; null without one, and not there when it cannot have one. */
+  own?: string | null;
+  /** An overlap after the planned days. */
+  later?: boolean;
+  /** What it is about, as quietId writes it, so that what may stay is not asked about again. */
+  about?: string;
 };
 /** A task that simply gets a time on its own day, or where the owner asked for it. */
 export type Rest = {
@@ -104,6 +110,8 @@ export type Rest = {
   when: string;
   on: boolean;
   guess: number | null;
+  /** The owner chose this time. */
+  own?: boolean;
 };
 export type Mark = 'fixed' | 'kept' | 'placed' | 'focus';
 export type Placed = {
@@ -142,7 +150,8 @@ export type Action =
   | { kind: 'focus'; task: Task; span: Span };
 /**
  * What the owner chose, by task: an option, a length after 'length:', or 'no' after 'time:' and 'focus:'.
- * After 'end:', 'done' or 'drop' for a task that nothing had to be decided about.
+ * After 'end:', 'done' or 'drop' for a task that nothing had to be decided about. After 'at:', the day and
+ * minute the owner chose for it, as placeId writes them; that goes before every other answer.
  */
 export type Answers = Record<string, string>;
 /** Something the owner asked for that shapes the plan. It goes before the usual rules. */
@@ -164,8 +173,8 @@ export type Plan = {
   unsized: Task[];
 };
 
-/** How many days to look past the plan for a free time. */
-const BEYOND = 7;
+/** How many days to look past the plan, for a free time and for tasks at the same time. */
+export const BEYOND = 14;
 /** A small start, for a task that keeps slipping. */
 const START = 30;
 const FOCUS_DAYS = 28;
@@ -181,8 +190,8 @@ export const focusTitle = (t: Pick<Task, 'title'>) => FOCUS + t.title;
 
 export const overlap = (a: Hours, b: Hours) => Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0]));
 /** Writing out a date is slow, and a plan names the same few days thousands of times. */
-const once = (name: (day: string) => string) => {
-  const kept = new Map<string, string>();
+const once = <T>(name: (day: string) => T) => {
+  const kept = new Map<string, T>();
   return (day: string) => {
     if (!kept.has(day)) kept.set(day, name(day));
     return kept.get(day)!;
@@ -192,7 +201,8 @@ const short = once((day: string) =>
   fromDay(day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }),
 );
 const long = once((day: string) => fromDay(day).toLocaleDateString('en-GB', { weekday: 'long' }));
-export const isWorkday = (rules: PlanRules, day: string) => rules.workDays.includes(weekday(day));
+const dayOfWeek = once(weekday);
+export const isWorkday = (rules: PlanRules, day: string) => rules.workDays.includes(dayOfWeek(day));
 /** What is never moved: it repeats, or others take part. */
 export const isFixed = (t: Task, area: Area) => !!t.repeat_rule || area === 'meeting' || CALL.test(t.content);
 /** The hours for an area on a day; none for work on a day off. */
@@ -250,12 +260,31 @@ export function loadsOf(
 }
 
 /** The task is already where it was asked for. */
-function granted(t: Task, w: Extract<Wish, { kind: 'place' }>): boolean {
+function granted(t: Task, w: Place): boolean {
   const s = spanOf(t)!;
   if (w.days.length && !w.days.includes(s.from)) return false;
   if (!s.clock) return false;
   if (w.at !== null) return s.clock[0] === w.at;
   return !w.hours || (s.clock[0] >= w.hours[0] && s.clock[0] + lengthOf(s) <= w.hours[1]);
+}
+
+type Place = Extract<Wish, { kind: 'place' }>;
+export const placeId = (day: string, from: number) => `${day}/${from}`;
+/** A task at this time, and what is wrong with that: the task it overlaps, or a kind. */
+export const quietId = (task: string, day: string, from: number, what: string) =>
+  [task, placeId(day, from), what].join(' ');
+/** How a plan names a day, and a time on it. */
+function namesFor(today: string) {
+  const dayName = once((day) =>
+    day === today
+      ? 'Today'
+      : daysBetween(today, day) < 7
+        ? fromDay(day).toLocaleDateString('en-GB', { weekday: 'short' })
+        : `${short(day)} ${fromDay(day).toLocaleDateString('en-GB', { month: 'short' })}`,
+  );
+  const slotText = (s: Goal) =>
+    s.from === null ? `${dayName(s.day)}, no time yet` : `${dayName(s.day)} ${clockText(s.from)}`;
+  return { dayName, slotText };
 }
 
 type Item = {
@@ -271,7 +300,10 @@ type Item = {
   kind: Kind | null;
   why: string;
   /** Where the owner asked for it, and which of several comes first. */
-  wish?: Extract<Wish, { kind: 'place' }> & { order: number };
+  wish?: Place & { order: number };
+  /** After the planned days: only asked about when it overlaps something. */
+  later?: boolean;
+  about?: string;
 };
 type Slot = { day: string; from: number };
 /** A day without a time when it is too far off to look for one. */
@@ -280,18 +312,7 @@ type Goal = { day: string; from: number | null };
 type Focus = { task: Task; day: string; early: boolean };
 type Draft = Omit<Plan, 'notes' | 'unsized'> & { where: Map<string, string | null> };
 
-export function makePlan({
-  tasks,
-  now,
-  days,
-  rules,
-  areaOf,
-  putOffs,
-  answers,
-  usual,
-  guesses,
-  wishes = [],
-}: {
+type Input = {
   /** Open tasks. */
   tasks: Task[];
   now: Date;
@@ -305,7 +326,63 @@ export function makePlan({
   /** Better guesses for some of these, by task. */
   guesses?: Map<string, number>;
   wishes?: Wish[];
-}): Plan {
+  /** What may stay as it is, as quietId writes it. */
+  quiet?: Set<string>;
+};
+export function makePlan(input: Input): Plan {
+  const { tasks, now, answers, wishes = [] } = input;
+  const today = dayKey(now);
+  const minute = now.getHours() * 60 + now.getMinutes();
+  /** The times the owner chose by hand, as long as they are still to come. */
+  const own = new Map<string, Place & { at: number }>();
+  for (const { id } of tasks) {
+    const [day, from] = (answers[`at:${id}`] ?? '').split('/');
+    if (day && (day > today || (day === today && Number(from) >= minute)))
+      own.set(id, { kind: 'place', task: id, days: [day], at: Number(from), hours: null });
+  }
+  if (!own.size) return propose(input);
+  const others = Object.entries(answers).filter(([key]) => !own.has(key.replace(/^end:/, '')));
+  const go = (but?: string) => {
+    const mine = [...own.values()].filter((w) => w.task !== but);
+    const asked = wishes.filter((w) => w.kind !== 'place' || !mine.some((m) => m.task === w.task));
+    return propose({ ...input, answers: Object.fromEntries(others), wishes: [...mine, ...asked] });
+  };
+  const plan = go();
+  const { slotText } = namesFor(today);
+  for (const r of plan.rest) if (own.has(r.task.id)) r.own = true;
+  // What was asked about a task stays in its place, with the suggestion still there to go back to.
+  for (const [id, w] of own) {
+    const before = go(id).decisions;
+    const i = before.findIndex((d) => d.key === id);
+    if (i < 0) continue;
+    const now = plan.decisions.find((d) => d.key === id) ?? plan.rest.find((r) => r.task.id === id);
+    const rest = plan.decisions.filter((d) => d.key !== id);
+    const above = before.slice(0, i).findLast((d) => rest.some((o) => o.key === d.key));
+    rest.splice(above ? rest.findIndex((o) => o.key === above.key) + 1 : 0, 0, {
+      ...before[i]!,
+      choice: 'own',
+      own: slotText({ day: w.days[0]!, from: w.at }),
+      guess: now?.guess ?? null,
+    });
+    plan.decisions = rest;
+    plan.rest = plan.rest.filter((r) => r.task.id !== id);
+  }
+  return plan;
+}
+/** The plan by the rules, with what was asked for. */
+function propose({
+  tasks,
+  now,
+  days,
+  rules,
+  areaOf,
+  putOffs,
+  answers,
+  usual,
+  guesses,
+  wishes = [],
+  quiet,
+}: Input): Plan {
   const today = dayKey(now);
   const minute = now.getHours() * 60 + now.getMinutes();
   const [first, last] = [days[0]!, days.at(-1)!];
@@ -319,15 +396,7 @@ export function makePlan({
     const from = Math.max(h[0], Math.ceil(minute / SNAP) * SNAP);
     return from < h[1] ? [from, h[1]] : null;
   };
-  const dayName = once((day) =>
-    day === today
-      ? 'Today'
-      : daysBetween(today, day) < 7
-        ? fromDay(day).toLocaleDateString('en-GB', { weekday: 'short' })
-        : `${short(day)} ${fromDay(day).toLocaleDateString('en-GB', { month: 'short' })}`,
-  );
-  const slotText = (s: Goal) =>
-    s.from === null ? `${dayName(s.day)}, no time yet` : `${dayName(s.day)} ${clockText(s.from)}`;
+  const { dayName, slotText } = namesFor(today);
 
   // --- What the owner asked for ------------------------------------------------------------------
   const asked = new Map<string, NonNullable<Item['wish']>>();
@@ -355,7 +424,7 @@ export function makePlan({
   const item = (task: Task, area: Area, own: string, more: Partial<Item> = {}): Item => {
     const span = spanOf(task);
     const said = (span?.clock && lengthOf(span)) || task.estimate_minutes || 0;
-    if (!said) unsized.push(task);
+    if (!said && !more.later) unsized.push(task);
     const length = Number(answers[`length:${task.id}`]) || said || guesses?.get(task.id) || usual;
     return { task, area, length, known: !!said, own, late: false, kind: null, why: '', ...more };
   };
@@ -401,7 +470,10 @@ export function makePlan({
     else if (day !== due) fixed.push(t);
     else if (wish && !granted(t, wish))
       open.push(item(t, area, day, wanted(days.includes(day) ? day : first)));
-    else if (!t.all_day) days.includes(day) ? timed.push(item(t, area, day, { wish })) : fixed.push(t);
+    else if (!t.all_day)
+      ahead.includes(day)
+        ? timed.push(item(t, area, day, { wish, later: !days.includes(day) }))
+        : fixed.push(t);
     else if (days.includes(day))
       open.push(item(t, area, day, slips >= RETHINK ? { kind: 'slips', why: was } : {}));
   }
@@ -420,6 +492,8 @@ export function makePlan({
   const run = (focus: Focus[]): Draft => {
     const busy = new Map<string, Hours[]>(ahead.map((d) => [d, []]));
     const blocks: Placed[] = [];
+    /** What takes up time, also after the planned days. */
+    const taken: { task: Task; day: string; from: number; to: number }[] = [];
     const loose = new Map<string, Item[]>(days.map((d) => [d, []]));
     const actions: Action[] = [];
     const decisions: Decision[] = [];
@@ -436,7 +510,10 @@ export function makePlan({
       len: number,
     ) => {
       const to = Math.min(1440, from + len);
-      if (len) busy.get(day)?.push([from, to]);
+      if (len) {
+        busy.get(day)?.push([from, to]);
+        taken.push({ task, day, from, to });
+      }
       if (days.includes(day))
         blocks.push({
           key: `${task.id}/${day}/${from}`,
@@ -529,25 +606,36 @@ export function makePlan({
       if (!wish || wish.at === null || said !== 'move' || answers[`time:${t.id}`] === 'no') return [];
       const [from, to] = [wish.at, wish.at + length];
       busy.get(own)?.push([from, to]);
-      return [{ day: own, from, to, title: t.title }];
+      return [{ task: t, day: own, from, to }];
     });
     for (const it of timed) {
       const from = spanOf(it.task)!.clock![0];
       const own: Hours = [from, from + it.length];
       const h = hoursFor(rules, it.area, it.own);
       const when = slotText({ day: it.own, from });
-      const other = [...blocks, ...named].find((b) => b.day === it.own && overlap([b.from, b.to], own) > 0);
+      const about = (what: string) => quietId(it.task.id, it.own, from, what);
+      /** Asked about, unless it may stay; an answer of today can still be changed. */
+      const asks = (what: string) => !!answers[it.task.id] || !quiet?.has(about(what));
+      const other = [...taken, ...named].find(
+        (b) => b.day === it.own && overlap([b.from, b.to], own) > 0 && asks(b.task.id),
+      );
       const most = tight(it.own, it.area, it.length);
-      const why: [Kind, string] | null = it.wish
-        ? null
-        : other
-          ? ['clash', `${when}, at the same time as ${other.title}`]
-          : kept(it.own, own)
-            ? ['away', `Set for ${when}, in time you keep free`]
-            : it.area !== 'workout' && (!h || from < h[0] || own[1] > h[1])
-              ? ['hours', `Set for ${when}, outside your ${it.area} time`]
-              : most && ['away', `Set for ${when}, but ${limitText(most)}`];
-      if (why) queue.push({ ...it, kind: why[0], why: why[1] });
+      const wrong: (false | null | undefined | [Kind, string])[] = [
+        !!other && ['clash', `${when}, at the same time as ${other.task.title}`],
+        !it.later && kept(it.own, own) && ['away', `Set for ${when}, in time you keep free`],
+        !it.later &&
+          it.area !== 'workout' &&
+          (!h || from < h[0] || own[1] > h[1]) && ['hours', `Set for ${when}, outside your ${it.area} time`],
+        !it.later && most && ['away', `Set for ${when}, but ${limitText(most)}`],
+      ];
+      const why = it.wish ? null : wrong.find((x) => !!x && (x[0] === 'clash' || asks(x[0])));
+      if (why)
+        queue.push({
+          ...it,
+          kind: why[0],
+          why: why[1],
+          about: about(why[0] === 'clash' ? other!.task.id : why[0]),
+        });
       if (why && answers[it.task.id] !== 'leave') continue;
       // The owner gave it another length.
       const span = beginAt(it.own, from, it.length);
@@ -619,11 +707,12 @@ export function makePlan({
         drop,
       ];
       const usualOnes = options.filter((o) => !!o);
+      const near = it.later ? [] : days;
       const more = [
-        ...days
+        ...near
           .filter((d) => window(area, d) && d !== free?.day && (kind !== 'full' || d !== it.own))
           .map((d) => ({ id: `day:${d}`, label: `On ${d === today ? 'today' : short(d)}` })),
-        { id: 'later', label: `On ${short(after)}, no time yet` },
+        ...(it.later ? [] : [{ id: 'later', label: `On ${short(after)}, no time yet` }]),
         ...[done, drop, leave].filter((o) => !usualOnes.includes(o) && !(kind === 'full' && o === leave)),
       ];
       const said = answers[t.id] === 'leave' && kind === 'full' ? 'keep' : answers[t.id];
@@ -641,6 +730,9 @@ export function makePlan({
         more,
         choice,
         guess: it.known || !takesTime || (choice === 'move' && free?.from === null) ? null : it.length,
+        own: null,
+        later: it.later,
+        about: it.about,
       });
       if (choice === 'move') put(free!, it.length);
       else if (choice === 'short') put(soon!, START);
@@ -710,7 +802,10 @@ export function makePlan({
         free: spare.get(day) ?? [],
       };
     });
-    decisions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+    decisions.sort(
+      (a, b) =>
+        Number(a.later ?? false) - Number(b.later ?? false) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind),
+    );
     rest.sort((a, b) => a.day.localeCompare(b.day) || (a.from ?? 1440) - (b.from ?? 1440));
     return { days: plans, decisions, rest, actions, where };
   };
@@ -806,6 +901,19 @@ export function makePlan({
     const eats = d.lunch && d.blocks.find((b) => overlap([b.from, b.to], d.lunch!) > 0);
     if (eats) notes.push(`${dayName(d.day)}: ${eats.title} runs into lunch`);
   }
+  // After the planned days only what cannot be moved is told: the rest is asked about.
+  const set = there.blocks
+    .filter((b) => b.day > last && hasDuration(b.task))
+    .map((b) => ({ ...b, to: b.from + lengthOf(spanOf(b.task)!) }));
+  set.forEach((a, i) => {
+    for (const b of set.slice(i + 1)) {
+      const often = a.task.repeat_rule && b.task.repeat_rule;
+      if (often || a.day !== b.day || !overlap([a.from, a.to], [b.from, b.to])) continue;
+      const from = clockText(Math.max(a.from, b.from));
+      notes.push(`${dayName(a.day)} ${from}: ${a.task.title} and ${b.task.title} overlap`);
+    }
+  });
   const { where: _, ...out } = best;
-  return { ...out, decisions: [...out.decisions, ...about], notes, unsized };
+  const [soon, later] = [out.decisions.filter((d) => !d.later), out.decisions.filter((d) => d.later)];
+  return { ...out, decisions: [...soon, ...about, ...later], notes, unsized };
 }
