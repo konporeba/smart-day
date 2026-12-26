@@ -135,21 +135,6 @@ export type FocusSession = Base & {
   note: string;
   manual: boolean;
 };
-export type Countdown = Base & {
-  name: string;
-  kind: 'countdown' | 'holiday' | 'birthday' | 'anniversary';
-  day: string;
-  ignore_year: boolean;
-  show_age: boolean;
-  repeat_rule: string | null;
-  reminders: string[];
-  note: string;
-  icon: string | null;
-  color: string | null;
-  pinned: boolean;
-  archived_at: string | null;
-  sort_order: number;
-};
 export type Preferences = Base & { data: Record<string, unknown> };
 
 export type Tables = {
@@ -166,7 +151,6 @@ export type Tables = {
   habits: Habit;
   habit_checkins: Checkin;
   focus_sessions: FocusSession;
-  countdowns: Countdown;
   preferences: Preferences;
 };
 export type TableName = keyof Tables;

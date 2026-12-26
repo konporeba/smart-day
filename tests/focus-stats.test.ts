@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { distance, easter, occurrence, span, years } from '@/lib/bigdays';
 import { build } from '@/lib/db';
 import {
   afterEnd,
@@ -14,7 +13,7 @@ import {
   record,
   resume,
 } from '@/lib/focus';
-import { buckets, level, period, shiftPeriod, tally, timing } from '@/lib/stats';
+import { buckets, period, shiftPeriod, tally, timing, yearFacts } from '@/lib/stats';
 
 const M = 60_000;
 const P = { work: 20, short: 5, long: 15, every: 4, auto: false, sound: 'none' };
@@ -54,39 +53,6 @@ describe('focus timer', () => {
     );
   });
 });
-describe('big days', () => {
-  const c = (day: string, more = {}) =>
-    build('countdowns', { day, kind: 'birthday', repeat_rule: 'FREQ=YEARLY;INTERVAL=1', ...more });
-  it('finds the next birthday and the age', () => {
-    expect(occurrence(c('1961-02-14'), '2026-12-25')).toBe('2027-02-14');
-    expect(years(c('1961-02-14'), '2026-12-25')).toBe(66);
-    expect(occurrence(c('1990-12-25'), '2026-12-25')).toBe('2026-12-25');
-    expect(years(c('1961-02-14', { ignore_year: true }), '2026-12-25')).toBeNull();
-  });
-  it('moves 29 February to the 28th in other years', () => {
-    expect(occurrence(c('2000-02-29'), '2026-12-25')).toBe('2027-02-28');
-    expect(occurrence(c('2000-02-29'), '2027-12-25')).toBe('2028-02-29');
-  });
-  it('handles monthly repeats and days without a repeat', () => {
-    expect(occurrence(c('2026-01-10', { repeat_rule: 'FREQ=MONTHLY;INTERVAL=1' }), '2026-12-25')).toBe(
-      '2027-01-10',
-    );
-    expect(occurrence(c('2020-01-10', { repeat_rule: null }), '2026-12-25')).toBe('2020-01-10');
-  });
-  it('measures distance in three ways', () => {
-    expect(span('2026-01-31', '2026-03-01')).toEqual({ years: 0, months: 1, days: 1 });
-    expect(distance('2027-07-03', '2026-12-25', 'days')).toBe('190 days');
-    expect(distance('2027-01-09', '2026-12-25', 'weeks')).toBe('2 weeks 1 day');
-    expect(distance('2025-11-24', '2026-12-25', 'full')).toBe('1 year 1 month 1 day');
-  });
-  it('knows when Easter is', () =>
-    expect([easter(2025), easter(2026), easter(2027), easter(2038)]).toEqual([
-      '2025-04-20',
-      '2026-04-05',
-      '2027-03-28',
-      '2038-04-25',
-    ]));
-});
 describe('statistics', () => {
   it('cuts time into periods and buckets', () => {
     expect(period('month', '2026-02-10', 0, '')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
@@ -109,12 +75,30 @@ describe('statistics', () => {
     expect(timing(t('2026-12-24T00:00:00.000Z', new Date(2026, 11, 25, 0, 10).toISOString()))).toBe('late');
     expect(timing(t(null, '2026-12-25T10:00:00.000Z'))).toBe('no date');
   });
-  it('sorts tallies and climbs levels', () => {
+  it('sorts tallies', () => {
     expect([...tally([['a', 'b'], ['b']], (x) => x)]).toEqual([
       ['b', 2],
       ['a', 1],
     ]);
-    expect(level(0, 0, 0)).toEqual({ points: 0, level: 1, from: 0, to: 100 });
-    expect(level(250, 40, 10).level).toBe(3);
+  });
+});
+
+describe('a year at a glance', () => {
+  it('finds the total, the fullest day and the longest run up to today', () => {
+    const counts = new Map([
+      ['2025-12-31', 9],
+      ['2026-01-01', 1],
+      ['2026-01-02', 4],
+      ['2026-01-03', 4],
+      ['2026-01-05', 2],
+      ['2026-01-09', 7],
+    ]);
+    expect(yearFacts(counts, '2026', '2026-01-06')).toEqual({
+      total: 11,
+      days: 4,
+      best: '2026-01-02',
+      run: 3,
+    });
+    expect(yearFacts(new Map(), '2026', '2026-01-06')).toEqual({ total: 0, days: 0, best: null, run: 0 });
   });
 });

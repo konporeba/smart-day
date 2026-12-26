@@ -118,7 +118,6 @@ export function ImportPanel() {
         ['Habits', c.habits],
         ['Habit check-ins', c.checkins],
         ['Focus records', c.focus],
-        ['Big days', c.countdowns],
         ['Templates', c.templates],
       ]
     : [];

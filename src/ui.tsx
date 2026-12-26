@@ -2,6 +2,7 @@ import { Minus, Plus, X } from 'lucide-react';
 import {
   type CSSProperties,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -563,6 +564,19 @@ export function ColorPick({
       )}
     </div>
   );
+}
+/** An element's own width, kept up to date. */
+export function useWidth(ref: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const watch = new ResizeObserver(() => setWidth(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ref]);
+  return width;
 }
 export function useMedia(query: string) {
   return useSyncExternalStore(

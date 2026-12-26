@@ -1,7 +1,9 @@
-import { type KeyboardEvent, type ReactNode, useState } from 'react';
-import { addDays, dayLabel, fromDay, startOfWeek } from '@/lib/dates';
-import type { Bucket } from '@/lib/stats';
+import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
+import { addDays, dayLabel, daysBetween, fromDay, startOfWeek } from '@/lib/dates';
+import { type Bucket, yearFacts } from '@/lib/stats';
+import { useWidth } from '@/ui';
 
+const Nothing = () => <p className="muted small nothing">Nothing in this period.</p>;
 const nice = (max: number) => {
   if (max <= 4) return Math.max(2, Math.ceil(max));
   const unit = 10 ** Math.floor(Math.log10(max));
@@ -10,9 +12,10 @@ const nice = (max: number) => {
     10 * unit
   );
 };
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
+/** A titled box. `span` is its width in twelfths of a row; the panels of a row are equally tall. */
+export function Panel({ title, span, children }: { title: string; span: number; children: ReactNode }) {
   return (
-    <section className="panel">
+    <section className="panel" style={{ ['--span' as string]: span }}>
       <h2>{title}</h2>
       {children}
     </section>
@@ -57,12 +60,7 @@ export function Columns({
 }) {
   const [on, setOn] = useState<number | null>(null);
   const max = Math.max(0, ...data.map((d) => d.value));
-  if (!max)
-    return (
-      <p className="muted small" style={{ padding: '34px 0' }}>
-        Nothing in this period.
-      </p>
-    );
+  if (!max) return <Nothing />;
   const roof = (top ?? nice)(max);
   const peak = data.findIndex((d) => d.value === max);
   const every = data.length > 14 && !sparse ? 5 : 1;
@@ -76,19 +74,17 @@ export function Columns({
   const hit = on === null ? null : data[on]!;
   return (
     <>
-      <div
-        style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '0 8px', paddingTop: 16 }}
-      >
+      <div className="plot">
         <div
           className="muted"
           style={{
             fontSize: '.72rem',
-            height: 170,
+            // Each number is level with its line.
+            margin: '-8px 0',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
             textAlign: 'right',
-            translate: '0 -8px',
           }}
         >
           {[roof, roof / 2, 0].map((n) => (
@@ -104,7 +100,6 @@ export function Columns({
           onPointerLeave={() => setOn(null)}
           style={{
             position: 'relative',
-            height: 170,
             display: 'flex',
             backgroundImage:
               'linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line))',
@@ -146,6 +141,8 @@ export function Columns({
                     bottom: `calc(${(100 * d.value) / roof}% + 2px)`,
                     whiteSpace: 'nowrap',
                     fontWeight: 600,
+                    // At an end of the chart it grows inwards.
+                    ...(i > 0 && i === data.length - 1 && { right: 0 }),
                   }}
                 >
                   {format(d.value)}
@@ -164,10 +161,7 @@ export function Columns({
               <b>{format(hit.value)}</b> {hit.long}
             </div>
           )}
-          <span
-            role="status"
-            style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}
-          >
+          <span role="status" className="unseen">
             {hit && `${hit.long}: ${format(hit.value)}`}
           </span>
         </div>
@@ -184,7 +178,7 @@ export function Columns({
     </>
   );
 }
-export type BarRow = { key: string; name: string; value: number; color?: string | null };
+export type BarRow = { key: string; name: string; value: number; color?: string | null; icon?: ReactNode };
 /** Shares by name, longest first. What does not fit is added up as "Other". */
 export function Bars({
   rows,
@@ -195,16 +189,12 @@ export function Bars({
   rows: BarRow[];
   format?: (n: number) => string;
   limit?: number;
+  /** The value of a whole bar, for shares of a limit. Otherwise the longest bar is whole. */
   full?: number;
 }) {
-  if (!rows.length)
-    return (
-      <p className="muted small" style={{ padding: '34px 0' }}>
-        Nothing in this period.
-      </p>
-    );
+  if (!rows.length) return <Nothing />;
   const rest = rows.slice(limit);
-  const shown = rest.length
+  const shown: BarRow[] = rest.length
     ? [
         ...rows.slice(0, limit),
         {
@@ -217,43 +207,73 @@ export function Bars({
     : rows;
   const max = full ?? Math.max(...shown.map((r) => r.value));
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(90px, 34%) minmax(0, 1fr)',
-        gap: '9px 10px',
-        alignItems: 'center',
-      }}
-    >
+    <div className="ranks">
       {shown.map((r) => (
-        <div key={r.key} style={{ display: 'contents' }}>
+        <div key={r.key} title={`${r.name}: ${format(r.value)}`}>
+          <span className="small name">
+            {r.icon}
+            <span className="clip">{r.name}</span>
+          </span>
           <span
-            className="small"
-            title={r.name}
-            style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            className={full ? 'track' : undefined}
+            style={{ ['--c' as string]: r.color ?? 'var(--chart)' }}
           >
-            {r.name}
+            <i style={{ width: `${(100 * r.value) / max}%` }} />
           </span>
-          <span className="row" style={{ gap: 8 }}>
-            <span
-              style={{
-                flex: `0 1 ${(82 * r.value) / max}%`,
-                minWidth: 3,
-                height: 13,
-                background: r.color ?? 'var(--chart)',
-                borderRadius: '0 4px 4px 0',
-              }}
-            />
-            <span className="small" style={{ fontVariantNumeric: 'tabular-nums' }}>
-              {format(r.value)}
-            </span>
-          </span>
+          <span className="small value">{format(r.value)}</span>
         </div>
       ))}
     </div>
   );
 }
-/** A year at a glance: one square per day, darker for more. */
+export type Part = {
+  key: string;
+  name: string;
+  value: number;
+  color: string;
+  icon: ReactNode;
+  note?: string;
+};
+/** One whole split into a few parts: the split as a line, the numbers below it. */
+export function Split({ parts }: { parts: Part[] }) {
+  const all = parts.reduce((n, p) => n + p.value, 0);
+  if (!all) return <Nothing />;
+  const share = (p: Part) => `${Math.round((100 * p.value) / all)}%`;
+  return (
+    <div className="shares">
+      <div className="whole" role="img" aria-label={parts.map((p) => `${p.name} ${share(p)}`).join(', ')}>
+        {parts.map(
+          (p) =>
+            p.value > 0 && (
+              <i
+                key={p.key}
+                title={`${p.name}: ${share(p)}`}
+                style={{ flexGrow: p.value, background: p.color }}
+              />
+            ),
+        )}
+      </div>
+      <div className="parts">
+        {parts.map((p) => (
+          <div key={p.key} style={{ ['--c' as string]: p.color }}>
+            <span className="row small">
+              {p.icon}
+              {p.name}
+              <span className="grow" />
+              <b>{share(p)}</b>
+            </span>
+            <b className="big">{p.value.toLocaleString('en-GB')}</b>
+            <span className="muted small">{p.note}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+const STEPS = [34, 56, 78, 100];
+const tone = (step: number) =>
+  step ? `color-mix(in srgb, var(--chart) ${STEPS[step - 1]}%, var(--card))` : 'var(--sunk)';
+/** A year at a glance: one square per day, darker for more. It fills its panel; a phone shows two halves. */
 export function YearMap({
   year,
   counts,
@@ -266,72 +286,124 @@ export function YearMap({
   weekStart: number;
 }) {
   const [on, setOn] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const narrow = useWidth(box) < 620;
   const first = `${year}-01-01`;
   const last = `${year}-12-31`;
-  const start = startOfWeek(first, weekStart);
-  const days: string[] = [];
-  for (let d = start; d <= last; d = addDays(d, 1)) days.push(d);
+  const facts = yearFacts(counts, year, today);
   const sorted = [...counts]
     .filter(([d, n]) => n > 0 && d.startsWith(year))
     .map(([, n]) => n)
     .sort((a, b) => a - b);
   const cuts = [0.25, 0.5, 0.75].map((q) => sorted[Math.floor(q * sorted.length)] ?? 1);
-  const shade = (n: number) =>
-    n
-      ? `color-mix(in srgb, var(--chart) ${[34, 56, 78, 100][cuts.filter((c) => n > c).length]}%, var(--card))`
-      : 'var(--sunk)';
-  return (
-    <>
-      <div style={{ overflowX: 'auto', paddingBottom: 6 }}>
-        <div
-          onPointerLeave={() => setOn(null)}
-          style={{
-            display: 'grid',
-            gridAutoFlow: 'column',
-            gridTemplateRows: 'repeat(7, 13px)',
-            gridAutoColumns: 13,
-            gap: 2,
-            width: 'max-content',
-          }}
-        >
-          {days.map((d) =>
-            d < first ? (
-              <span key={d} />
-            ) : (
-              <span
-                key={d}
-                onPointerEnter={() => setOn(d)}
-                onPointerDown={() => setOn(d)}
-                style={{
-                  borderRadius: 3,
-                  background: shade(counts.get(d) ?? 0),
-                  outline:
-                    d === on ? '2px solid var(--ink)' : d === today ? '1.5px solid var(--sun)' : undefined,
-                }}
-              />
-            ),
-          )}
-        </div>
-      </div>
-      <div className="row small muted" style={{ marginTop: 6 }}>
-        <span className="grow" role="status">
-          {on
-            ? `${fromDay(on).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}: ${counts.get(on) ?? 0} done`
-            : 'Point at a day to read it.'}
-        </span>
-        Less
-        {[0, 34, 56, 78, 100].map((p) => (
-          <span
-            key={p}
+  const step = (n: number) => (n ? 1 + cuts.filter((c) => n > c).length : 0);
+  const long = (d: string) =>
+    fromDay(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const keys = (e: KeyboardEvent) => {
+    const by = { ArrowRight: 7, ArrowLeft: -7, ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const next = on ? addDays(on, by) : today < last ? today : last;
+    if (next >= first && next <= last) setOn(next);
+  };
+  const part = (from: string, to: string) => {
+    const start = startOfWeek(from, weekStart);
+    const weeks = Math.floor(daysBetween(start, to) / 7) + 1;
+    const column = (d: string) => Math.floor(daysBetween(start, d) / 7);
+    const months = Array.from(
+      { length: 12 },
+      (_, i) => `${year}-${String(i + 1).padStart(2, '0')}-01`,
+    ).filter((m) => m >= from && m <= to);
+    return (
+      <div
+        key={from}
+        className="year-map"
+        style={{ gridTemplateColumns: `auto repeat(${weeks}, minmax(0, 1fr))` }}
+      >
+        {months.map((m) => (
+          <span key={m} className="month" style={{ gridColumn: `${column(m) + 2} / span 4` }}>
+            {fromDay(m).toLocaleDateString('en-GB', { month: 'short' })}
+          </span>
+        ))}
+        {[0, 2, 4, 6].map((i) => (
+          <span key={i} className="weekday" style={{ gridRow: i + 2 }}>
+            {fromDay(addDays(start, i)).toLocaleDateString('en-GB', { weekday: narrow ? 'narrow' : 'short' })}
+          </span>
+        ))}
+        {Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i)).map((d) => (
+          <i
+            key={d}
+            className={[d === on && 'on', d === today && 'now', d > today && 'ahead']
+              .filter(Boolean)
+              .join(' ')}
+            onPointerEnter={() => setOn(d)}
+            onPointerDown={() => setOn(d)}
             style={{
-              width: 13,
-              height: 13,
-              borderRadius: 3,
-              background: p ? `color-mix(in srgb, var(--chart) ${p}%, var(--card))` : 'var(--sunk)',
+              gridColumn: column(d) + 2,
+              gridRow: (daysBetween(start, d) % 7) + 2,
+              background: d > today ? undefined : tone(step(counts.get(d) ?? 0)),
             }}
           />
         ))}
-        More
+        {on && on >= from && on <= to && (
+          <span
+            className="tip"
+            style={{
+              left: `${Math.max(10, Math.min(90, (100 * (column(on) + 1)) / weeks))}%`,
+              top: `${(100 * (daysBetween(start, on) % 7)) / 8 + 8}%`,
+            }}
+          >
+            <b>{counts.get(on) ?? 0}</b> {long(on)}
+          </span>
+        )}
+      </div>
+    );
+  };
+  return (
+    <>
+      <div
+        ref={box}
+        className="stack"
+        role="group"
+        aria-label={`Tasks done on each day of ${year}. Use the arrow keys to read a day.`}
+        tabIndex={0}
+        onKeyDown={keys}
+        onBlur={() => setOn(null)}
+        onPointerLeave={() => setOn(null)}
+      >
+        {narrow ? [part(first, `${year}-06-30`), part(`${year}-07-01`, last)] : part(first, last)}
+        <span role="status" className="unseen">
+          {on && `${long(on)}: ${counts.get(on) ?? 0} done`}
+        </span>
+      </div>
+      <div className="year-foot">
+        {(
+          [
+            [facts.total.toLocaleString('en-GB'), 'tasks done'],
+            [facts.days, `active day${facts.days === 1 ? '' : 's'}`],
+            [facts.run, `day${facts.run === 1 ? '' : 's'} in a row at best`],
+            ...(facts.best
+              ? [
+                  [
+                    counts.get(facts.best),
+                    `on the best day, ${fromDay(facts.best).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`,
+                  ],
+                ]
+              : []),
+          ] as [string | number, string][]
+        ).map(([n, words]) => (
+          <span key={words} className="small muted">
+            <b>{n}</b> {words}
+          </span>
+        ))}
+        <span className="grow" />
+        <span className="row small muted" style={{ gap: 5 }}>
+          Less
+          {[0, 1, 2, 3, 4].map((n) => (
+            <i key={n} style={{ background: tone(n) }} />
+          ))}
+          More
+        </span>
       </div>
       <DataTable
         head={['Day', 'Done']}

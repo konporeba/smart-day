@@ -28,9 +28,6 @@ export function ReminderCards() {
       checkins: (await db.rows('habit_checkins').orderBy('day').reverse().limit(400).toArray()).filter(
         (c) => !c.deleted_at,
       ),
-      countdowns: (await db.rows('countdowns').toArray()).filter(
-        (c) => !c.deleted_at && !c.archived_at && c.reminders.length,
-      ),
     }),
     [],
   );

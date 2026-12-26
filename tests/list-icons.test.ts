@@ -22,6 +22,14 @@ describe('icons for lists and tags', () => {
     expect(iconFor({ name: 'dom' }, 'tag')).toBe('home');
     expect(iconFor({ name: 'Zdrowie' }, 'list')).toBe('heart');
   });
+  it('gives habits an interface icon as well', () => {
+    const icon = (name: string, emoji?: string) => iconFor({ name, icon: emoji }, 'habit');
+    expect(icon('Languages', '🗣️')).toBe('languages');
+    expect(icon('Drink Water', '💧')).toBe('droplets');
+    expect(icon('Reduce Screen Time', '📵')).toBe('phoneOff');
+    expect(icon('Drink water')).toBe('droplets');
+    expect(icon('Qwerty')).toBe('leaf');
+  });
   it('has a plain icon for everything else', () => {
     expect(iconFor({ name: 'Qwerty' }, 'list')).toBe('list');
     expect(iconFor({ name: 'Qwerty' }, 'note')).toBe('notes');

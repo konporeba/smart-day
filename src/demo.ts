@@ -151,23 +151,6 @@ export async function seedDemo() {
           }),
         ),
       ),
-      db.rows('countdowns').bulkAdd([
-        build('countdowns', {
-          name: "Mum's birthday",
-          kind: 'birthday',
-          day: '1961-02-14',
-          show_age: true,
-          repeat_rule: 'FREQ=YEARLY;INTERVAL=1',
-          icon: '🎂',
-          color: '#ec7fb4',
-        }),
-        build('countdowns', {
-          name: 'Summer holiday',
-          day: addDays(now, 190),
-          icon: '⛵',
-          color: '#2bb8a6',
-        }),
-      ]),
     ]);
   });
 }

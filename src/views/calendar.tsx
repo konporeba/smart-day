@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Repeat, SlidersHorizontal } from 'lucide-react';
 import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Select } from '@/components/fields';
+import { HabitIcon } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
 import { TaskCard, useDraftTask } from '@/components/task-card';
 import { QuickAdd, presetDay } from '@/components/quick-add';
@@ -25,7 +26,7 @@ import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { habitDue } from '@/lib/recurrence';
 import { update } from '@/lib/store';
-import type { Task } from '@/lib/types';
+import type { Habit, Task } from '@/lib/types';
 import { at, Menu, Modal, type Point, Title, toast, useMedia } from '@/ui';
 
 const VIEWS: [string, string][] = [
@@ -284,7 +285,15 @@ function besideBlock(key: string | undefined, press: { x: number; y: number }): 
   if (innerWidth - r.right > 420 || r.left > 420) return { x: r.right + 8, y: r.top, flip: r.left - 8 };
   return { x: Math.max(r.left, (holds(r) ? press.x : 0) - 200), y: r.bottom + 8, above: r.top - 8 };
 }
-type Extra = { key: string; day: string; from: number; to: number; title: string; color: string };
+type Extra = {
+  key: string;
+  day: string;
+  from: number;
+  to: number;
+  title: string;
+  color: string;
+  habit?: Habit;
+};
 function useExtras(from: string, to: string): Extra[] {
   const { prefs } = useData();
   const { showHabits, showFocus } = prefs.calendar;
@@ -322,7 +331,8 @@ function useExtras(from: string, to: string): Extra[] {
                     day: x,
                     from: m,
                     to: m + 20,
-                    title: `${h.icon ?? ''} ${h.name}`,
+                    title: h.name,
+                    habit: h,
                     color: h.color ?? 'var(--brand)',
                   });
                 }
@@ -576,7 +586,6 @@ function Grid({
           paddingRight: 8,
           paddingBottom: 4,
           overflow: 'hidden',
-          scrollbarGutter: 'stable',
           flex: 'none',
         }}
       >
@@ -611,7 +620,7 @@ function Grid({
           </div>
         </div>
       </div>
-      <div ref={box} style={{ flex: 1, overflowY: 'auto', paddingBottom: 90, scrollbarGutter: 'stable' }}>
+      <div ref={box} style={{ flex: 1, overflowY: 'auto', paddingBottom: 90 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '48px minmax(0, 1fr)', paddingRight: 8 }}>
           <div>
             {Array.from({ length: h1 - h0 }, (_, i) => (
@@ -677,7 +686,7 @@ function Grid({
                           pointerEvents: 'none',
                         }}
                       >
-                        {x.title}
+                        {x.habit && <HabitIcon habit={x.habit} size={11} />} {x.title}
                       </div>
                     ))}
                   {mine.map((b) => {

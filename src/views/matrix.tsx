@@ -1,5 +1,6 @@
 import {
   DndContext,
+  DragOverlay,
   PointerSensor,
   pointerWithin,
   TouchSensor,
@@ -8,21 +9,36 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { Pencil } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  AlarmClock,
+  AlignLeft,
+  ChevronRight,
+  CornerDownRight,
+  ListChecks,
+  ListTree,
+  Paperclip,
+  Pencil,
+  Repeat,
+} from 'lucide-react';
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { ListIcon } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
-import { QuickAdd } from '@/components/quick-add';
-import { Meta, TaskMenu, Tick } from '@/components/task-bits';
+import { TagChip, TaskMenu, Tick, whenText } from '@/components/task-bits';
 import { useData } from '@/data';
-import { addDays, allDayIso, moveToDay } from '@/lib/dates';
+import { addDays, isOverdue, moveToDay } from '@/lib/dates';
+import { db } from '@/lib/db';
 import { setMany } from '@/lib/tasks';
 import { displayName } from '@/lib/list-icons';
 import type { Priority, Task, TaskRule } from '@/lib/types';
 import {
   DATE_CHOICES,
+  daysAway,
   DEFAULT_QUADRANTS,
-  groupTasks,
+  horizons,
+  leader,
   matchesRule,
+  nest,
   PRIORITIES,
   type Quadrant,
   quadrantOf,
@@ -48,6 +64,26 @@ export function fit(t: Task, q: Quadrant, today: string): Partial<Task> {
   }
   return patch;
 }
+const NUMERALS = ['I', 'II', 'III', 'IV'];
+const FOLDS = 'sd-matrix-folds';
+/** Groups and tasks that are folded, kept on this device. */
+function useFolds(): [(key: string, start?: boolean) => boolean, (key: string, shut: boolean) => void] {
+  const [folds, setFolds] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(FOLDS) ?? '{}') as Record<string, boolean>;
+    } catch {
+      return {};
+    }
+  });
+  return [
+    (key, start = false) => folds[key] ?? start,
+    (key, shut) => {
+      const next = { ...folds, [key]: shut };
+      localStorage.setItem(FOLDS, JSON.stringify(next));
+      setFolds(next);
+    },
+  ];
+}
 function Box({
   i,
   q,
@@ -65,78 +101,161 @@ function Box({
   return (
     <section
       ref={setNodeRef}
-      style={{
-        background: `color-mix(in srgb, var(--${TONES[i]}-soft) 45%, var(--card))`,
-        border: `1px solid ${isOver ? 'var(--brand)' : 'var(--line)'}`,
-        boxShadow: isOver ? 'var(--ring)' : 'var(--rest)',
-        borderRadius: 20,
-        padding: 12,
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: 0,
-      }}
+      className={isOver ? 'over' : undefined}
+      style={{ ['--q' as string]: `var(--${TONES[i]})`, ['--q-soft' as string]: `var(--${TONES[i]}-soft)` }}
     >
-      <div className="row">
-        <h2 className="grow row" style={{ color: `var(--${TONES[i]})` }}>
-          {q.name}
-          <span className="chip" style={{ background: `var(--${TONES[i]}-soft)` }}>
-            {count}
-          </span>
-        </h2>
+      <header>
+        <span className="numeral" aria-hidden>
+          {NUMERALS[i]}
+        </span>
+        <span className="names">
+          <h2>{q.name}</h2>
+          <span className="hint">{q.hint ?? DEFAULT_QUADRANTS[i]!.hint}</span>
+        </span>
+        <span className="chip">{count}</span>
+        <span className="grow" />
         <button className="icon-btn" aria-label={`Edit ${q.name}`} onClick={onEdit}>
           <Pencil size={15} />
         </button>
+      </header>
+      <div className="rows">
+        {children}
+        {!count && <p className="muted small">Nothing here.</p>}
       </div>
-      <div style={{ overflowY: 'auto', flex: 1 }}>{children}</div>
     </section>
   );
 }
-function Card({ t, onOpen, onMenu }: { t: Task; onOpen: () => void; onMenu: (p: Point) => void }) {
-  const { setNodeRef, listeners, transform, isDragging } = useDraggable({ id: t.id, data: { task: t } });
+type RowProps = {
+  kids?: number;
+  shut?: boolean;
+  under?: boolean;
+  /** It goes where its parent goes, so it cannot be dragged away. */
+  fixed: boolean;
+  hasFile: boolean;
+  onFold?: () => void;
+  onOpen: () => void;
+  onMenu: (p: Point) => void;
+};
+/** One line per task: what it is on the left, where it belongs and when it is due on the right. */
+function Line({ t, kids, hasFile }: { t: Task } & Pick<RowProps, 'kids' | 'hasFile'>) {
+  const { look, today, now, listOf, taskById } = useData();
+  const list = listOf(t);
+  const tags = t.tag_ids.flatMap((id) => look.tags.get(id) ?? []);
+  const parent = t.parent_id && taskById.get(t.parent_id);
+  return (
+    <>
+      <Tick task={t} />
+      <span className="name clip" title={t.title}>
+        {parent && <CornerDownRight size={13} strokeWidth={2.5} aria-label={`Subtask of ${parent.title}`} />}
+        {t.title || 'Untitled'}
+      </span>
+      <span className="tags">
+        {tags.slice(0, 2).map((tag) => (
+          <TagChip key={tag.id} tag={tag} />
+        ))}
+        {tags.length > 2 && (
+          <span
+            className="chip"
+            title={tags
+              .slice(2)
+              .map((x) => displayName(x.name))
+              .join(', ')}
+          >
+            +{tags.length - 2}
+          </span>
+        )}
+      </span>
+      <span className="list" title={list ? displayName(list.name) : 'Inbox'}>
+        <ListIcon list={list} size={13} />
+        <span className="clip">{list ? displayName(list.name) : 'Inbox'}</span>
+      </span>
+      <span className="signs">
+        {hasFile && <Paperclip size={12} aria-label="Has files" />}
+        {!!kids && <ListTree size={12} aria-label={`${kids} subtasks`} />}
+        {t.items.length > 0 && <ListChecks size={12} aria-label="Has a checklist" />}
+        {t.content.trim() && <AlignLeft size={12} aria-label="Has notes" />}
+        {t.repeat_rule && <Repeat size={12} aria-label="Repeats" />}
+        {t.reminders.length > 0 && <AlarmClock size={12} aria-label="Has a reminder" />}
+        {t.progress > 0 && t.progress < 100 && (
+          <i
+            className="pie"
+            role="img"
+            aria-label={`${t.progress}% done`}
+            title={`${t.progress}% done`}
+            style={{ ['--part' as string]: t.progress / 100 }}
+          />
+        )}
+      </span>
+      <span className={`due${isOverdue(t, new Date(now)) ? ' late' : ''}`} title={whenText(t, today, true)}>
+        {daysAway(t, today)}
+      </span>
+    </>
+  );
+}
+function Row({ t, kids, shut, under, fixed, hasFile, onFold, onOpen, onMenu }: { t: Task } & RowProps) {
+  const { setNodeRef, listeners, isDragging } = useDraggable({
+    id: t.id,
+    data: { task: t },
+    disabled: fixed,
+  });
   return (
     <div
       ref={setNodeRef}
       {...listeners}
-      className="task"
+      className={`line${under ? ' under' : ''}${isDragging ? ' away' : ''}`}
+      data-task={t.id}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && onOpen()}
+      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen()}
       onClick={onOpen}
       onContextMenu={(e) => {
         e.preventDefault();
         onMenu({ x: e.clientX, y: e.clientY });
       }}
-      style={{
-        transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined,
-        zIndex: isDragging ? 20 : undefined,
-        position: 'relative',
-      }}
     >
-      <Tick task={t} />
-      <div className="grow">
-        <div className="t">{t.title}</div>
-        <Meta task={t} />
-      </div>
+      {onFold ? (
+        <button
+          className="turn"
+          aria-label={shut ? 'Show subtasks' : 'Hide subtasks'}
+          aria-expanded={!shut}
+          onClick={(e) => {
+            e.stopPropagation();
+            onFold();
+          }}
+        >
+          <ChevronRight size={14} />
+        </button>
+      ) : (
+        <span className="turn" />
+      )}
+      <Line t={t} kids={kids} hasFile={hasFile} />
     </div>
   );
 }
 export function MatrixPage() {
-  const { tasks, prefs, today, look, childTags, setPrefs } = useData();
+  const { tasks, prefs, today, look, childTags, setPrefs, taskById } = useData();
   const [, open] = usePeek();
   const [edit, setEdit] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ t: Task; point: Point } | null>(null);
+  const [held, setHeld] = useState<Task | null>(null);
+  const [folded, setFolded] = useFolds();
   useEffect(() => {
     document.title = 'Matrix · SmartDay';
   }, []);
+  const files = useLiveQuery(
+    async () =>
+      new Set((await db.rows('attachments').toArray()).filter((a) => !a.deleted_at).map((a) => a.task_id)),
+    [],
+  );
   const sets = useMemo(() => {
     const out: Task[][] = [[], [], [], []];
     for (const t of tasks)
       if (t.kind !== 'note') {
-        const i = quadrantOf(t, prefs.quadrants, today, childTags);
+        const i = quadrantOf(leader(t, taskById), prefs.quadrants, today, childTags);
         if (i >= 0) out[i]!.push(t);
       }
     return out.map((x) => sortTasks(x, 'date', look));
-  }, [tasks, prefs.quadrants, today, childTags, look]);
+  }, [tasks, prefs.quadrants, today, childTags, look, taskById]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 7 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 280, tolerance: 8 } }),
@@ -144,11 +263,38 @@ export function MatrixPage() {
   const q = edit === null ? null : prefs.quadrants[edit]!;
   const put = (next: Quadrant) =>
     setPrefs({ quadrants: prefs.quadrants.map((x, i) => (i === edit ? next : x)) });
+  const lines = (all: Task[]) => {
+    const { top, children } = nest(all);
+    const line = (t: Task, under: boolean): ReactNode => {
+      const kids = children.get(t.id) ?? [];
+      const shut = folded(t.id, true);
+      return (
+        <Fragment key={t.id}>
+          <Row
+            t={t}
+            under={under}
+            kids={kids.length}
+            shut={shut}
+            fixed={leader(t, taskById) !== t}
+            hasFile={!!files?.has(t.id)}
+            onFold={kids.length ? () => setFolded(t.id, !shut) : undefined}
+            onOpen={() => open(t.id)}
+            onMenu={(point) => setMenu({ t, point })}
+          />
+          {!shut && kids.map((k) => line(k, true))}
+        </Fragment>
+      );
+    };
+    return top.map((t) => line(t, false));
+  };
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
+      onDragStart={({ active }) => setHeld((active.data.current?.task as Task) ?? null)}
+      onDragCancel={() => setHeld(null)}
       onDragEnd={({ active, over }) => {
+        setHeld(null);
         const t = active.data.current?.task as Task;
         if (!over || !t) return;
         const patch = fit(t, prefs.quadrants[Number(over.id)]!, today);
@@ -165,28 +311,34 @@ export function MatrixPage() {
           mark="matters most."
         />
       </header>
-      <div className="adder">
-        <QuickAdd onAdded={(t) => open(t.id, true)} />
-      </div>
       <div className="matrix">
         {prefs.quadrants.map((x, i) => (
           <Box key={i} i={i} q={x} count={sets[i]!.length} onEdit={() => setEdit(i)}>
-            {groupTasks(sets[i]!, 'date', look).map((g) => (
-              <div key={g.key} className={`group${g.tone ? ' behind' : ''}`} style={{ marginTop: 6 }}>
-                <header>{g.title}</header>
-                {g.tasks.map((t) => (
-                  <Card
-                    key={t.id}
-                    t={t}
-                    onOpen={() => open(t.id)}
-                    onMenu={(point) => setMenu({ t, point })}
-                  />
-                ))}
-              </div>
-            ))}
+            {horizons(sets[i]!, today, taskById).map((g) => {
+              const key = `${i}/${g.key}`;
+              const shut = folded(key);
+              return (
+                <div key={g.key} className="step">
+                  <button className={g.tone} aria-expanded={!shut} onClick={() => setFolded(key, !shut)}>
+                    <ChevronRight size={14} />
+                    {g.title}
+                    <span className="muted">{g.tasks.length}</span>
+                  </button>
+                  {!shut && lines(g.tasks)}
+                </div>
+              );
+            })}
           </Box>
         ))}
       </div>
+      <DragOverlay dropAnimation={null}>
+        {held && (
+          <div className="line held">
+            <Tick task={held} />
+            <span className="name clip">{held.title}</span>
+          </div>
+        )}
+      </DragOverlay>
       {menu && <TaskMenu tasks={[menu.t]} point={menu.point} onClose={() => setMenu(null)} onOpen={open} />}
       {q && (
         <Modal title="Edit this box" onClose={() => setEdit(null)}>
@@ -196,6 +348,13 @@ export function MatrixPage() {
               aria-label="Name"
               value={q.name}
               onChange={(e) => put({ ...q, name: e.target.value })}
+            />
+            <input
+              className="field"
+              aria-label="What belongs here"
+              placeholder="What belongs here"
+              value={q.hint ?? DEFAULT_QUADRANTS[edit!]!.hint}
+              onChange={(e) => put({ ...q, hint: e.target.value })}
             />
             <RuleEditor rule={q.rule} onChange={(rule) => put({ ...q, rule })} />
             <div className="row">
@@ -301,4 +460,3 @@ function RuleEditor({ rule, onChange }: { rule: TaskRule; onChange: (r: TaskRule
     </div>
   );
 }
-export { allDayIso };

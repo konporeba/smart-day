@@ -12,6 +12,11 @@ var isoWeek = (day) => {
   return 1 + Math.floor(daysBetween(`${thursday.slice(0, 4)}-01-01`, thursday) / 7);
 };
 
+// src/lib/focus.ts
+var MIN = 6e4;
+var LONGEST = 12 * 60 * MIN;
+var endsAt = (r) => r.waiting || r.pausedAt !== null ? null : r.start + r.pausedMs + (r.mode === "pomo" ? r.minutes * MIN : LONGEST);
+
 // server/rrule.ts
 import pkg from "npm:rrule@2.8.1";
 var RRule = pkg.RRule;
@@ -25,37 +30,6 @@ function ruleParts(rule) {
     if (k && v) parts2[k.toUpperCase()] = v.toUpperCase();
   }
   return parts2;
-}
-var ruleText = (parts2) => Object.entries(parts2).map(([k, v]) => `${k}=${v}`).join(";");
-var customDates = (p) => p.BYDATE?.split(",").map((d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`).sort();
-function standard(p) {
-  const keep = Object.fromEntries(
-    Object.entries(p).filter(([k]) => !k.startsWith("TT_") && k !== "NAME" && k !== "COUNT")
-  );
-  if (p.TT_WORKDAY) {
-    delete keep.BYMONTHDAY;
-    Object.assign(keep, {
-      FREQ: "MONTHLY",
-      BYDAY: "MO,TU,WE,TH,FR",
-      BYSETPOS: p.TT_WORKDAY.startsWith("-") ? "-1" : "1"
-    });
-  }
-  return ruleText(keep);
-}
-function nextDay(rule, from, atLeast = from) {
-  const p = ruleParts(rule);
-  const dates = customDates(p);
-  if (dates) return dates.find((d) => d > from && d >= atLeast) ?? null;
-  if (!p.FREQ) return null;
-  const rr = new RRule({ ...RRule.parseString(standard(p)), dtstart: /* @__PURE__ */ new Date(`${from}T00:00:00Z`) });
-  let after = addDays(atLeast > from ? addDays(atLeast, -1) : from, 0);
-  for (let i = 0; i < 400; i += 1) {
-    const hit = rr.after(/* @__PURE__ */ new Date(`${after}T00:00:00Z`));
-    if (!hit) return null;
-    after = hit.toISOString().slice(0, 10);
-    if (!(p.TT_SKIP?.includes("WEEKEND") && weekday(after) > 4)) return after;
-  }
-  return null;
 }
 function habitDue(rule, start, day) {
   if (start && day < start) return false;
@@ -77,32 +51,6 @@ function reminderMinutes(trigger) {
   const total = n(2) * 10080 + n(3) * 1440 + n(4) * 60 + n(5) + n(6) / 60;
   return m[1] ? -total || 0 : total;
 }
-
-// src/lib/bigdays.ts
-var sameDate = (day, year) => {
-  const d = `${year}-${day.slice(5)}`;
-  return day.endsWith("02-29") && (/* @__PURE__ */ new Date(`${d}T00:00:00Z`)).getUTCMonth() !== 1 ? `${year}-02-28` : d;
-};
-function occurrence(c, today) {
-  if (!c.repeat_rule || c.day >= today) return c.day;
-  const p = ruleParts(c.repeat_rule);
-  if (p.FREQ === "YEARLY" && (p.INTERVAL ?? "1") === "1" && !p.UNTIL && !p.COUNT && !p.BYDAY) {
-    const now = Number(today.slice(0, 4));
-    const mine = sameDate(c.day, now);
-    return mine >= today ? mine : sameDate(c.day, now + 1);
-  }
-  return nextDay(c.repeat_rule, c.day, today) ?? c.day;
-}
-function years(c, today) {
-  if (c.ignore_year || c.kind !== "birthday" && c.kind !== "anniversary") return null;
-  const n = Number(occurrence(c, today).slice(0, 4)) - Number(c.day.slice(0, 4));
-  return n > 0 ? n : null;
-}
-
-// src/lib/focus.ts
-var MIN = 6e4;
-var LONGEST = 12 * 60 * MIN;
-var endsAt = (r) => r.waiting || r.pausedAt !== null ? null : r.start + r.pausedMs + (r.mode === "pomo" ? r.minutes * MIN : LONGEST);
 
 // src/lib/reminders.ts
 var formats = /* @__PURE__ */ new Map();
@@ -202,29 +150,12 @@ function due(w, from, to) {
             continue;
           out.push({
             at,
-            title: `${h.icon ?? "🌱"} ${h.name}`,
+            title: h.name,
             body: h.quote || "Time for your habit",
             tag: `habit-${h.id}-${day}`,
             url: "/habits"
           });
         }
-  for (const c of w.countdowns)
-    for (const r of c.reminders) {
-      const m = reminderMinutes(r);
-      if (m === null) continue;
-      const day = occurrence(c, today);
-      const at = instant(day, m, w.zone);
-      if (!hit(at)) continue;
-      const n = daysBetween(dayIn(at, w.zone), day);
-      const age = c.kind === "birthday" && c.show_age ? years(c, today) : null;
-      out.push({
-        at,
-        title: `${c.icon ?? "🎉"} ${c.name}`,
-        body: `${n === 0 ? "Today" : n === 1 ? "Tomorrow" : `In ${n} days`}${age ? `, turns ${age}` : ""}`,
-        tag: `day-${c.id}`,
-        url: "/countdowns"
-      });
-    }
   if (w.daily)
     for (const day of about) {
       const at = instant(day, toMinutes(w.daily), w.zone);
@@ -374,20 +305,18 @@ var plain = (rows) => [...rows].map(
   (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]))
 );
 async function watched(user) {
-  const [prefs, tasks, habits, checkins, countdowns] = await Promise.all([
+  const [prefs, tasks, habits, checkins] = await Promise.all([
     sql`select data from public.preferences where user_id = ${user}`,
     sql`select t.id, t.title, t.start_at, t.due_at, t.all_day, t.floating, t.reminders, t.status, t.kind, t.priority from public.tasks t left join public.lists l on l.id = t.list_id
         where t.user_id = ${user} and t.status = 0 and t.deleted_at is null and t.start_at is not null and l.archived_at is null`,
-    sql`select id, name, icon, quote, reminders, repeat_rule, start_date::text from public.habits where user_id = ${user} and deleted_at is null and archived_at is null and cardinality(reminders) > 0`,
-    sql`select habit_id, day::text, status from public.habit_checkins where user_id = ${user} and deleted_at is null and day > current_date - 10`,
-    sql`select id, name, icon, kind, day::text, ignore_year, show_age, repeat_rule, reminders from public.countdowns where user_id = ${user} and deleted_at is null and archived_at is null and cardinality(reminders) > 0`
+    sql`select id, name, quote, reminders, repeat_rule, start_date::text from public.habits where user_id = ${user} and deleted_at is null and archived_at is null and cardinality(reminders) > 0`,
+    sql`select habit_id, day::text, status from public.habit_checkins where user_id = ${user} and deleted_at is null and day > current_date - 10`
   ]);
   const p = prefs[0]?.data ?? {};
   return {
     tasks: plain(tasks),
     habits: plain(habits),
     checkins: plain(checkins),
-    countdowns: plain(countdowns),
     run: p.run ?? null,
     daily: p.daily ?? null,
     habitNudges: p.habitNudges !== false,

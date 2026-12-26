@@ -1,10 +1,14 @@
 import {
+  Activity,
+  Apple,
   Baby,
+  BedDouble,
   Bike,
   BookOpen,
   Bookmark,
   Bot,
   Brain,
+  Brush,
   BriefcaseBusiness,
   Building,
   CalendarDays,
@@ -12,6 +16,7 @@ import {
   Car,
   ChartColumn,
   ChartPie,
+  CigaretteOff,
   CircleUserRound,
   ClipboardList,
   Clock,
@@ -19,20 +24,27 @@ import {
   Coffee,
   Cpu,
   CreditCard,
+  Droplets,
   Dumbbell,
+  Eye,
   FileText,
   Film,
   Flag,
   Folder,
+  Footprints,
+  Gamepad2,
   Gift,
+  GlassWater,
   Globe,
   GraduationCap,
+  HandHeart,
   Hash,
   Headphones,
   Heart,
   House,
   Inbox,
   Key,
+  Languages,
   Leaf,
   Lightbulb,
   List as ListLines,
@@ -41,13 +53,16 @@ import {
   Mail,
   MapPin,
   Monitor,
+  Moon,
   Mountain,
   Music,
   Newspaper,
   Palette,
   PartyPopper,
   PawPrint,
+  PenLine,
   Phone,
+  PhoneOff,
   PiggyBank,
   Pill,
   Plane,
@@ -59,13 +74,17 @@ import {
   Shield,
   ShoppingBag,
   ShoppingCart,
+  ShowerHead,
   Smartphone,
+  Smile,
   Sparkles,
   Sprout,
   Star,
   Stethoscope,
+  Sun,
   Tag as TagShape,
   Target,
+  Timer,
   Trees,
   TrendingUp,
   Trophy,
@@ -73,11 +92,12 @@ import {
   Utensils,
   Video,
   Wallet,
+  WineOff,
   Wrench,
   Zap,
 } from 'lucide-react';
 import { ICON_NAMES, iconFor, type IconName } from '@/lib/list-icons';
-import type { List, Tag } from '@/lib/types';
+import type { Habit, List, Tag } from '@/lib/types';
 
 const SHAPES: Record<IconName, LucideIcon> = {
   list: ListLines,
@@ -155,6 +175,26 @@ const SHAPES: Record<IconName, LucideIcon> = {
   lock: Lock,
   hash: Hash,
   tag: TagShape,
+  languages: Languages,
+  droplets: Droplets,
+  glass: GlassWater,
+  phoneOff: PhoneOff,
+  smile: Smile,
+  moon: Moon,
+  bed: BedDouble,
+  sun: Sun,
+  footprints: Footprints,
+  activity: Activity,
+  timer: Timer,
+  apple: Apple,
+  pen: PenLine,
+  brush: Brush,
+  shower: ShowerHead,
+  eye: Eye,
+  gamepad: Gamepad2,
+  handHeart: HandHeart,
+  cigaretteOff: CigaretteOff,
+  wineOff: WineOff,
 };
 /** A list's icon in its colour. Without a list, the Inbox. */
 export function ListIcon({
@@ -170,6 +210,25 @@ export function ListIcon({
 export function TagIcon({ tag, size = 18 }: { tag: Pick<Tag, 'name' | 'icon' | 'color'>; size?: number }) {
   const Shape = SHAPES[iconFor(tag, 'tag')];
   return <Shape size={size} className="glyph" style={{ color: tag.color ?? undefined }} aria-hidden />;
+}
+/** A habit's icon, on a tile of its colour when `tile` gives the tile's size. */
+export function HabitIcon({
+  habit,
+  size = 18,
+  tile,
+}: {
+  habit: Pick<Habit, 'name' | 'icon' | 'color'>;
+  size?: number;
+  tile?: number;
+}) {
+  const Shape = SHAPES[iconFor(habit, 'habit')];
+  const color = habit.color ?? 'var(--brand)';
+  if (!tile) return <Shape size={size} className="glyph" style={{ color }} aria-hidden />;
+  return (
+    <span className="habit-tile" style={{ width: tile, ['--c' as string]: color }} aria-hidden>
+      <Shape size={size} />
+    </span>
+  );
 }
 export function IconPick({
   value,

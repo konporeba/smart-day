@@ -18,6 +18,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { DateField } from '@/components/fields';
 import { face, keep, useNow } from '@/components/focus-run';
+import { HabitIcon } from '@/components/item-icon';
 import { TimeField } from '@/components/time-field';
 import { type Prefs, useData } from '@/data';
 import { atMinute } from '@/lib/calendar';
@@ -401,7 +402,7 @@ function LinkPicker({
             className="item"
             onClick={() => go({ task_id: null, habit_id: h.id, title: h.name })}
           >
-            <span>{h.icon ?? '🌱'}</span>
+            <HabitIcon habit={h} size={15} />
             {h.name}
           </button>
         ))}

@@ -9,7 +9,6 @@ const none: Watched = {
   tasks: [],
   habits: [],
   checkins: [],
-  countdowns: [],
   run: null,
   daily: null,
   habitNudges: true,
@@ -88,7 +87,7 @@ describe('reminders', () => {
     const on = (day: string, status: 0 | 1 | 2 = 2) =>
       build('habit_checkins', { habit_id: h.id, day, status });
     expect(around({ habits: [h] }, '2026-12-25T20:00:00Z')).toMatchObject([
-      { title: '📖 Read', url: '/habits' },
+      { title: 'Read', url: '/habits' },
     ]);
     expect(around({ habits: [h], checkins: [on('2026-12-25')] }, '2026-12-25T20:00:00Z')).toEqual([]);
     expect(
@@ -96,18 +95,7 @@ describe('reminders', () => {
     ).toEqual([]);
     expect(around({ habits: [h], habitNudges: false }, '2026-12-25T20:00:00Z')).toEqual([]);
   });
-  it('announces big days, the daily plan and the end of a focus round', () => {
-    const c = build('countdowns', {
-      name: 'Ola',
-      kind: 'birthday',
-      day: '1990-12-28',
-      show_age: true,
-      repeat_rule: 'FREQ=YEARLY;INTERVAL=1',
-      reminders: ['-P2DT15H0M0S'],
-    });
-    expect(around({ countdowns: [c] }, '2026-12-25T08:00:00Z')).toMatchObject([
-      { body: 'In 3 days, turns 36' },
-    ]);
+  it('announces the daily plan and the end of a focus round', () => {
     const t = (title: string, day: string, priority: 0 | 5 = 0) =>
       build('tasks', { title, priority, start_at: `${day}T00:00:00.000Z`, due_at: `${day}T00:00:00.000Z` });
     expect(

@@ -5,18 +5,7 @@ import { isIconName } from './list-icons';
 import { dayIn, safeZone } from './reminders';
 import { reminderMinutes, reminderText, ruleParts } from './recurrence';
 import type { Change } from './store';
-import type {
-  ChecklistItem,
-  Checkin,
-  Countdown,
-  FocusSession,
-  Habit,
-  List,
-  Priority,
-  Status,
-  Tag,
-  Task,
-} from './types';
+import type { ChecklistItem, Checkin, FocusSession, Habit, List, Priority, Status, Tag, Task } from './types';
 
 /** RFC 4180: quoted fields may hold commas, line breaks and doubled quotes. */
 export function parseCsv(text: string): string[][] {
@@ -169,18 +158,6 @@ export type Extras = {
     added: boolean | null;
     title: string;
   }[];
-  countdowns?: {
-    id: string;
-    type: number;
-    name: string;
-    date: number;
-    ignoreYear: boolean;
-    showAge: boolean;
-    repeatFlag: string | null;
-    reminders: string[] | null;
-    remark: string | null;
-    createdTime: string;
-  }[];
   templates?: { title: string; content: string }[];
   open?: { title: string; created: string; progress: number; repeatFrom: string | null }[];
   settings?: Partial<Prefs> & { pomoWork?: number };
@@ -281,40 +258,11 @@ const withoutFiles = (text: string) =>
     return `(${kind} left in TickTick: ${n.replace(/[[\]()]/g, '')})`;
   });
 
-const HABIT_ICONS: [RegExp, string][] = [
-  [/lang|język|english|angiel/i, '🗣️'],
-  [/read|book|czyt|książ/i, '📖'],
-  [/water|wod/i, '💧'],
-  [/teeth|floss|ząb|zęb/i, '🦷'],
-  [/screen|phone|telefon/i, '📵'],
-  [/sleep|sen\b/i, '😴'],
-  [/run|bieg/i, '🏃'],
-  [/train|gym|sił|exerc/i, '💪'],
-  [/data|code|program|learn|nauk/i, '💻'],
-];
-const habitIcon = (name: string) => HABIT_ICONS.find(([re]) => re.test(name))?.[1] ?? '🌱';
-const COUNTDOWN: Record<number, Countdown['kind']> = {
-  1: 'holiday',
-  2: 'birthday',
-  3: 'anniversary',
-  4: 'countdown',
-};
-
 export type Plan = {
   changes: Change[];
   prefs: Partial<Prefs> | null;
   count: Record<
-    | 'open'
-    | 'notes'
-    | 'done'
-    | 'wontdo'
-    | 'lists'
-    | 'tags'
-    | 'habits'
-    | 'checkins'
-    | 'focus'
-    | 'countdowns'
-    | 'templates',
+    'open' | 'notes' | 'done' | 'wontdo' | 'lists' | 'tags' | 'habits' | 'checkins' | 'focus' | 'templates',
     number
   >;
   files: { all: number; open: string[] };
@@ -349,7 +297,6 @@ export function planImport(
     habits: 0,
     checkins: 0,
     focus: 0,
-    countdowns: 0,
     templates: 0,
   };
 
@@ -514,7 +461,6 @@ export function planImport(
       id: own(h.id, 'habit'),
       section_id: h.sectionId ? own(h.sectionId, 'habit-section') : null,
       name: h.name,
-      icon: habitIcon(h.name),
       color: h.color,
       quote: h.encouragement ?? '',
       kind: h.type === 'Real' ? 'amount' : 'yesno',
@@ -569,23 +515,6 @@ export function planImport(
       created_at: start_at,
     } satisfies Partial<FocusSession> & { id: string });
   }
-  (extras?.countdowns ?? []).forEach((c, i) => {
-    count.countdowns += 1;
-    const s = String(c.date);
-    add('countdowns', {
-      id: own(c.id, 'countdown'),
-      name: c.name,
-      kind: COUNTDOWN[c.type] ?? 'countdown',
-      day: `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`,
-      ignore_year: c.ignoreYear,
-      show_age: c.showAge,
-      repeat_rule: repeats(c.repeatFlag ?? ''),
-      reminders: triggers((c.reminders ?? []).join('\n')),
-      note: c.remark ?? '',
-      sort_order: (i + 1) * 1024,
-      created_at: iso(c.createdTime) ?? new Date().toISOString(),
-    } satisfies Partial<Countdown> & { id: string });
-  });
   (extras?.templates ?? []).forEach((t, i) => {
     count.templates += 1;
     add('templates', {

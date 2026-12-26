@@ -1,7 +1,7 @@
 /**
- * Interface icons for lists and tags: the one that was picked, else one guessed from an emoji or from words
- * in the name, else a plain default. Stored names and emoji stay as they are, because a later TickTick
- * import finds lists and tags by them; screens show the name without its emoji, next to the icon.
+ * Interface icons for lists, tags and habits: the one that was picked, else one guessed from an emoji or
+ * from words in the name, else a plain default. Stored names and emoji stay as they are, because a later
+ * TickTick import finds lists and tags by them; screens show the name without its emoji, next to the icon.
  */
 // prettier-ignore
 export const ICON_NAMES = [
@@ -14,7 +14,9 @@ export const ICON_NAMES = [
   'pawPrint', 'baby', 'utensils', 'coffee', 'shoppingCart', 'bag', 'gift', 'partyPopper',
   'wallet', 'piggyBank', 'creditCard', 'bookOpen', 'graduationCap', 'brain', 'plane', 'car',
   'mapPin', 'music', 'headphones', 'film', 'camera', 'palette', 'shield', 'key',
-  'lock', 'hash', 'tag',
+  'lock', 'hash', 'tag', 'languages', 'droplets', 'glass', 'phoneOff', 'smile',
+  'moon', 'bed', 'sun', 'footprints', 'activity', 'timer', 'apple', 'pen',
+  'brush', 'shower', 'eye', 'gamepad', 'handHeart', 'cigaretteOff', 'wineOff',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 export const isIconName = (x: string | null | undefined): x is IconName =>
@@ -47,7 +49,7 @@ const EMOJI: Partial<Record<IconName, string>> = {
   plane: '✈🏖🧳',
   car: '🚗🚙',
   bike: '🚲🚴',
-  dumbbell: '💪🏋🏃🧘',
+  dumbbell: '💪🏋',
   stethoscope: '🩺🏥',
   pill: '💊',
   mail: '📧✉📩📬',
@@ -72,7 +74,7 @@ const EMOJI: Partial<Record<IconName, string>> = {
   mountain: '⛰🏔',
   utensils: '🍽🍴🍳🍕',
   coffee: '☕',
-  notes: '📝📄✍🗒',
+  notes: '📝📄🗒',
   clipboardList: '📋',
   folder: '🗂📁📂',
   building: '🏢🏛',
@@ -90,6 +92,26 @@ const EMOJI: Partial<Record<IconName, string>> = {
   bookmark: '🔖📌',
   presentation: '🎤',
   inbox: '📥',
+  languages: '🗣',
+  droplets: '💧💦',
+  glass: '🥛🥤',
+  phoneOff: '📵',
+  smile: '🦷🪥😁😊🙂',
+  moon: '🌙🌛',
+  bed: '😴🛏💤',
+  sun: '☀🌞🌅',
+  footprints: '🏃🚶👣',
+  activity: '🧘🤸',
+  timer: '⏱⏲',
+  apple: '🍎🍏🥗🥦',
+  pen: '✍✏🖊',
+  brush: '🖌🧽',
+  shower: '🚿🛁',
+  eye: '👁👀',
+  gamepad: '🎮🕹',
+  handHeart: '🙏🤝',
+  cigaretteOff: '🚭🚬',
+  wineOff: '🍷🍺',
 };
 const BY_EMOJI = new Map(
   Object.entries(EMOJI).flatMap(([icon, all]) => [...all].map((e) => [e, icon as IconName] as const)),
@@ -125,6 +147,16 @@ const WORDS: [RegExp, IconName][] = [
   [/e-?mail/, 'mail'],
   [/\bcalls?\b|phone|telefon/, 'phone'],
   [/garden|ogród|ogrod|plants/, 'leaf'],
+  [/langu|język|jezyk|english|angiels/, 'languages'],
+  [/water|\bwod[ayęe]\b/, 'droplets'],
+  [/teeth|floss|\bząb|\bzęb/, 'smile'],
+  [/screen/, 'phoneOff'],
+  [/sleep|\bsen\b/, 'bed'],
+  [/walk|steps|spacer|bieg/, 'footprints'],
+  [/stretch|yoga|joga/, 'activity'],
+  [/meditat|medyt/, 'handHeart'],
+  [/write|journal|pisan/, 'pen'],
+  [/tidy|clean|sprząt/, 'brush'],
 ];
 
 /** Emoji at the start of a name, with the spaces, dashes or dots that set them apart from it. */
@@ -134,7 +166,7 @@ const LEADING =
 export const displayName = (name: string) => name.replace(LEADING, '').trim() || name.trim();
 
 type Item = { name: string; icon?: string | null };
-export function iconFor({ name, icon }: Item, kind: 'list' | 'note' | 'tag'): IconName {
+export function iconFor({ name, icon }: Item, kind: 'list' | 'note' | 'tag' | 'habit'): IconName {
   if (isIconName(icon)) return icon;
   // A joined emoji such as 👨‍🎓 is several characters; any of them may be the telling one.
   for (const c of `${icon ?? ''}${LEADING.exec(name)?.[0] ?? ''}`) {
@@ -143,6 +175,7 @@ export function iconFor({ name, icon }: Item, kind: 'list' | 'note' | 'tag'): Ic
   }
   const words = displayName(name).toLowerCase().replace(/[-_]/g, ' ');
   return (
-    WORDS.find(([re]) => re.test(words))?.[1] ?? ({ list: 'list', note: 'notes', tag: 'hash' } as const)[kind]
+    WORDS.find(([re]) => re.test(words))?.[1] ??
+    ({ list: 'list', note: 'notes', tag: 'hash', habit: 'leaf' } as const)[kind]
   );
 }
