@@ -363,7 +363,8 @@ export function TasksPage() {
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (layersOpen() || e.metaKey || e.ctrlKey || isTyping(e)) return;
+      // A key that a menu has just used, such as Escape, is not for the page behind it.
+      if (e.defaultPrevented || layersOpen() || e.metaKey || e.ctrlKey || isTyping(e)) return;
       if (e.key === 'Escape') {
         if (picked.size) setPicked(new Set());
         else if (openId) open(null);

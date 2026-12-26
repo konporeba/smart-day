@@ -33,6 +33,7 @@ import { at, Menu, type Point, toast } from '@/ui';
 import { Checklist } from './checklist';
 import { DatePicker } from './date-picker';
 import { ListIcon } from './item-icon';
+import { ProgressLine } from './progress-line';
 import { ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
 
 /** Loaded with the first opened task: the editor is a third of the app's code. */
@@ -180,8 +181,8 @@ function Editor({
           <X size={18} />
         </button>
       </div>
-      {t.progress > 0 && t.status === 0 && (
-        <div style={{ height: 3, width: `${t.progress}%`, background: 'var(--brand)' }} />
+      {t.status === 0 && t.kind !== 'note' && !t.deleted_at && (
+        <ProgressLine value={t.progress} onChange={(progress) => save({ progress }, 'Progress changed')} />
       )}
       <div className="body stack" style={{ alignContent: 'start' }}>
         {t.deleted_at && (

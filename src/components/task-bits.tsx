@@ -156,7 +156,8 @@ export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boole
         {kids.length}
       </span>,
     );
-  if (t.progress > 0 && t.progress < 100) bits.push(<span key="p">{t.progress}%</span>);
+  if (t.progress > 0 && (t.progress < 100 || (!t.status && !t.items.length)))
+    bits.push(<span key="p">{t.progress}%</span>);
   if (!hideList)
     bits.push(
       <span key="l" className="row" style={{ gap: 4 }}>
