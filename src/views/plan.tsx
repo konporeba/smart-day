@@ -24,6 +24,7 @@ import {
   useState,
 } from 'react';
 import { Select } from '@/components/fields';
+import { PriorityFlag } from '@/components/item-icon';
 import { Meters } from '@/components/meters';
 import { OutlookModal, picturesIn } from '@/components/outlook';
 import { Peek, usePeek } from '@/components/peek';
@@ -135,7 +136,8 @@ export function PlanPage() {
   const d = useData();
   const { prefs, look, putOffs, today } = d;
   const phone = useMedia('(max-width: 760px)');
-  const [count, setCount] = useState(() => localStorage.getItem('sd-plan-days') ?? '3');
+  // A phone always opens on tomorrow; a computer on what was looked at last.
+  const [count, setCount] = useState(() => (!phone && localStorage.getItem('sd-plan-days')) || '1');
   const [{ answers, requests, left }, say] = useSaid(today);
   /** Back to the suggestions, also for what was left today. */
   const clear = () => say((s) => ({ answers: {}, left: keep(s.left, (_, day) => day < today) }));
@@ -320,7 +322,7 @@ export function PlanPage() {
       options={COUNTS}
       onChange={(v) => {
         setCount(v);
-        localStorage.setItem('sd-plan-days', v);
+        if (!phone) localStorage.setItem('sd-plan-days', v);
       }}
     />
   );
@@ -689,10 +691,9 @@ const HOUR = 64;
 /** The column with the hours. */
 const SIDE = 48;
 type Drag = { block: Placed; x: number; y: number; grab: number; day: string; from: number; moved: boolean };
-/** The colours of a task's list and priority, for the styles of its block. */
+/** The colour of a task's list, for the styles of its block. */
 const inks = (t: Task, lists: Parameters<typeof colorOf>[1]): CSSProperties => ({
   ['--own' as string]: colorOf(t, lists),
-  ['--pri' as string]: `var(--p${t.priority})`,
 });
 /** The days as the plan would leave them. */
 function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | null }) {
@@ -775,6 +776,7 @@ function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | nul
                   title={d.loose.includes(t) ? `${t.title}: no time yet` : `${t.title}: all day`}
                   onClick={() => act.open(t.id)}
                 >
+                  <PriorityFlag task={t} />
                   {t.title}
                 </button>
               ))}
@@ -843,6 +845,7 @@ function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | nul
                             WebkitLineClamp: Math.max(1, Math.floor((height - (tall ? 22 : 4)) / 17)),
                           }}
                         >
+                          <PriorityFlag task={b.task} />
                           <BlockIcon block={b} />
                           <b>{b.title}</b> {!tall && <small>{clockText(b.from)}</small>}
                         </span>
@@ -1026,6 +1029,7 @@ function DayList({ day: d, title, mine, act }: { day: DayPlan; title: string; mi
               {b.to > b.from && `–${clockText(b.to)}`}
             </time>
             <span>
+              <PriorityFlag task={b.task} />
               <BlockIcon block={b} />
               {b.title}
             </span>
@@ -1034,7 +1038,10 @@ function DayList({ day: d, title, mine, act }: { day: DayPlan; title: string; mi
         {[...d.bars, ...d.loose].map((t) => (
           <button key={t.id} data-task={t.id} style={inks(t, look.lists)} onClick={() => act.open(t.id)}>
             <time>{d.loose.includes(t) ? 'No time' : 'All day'}</time>
-            <span>{t.title}</span>
+            <span>
+              <PriorityFlag task={t} />
+              {t.title}
+            </span>
           </button>
         ))}
         {d.free.map((f) => (

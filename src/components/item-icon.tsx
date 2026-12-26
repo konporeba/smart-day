@@ -97,7 +97,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { ICON_NAMES, iconFor, type IconName } from '@/lib/list-icons';
-import type { Habit, List, Tag } from '@/lib/types';
+import type { Habit, List, Tag, Task } from '@/lib/types';
+import { PRIORITIES } from '@/lib/views';
 
 const SHAPES: Record<IconName, LucideIcon> = {
   list: ListLines,
@@ -210,6 +211,25 @@ export function ListIcon({
 export function TagIcon({ tag, size = 18 }: { tag: Pick<Tag, 'name' | 'icon' | 'color'>; size?: number }) {
   const Shape = SHAPES[iconFor(tag, 'tag')];
   return <Shape size={size} className="glyph" style={{ color: tag.color ?? undefined }} aria-hidden />;
+}
+/** A task's priority where its block has the colour of its list. Nothing for a task without one. */
+export function PriorityFlag({
+  task: { priority },
+  size = 11,
+}: {
+  task: Pick<Task, 'priority'>;
+  size?: number;
+}) {
+  if (!priority) return null;
+  return (
+    <Flag
+      size={size}
+      className="flagged"
+      style={{ color: `var(--p${priority})` }}
+      fill="currentColor"
+      aria-label={`${PRIORITIES.find((p) => p.value === priority)!.name} priority`}
+    />
+  );
 }
 /** A habit's icon, on a tile of its colour when `tile` gives the tile's size. */
 export function HabitIcon({

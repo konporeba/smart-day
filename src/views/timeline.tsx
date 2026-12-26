@@ -1,7 +1,9 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { confirmDate, pColor } from '@/components/task-bits';
+import { PriorityFlag } from '@/components/item-icon';
+import { confirmDate } from '@/components/task-bits';
 import { useData } from '@/data';
+import { colorOf } from '@/lib/calendar';
 import {
   addDays,
   allDayIso,
@@ -167,8 +169,8 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
                           width: len * w - 4,
                           height: 28,
                           borderRadius: 'var(--r-block)',
-                          background: `color-mix(in srgb, ${look.lists.get(t.list_id ?? '')?.color ?? 'var(--brand)'} 32%, var(--card))`,
-                          borderLeft: `4px solid ${pColor(t.priority)}`,
+                          background: `color-mix(in srgb, ${colorOf(t, look.lists)} 32%, var(--card))`,
+                          borderLeft: `4px solid ${colorOf(t, look.lists)}`,
                           padding: '4px 8px',
                           fontSize: '.82rem',
                           whiteSpace: 'nowrap',
@@ -176,7 +178,10 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
                           touchAction: 'none',
                         }}
                       >
-                        <span style={{ position: 'sticky', left: 12 }}>{t.title}</span>
+                        <span style={{ position: 'sticky', left: 12 }}>
+                          <PriorityFlag task={t} />
+                          {t.title}
+                        </span>
                         <span
                           data-end="1"
                           style={{

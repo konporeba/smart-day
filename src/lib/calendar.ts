@@ -79,12 +79,12 @@ export const atMinute = (day: string, m: number) => {
 type Colors = Map<string, { color: string | null }>;
 export const colorOf = (t: Pick<Task, 'list_id'>, lists: Colors) =>
   lists.get(t.list_id ?? '')?.color ?? 'var(--brand)';
-/** A task's block: its list's colour as the paper, its priority as the left edge. The chosen one is denser. */
+/** A task's block, all in its list's colour; its priority is a flag beside the title. The chosen one is denser. */
 export const tint = (t: Task, lists: Colors, chosen = false) => {
   const color = colorOf(t, lists);
   return {
     background: `color-mix(in srgb, ${color} ${chosen ? 45 : 26}%, var(--card))`,
-    borderLeft: `4px solid var(--p${t.priority})`,
+    borderLeft: `4px solid ${color}`,
     ...(chosen && { outline: `1.5px solid ${color}`, outlineOffset: -1.5 }),
   };
 };

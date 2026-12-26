@@ -85,6 +85,12 @@ describe('the colour of a block', () => {
     tint({ list_id: 'l', priority: 3 } as Parameters<typeof tint>[0], lists, chosen);
   const share = (x: { background: string }) => Number(/(\d+)%/.exec(x.background)![1]);
 
+  it("is its list's, also at the edge, whatever the priority", () => {
+    for (const priority of [0, 1, 3, 5])
+      expect(tint({ list_id: 'l', priority } as Parameters<typeof tint>[0], lists).borderLeft).toBe(
+        '4px solid #2bb8a6',
+      );
+  });
   it('is denser, and edged, for the chosen task', () => {
     expect(of().background).toContain('#2bb8a6');
     expect(share(of(true))).toBeGreaterThan(share(of()));
