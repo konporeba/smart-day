@@ -143,33 +143,6 @@ export async function setParent(t: Task, parent: Task | null): Promise<string | 
   ]);
   return null;
 }
-/** Text becomes one checklist line per row, and back again. */
-export function convertKind(t: Task, kind: Task['kind']): Partial<Task> {
-  if (kind === 'checklist' && t.kind !== 'checklist') {
-    const lines = t.content
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-    return {
-      kind,
-      content: '',
-      items: lines.map((l) => ({
-        id: newId(),
-        title: l.replace(/^(?:[-*]\s*)?(?:\[[ xX]\]\s*)?/, ''),
-        done: /^(?:[-*]\s*)?\[[xX]\]/.test(l),
-      })),
-    };
-  }
-  if (t.kind === 'checklist' && kind !== 'checklist')
-    return {
-      kind,
-      items: [],
-      content: [t.content, ...t.items.map((i) => `- [${i.done ? 'x' : ' '}] ${i.title}`)]
-        .filter(Boolean)
-        .join('\n'),
-    };
-  return { kind };
-}
 /** Skips this occurrence of a repeating task without marking it done. */
 export async function skip(t: Task) {
   const day = startDay(t);

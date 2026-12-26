@@ -12,16 +12,18 @@ import { Pencil } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Peek, usePeek } from '@/components/peek';
 import { QuickAdd } from '@/components/quick-add';
-import { RuleEditor } from '@/components/sidebar';
 import { Meta, TaskMenu, Tick } from '@/components/task-bits';
 import { useData } from '@/data';
 import { addDays, allDayIso, moveToDay } from '@/lib/dates';
 import { setMany } from '@/lib/tasks';
-import type { Priority, Task } from '@/lib/types';
+import { displayName } from '@/lib/list-icons';
+import type { Priority, Task, TaskRule } from '@/lib/types';
 import {
+  DATE_CHOICES,
   DEFAULT_QUADRANTS,
   groupTasks,
   matchesRule,
+  PRIORITIES,
   type Quadrant,
   quadrantOf,
   sortTasks,
@@ -164,7 +166,7 @@ export function MatrixPage() {
         />
       </header>
       <div className="adder">
-        <QuickAdd />
+        <QuickAdd onAdded={(t) => open(t.id, true)} />
       </div>
       <div className="matrix">
         {prefs.quadrants.map((x, i) => (
@@ -210,6 +212,93 @@ export function MatrixPage() {
       )}
       <Peek />
     </DndContext>
+  );
+}
+function RuleEditor({ rule, onChange }: { rule: TaskRule; onChange: (r: TaskRule) => void }) {
+  const { lists, tags } = useData();
+  const flip = <T,>(xs: T[] | undefined, x: T) =>
+    xs?.includes(x) ? xs.filter((y) => y !== x) : [...(xs ?? []), x];
+  const chips = <T extends string | number>(
+    name: string,
+    options: [T, string][],
+    on: T[] | undefined,
+    put: (v: T[]) => void,
+  ) => (
+    <div>
+      <h3>{name}</h3>
+      <div className="row wrap">
+        {options.map(([x, label]) => (
+          <button
+            type="button"
+            key={x}
+            className={`chip${on?.includes(x) ? ' on' : ''}`}
+            aria-pressed={!!on?.includes(x)}
+            onClick={() => put(flip(on, x))}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <div className="stack">
+      <label className="row small">
+        A task must match
+        <select
+          className="field"
+          style={{ width: 'auto' }}
+          value={rule.match ?? 'all'}
+          onChange={(e) => onChange({ ...rule, match: e.target.value as 'all' })}
+        >
+          <option value="all">every part</option>
+          <option value="any">any part</option>
+        </select>
+      </label>
+      {chips('Date', DATE_CHOICES, rule.dates, (dates) => onChange({ ...rule, dates }))}
+      {chips<Priority>(
+        'Priority',
+        PRIORITIES.map((p) => [p.value, p.name]),
+        rule.priorities,
+        (priorities) => onChange({ ...rule, priorities }),
+      )}
+      {chips(
+        'Lists',
+        [['inbox', 'Inbox'], ...lists.map((l): [string, string] => [l.id, displayName(l.name)])],
+        rule.lists,
+        (x) => onChange({ ...rule, lists: x }),
+      )}
+      {chips(
+        'Tags',
+        tags.map((t) => [t.id, displayName(t.name)]),
+        rule.tags,
+        (x) => onChange({ ...rule, tags: x }),
+      )}
+      <label className="row small">
+        <input
+          type="checkbox"
+          checked={!!rule.noTags}
+          onChange={(e) => onChange({ ...rule, noTags: e.target.checked })}
+        />
+        Include tasks without tags
+      </label>
+      {chips(
+        'Kind',
+        [
+          ['task', 'Tasks'],
+          ['note', 'Notes'],
+        ],
+        rule.kinds,
+        (kinds) => onChange({ ...rule, kinds }),
+      )}
+      <input
+        className="field"
+        placeholder="Contains the words…"
+        aria-label="Contains the words"
+        value={rule.keyword ?? ''}
+        onChange={(e) => onChange({ ...rule, keyword: e.target.value })}
+      />
+    </div>
   );
 }
 export { allDayIso };

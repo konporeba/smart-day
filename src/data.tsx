@@ -4,7 +4,7 @@ import { today as todayKey } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { write } from '@/lib/store';
 import type { Run } from '@/lib/focus';
-import type { Filter, Folder, List, Priority, Section, Tag, Task, ViewOptions } from '@/lib/types';
+import type { Folder, List, Priority, Section, Tag, Task, ViewOptions } from '@/lib/types';
 import { DEFAULT_QUADRANTS, type Lookup, type Quadrant } from '@/lib/views';
 
 export type Show = 'show' | 'hide' | 'auto';
@@ -126,7 +126,6 @@ export type Data = {
   allLists: List[];
   sections: Section[];
   tags: Tag[];
-  filters: Filter[];
   tasks: Task[];
   taskById: Map<string, Task>;
   look: Lookup;
@@ -146,12 +145,11 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     return () => clearInterval(t);
   }, []);
   const small = useLiveQuery(async () => {
-    const [folders, lists, sections, tags, filters, pref] = await Promise.all([
+    const [folders, lists, sections, tags, pref] = await Promise.all([
       db.rows('folders').toArray(),
       db.rows('lists').toArray(),
       db.rows('sections').toArray(),
       db.rows('tags').toArray(),
-      db.rows('filters').toArray(),
       db.rows('preferences').get(userId),
     ]);
     return {
@@ -159,7 +157,6 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       lists: ordered(live(lists)),
       sections: ordered(live(sections)),
       tags: ordered(live(tags)),
-      filters: ordered(live(filters)),
       saved: (pref?.data ?? {}) as Partial<Prefs>,
     };
   }, [userId]);

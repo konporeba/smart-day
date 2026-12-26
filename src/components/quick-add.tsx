@@ -114,8 +114,8 @@ export function QuickAdd({
     setWhen(null);
     setPriority(null);
     setList(undefined);
-    onAdded?.(row);
     input.current?.focus();
+    onAdded?.(row);
   };
   const paste = async (lines: string[]) => {
     const rows = lines.map((title, i) =>

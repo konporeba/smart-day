@@ -596,7 +596,12 @@ mark {
   background: color-mix(in srgb, var(--card) 62%, transparent);
   border-right: 1px solid var(--line);
   overflow-y: auto;
+  scrollbar-width: none;
   padding: 14px 10px 72px;
+}
+/* Safari before 18.2. */
+.side::-webkit-scrollbar {
+  display: none;
 }
 .side a {
   display: flex;
@@ -804,13 +809,20 @@ mark {
   font-weight: 700;
   letter-spacing: -0.02em;
 }
-.detail textarea.title,
-.detail textarea.text {
+.detail textarea.title {
   padding: 0;
 }
-.detail textarea.text {
-  min-height: 90px;
-  line-height: 1.6;
+.detail .head .chip {
+  min-width: 0;
+  flex: none;
+}
+.detail .head .chip:has(.name) {
+  flex: 0 1 auto;
+}
+.detail .head .chip .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .md {
   line-height: 1.6;
@@ -822,6 +834,154 @@ mark {
 }
 .md a {
   color: var(--brand);
+}
+.md :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.7em 0 0.2em;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+  text-transform: none;
+  color: inherit;
+}
+.md h1 {
+  font-size: 1.3rem;
+}
+.md h2 {
+  font-size: 1.13rem;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md :is(ul, ol) {
+  margin: 0.2em 0;
+  padding-left: 1.5em;
+}
+.md li::marker {
+  color: var(--soft);
+}
+.md ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+}
+.md li[data-checked] {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.md li[data-checked] > label {
+  flex: none;
+  /* As tall as a line of text, so the box sits in its middle. */
+  height: 1.6em;
+  display: grid;
+  place-items: center;
+}
+.md li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+.md li[data-checked='true'] > div > p:first-child {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.md blockquote {
+  margin: 0.4em 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--brand);
+  color: var(--soft);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0.9em 0;
+}
+.md hr.ProseMirror-selectednode {
+  border-color: var(--brand);
+}
+.md code {
+  font: 0.88em var(--mono);
+  background: var(--sunk);
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+.md pre {
+  margin: 0.4em 0;
+  padding: 10px 12px;
+  background: var(--sunk);
+  border-radius: 12px;
+  overflow-x: auto;
+}
+.md pre code {
+  padding: 0;
+}
+.notes {
+  min-height: 90px;
+  outline: 0;
+}
+.notes .is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: color-mix(in srgb, var(--soft) 85%, transparent);
+}
+.check,
+.add-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.check textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+}
+.check.done textarea {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.md li[data-checked] input,
+.check > input {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  border: 1.5px solid var(--faint);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.md li[data-checked] input:checked,
+.check > input:checked {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.md li[data-checked] input:checked::after,
+.check > input:checked::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  border: solid var(--card);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.check > input {
+  margin-top: 7px;
+}
+.check .icon-btn {
+  /* As tall as a line of text, so the row keeps its height. */
+  height: 32px;
+}
+.add-line {
+  align-items: center;
+  color: var(--soft);
+  padding: 7px 0;
+}
+.add-line:hover {
+  color: var(--ink);
 }
 .board {
   display: flex;
@@ -1115,7 +1275,8 @@ mark {
   }
   input,
   textarea,
-  select {
+  select,
+  .notes {
     font-size: 16px;
   }
   .toast {

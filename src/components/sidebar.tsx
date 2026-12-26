@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Filter as FilterIcon,
   FolderPlus,
   Inbox,
   Layers,
@@ -24,19 +23,14 @@ import { NavLink } from 'react-router-dom';
 import { SMART, type SmartId, useData } from '@/data';
 import { build } from '@/lib/db';
 import { type Change, commit, update } from '@/lib/store';
-import type { Filter, FilterRule, Folder, List, Priority, Tag, Task } from '@/lib/types';
-import { DATE_CHOICES, matchesRule, PRIORITIES } from '@/lib/views';
+import type { Folder, List, Tag, Task } from '@/lib/types';
 import { ColorPick, Menu, Modal, type Point, toast } from '@/ui';
 import { displayName, iconFor } from '@/lib/list-icons';
 import { IconPick, ListIcon, TagIcon } from './item-icon';
 import { inScope } from './scope';
 
 export type Editing =
-  | { kind: 'list'; row?: List }
-  | { kind: 'tag'; row?: Tag }
-  | { kind: 'filter'; row?: Filter }
-  | { kind: 'folder'; row?: Folder }
-  | null;
+  { kind: 'list'; row?: List } | { kind: 'tag'; row?: Tag } | { kind: 'folder'; row?: Folder } | null;
 const ICONS: Record<SmartId, ReactNode> = {
   today: <Sun size={18} />,
   tomorrow: <Sunrise size={18} />,
@@ -88,7 +82,7 @@ function Item({
 }
 export function Sidebar({ shown }: { shown: boolean }) {
   const d = useData();
-  const { prefs, tasks, lists, folders, tags, filters, today } = d;
+  const { prefs, tasks, lists, folders, tags } = d;
   const [editing, setEditing] = useState<Editing>(null);
   const [menu, setMenu] = useState<{ point: Point; edit: NonNullable<Editing> } | null>(null);
   const [old, setOld] = useState(false);
@@ -101,10 +95,8 @@ export function Sidebar({ shown }: { shown: boolean }) {
       if (t.list_id) out[t.list_id] = (out[t.list_id] ?? 0) + 1;
       for (const x of t.tag_ids) out[x] = (out[x] ?? 0) + 1;
     }
-    for (const f of filters)
-      out[f.id] = tasks.filter((t) => matchesRule(t, f.rule, today, d.childTags)).length;
     return out;
-  }, [tasks, filters, today, d]);
+  }, [tasks, d]);
   const smart = (id: SmartId) => {
     const show = prefs.smart[id];
     return (
@@ -146,20 +138,9 @@ export function Sidebar({ shown }: { shown: boolean }) {
     />,
     ...tags.filter((k) => k.parent_id === t.id).map((k) => tag(k, depth + 1)),
   ];
-  const filter = (f: Filter) => (
-    <Item
-      key={f.id}
-      to={`filter-${f.id}`}
-      icon={<FilterIcon size={18} className="glyph" style={{ color: f.color ?? undefined }} />}
-      name={f.name}
-      count={counts[f.id]}
-      onMenu={(point) => setMenu({ point, edit: { kind: 'filter', row: f } })}
-    />
-  );
   const inFolder = new Set(folders.map((f) => f.id));
   const pinned = [
     ...lists.filter((l) => l.pinned).map((l) => list(l)),
-    ...filters.filter((f) => f.pinned).map(filter),
     ...tags
       .filter((t) => t.pinned)
       .map((t) => (
@@ -173,7 +154,7 @@ export function Sidebar({ shown }: { shown: boolean }) {
       )),
   ];
   const archived = d.allLists.filter((l) => l.archived_at);
-  const row = menu?.edit.row as (List & Tag & Filter) | undefined;
+  const row = menu?.edit.row as (List & Tag) | undefined;
   return (
     <nav className={`side${shown ? ' shown' : ''}`} aria-label="Lists">
       {(['today', 'tomorrow', 'week', 'all', 'inbox', 'summary'] as const).map(smart)}
@@ -226,13 +207,6 @@ export function Sidebar({ shown }: { shown: boolean }) {
         </>
       )}
       <div className="title">
-        <h3>Filters</h3>
-        <button className="icon-btn" aria-label="New filter" onClick={() => setEditing({ kind: 'filter' })}>
-          <Plus size={17} />
-        </button>
-      </div>
-      {filters.map(filter)}
-      <div className="title">
         <h3>Tags</h3>
         <button className="icon-btn" aria-label="New tag" onClick={() => setEditing({ kind: 'tag' })}>
           <Plus size={17} />
@@ -284,9 +258,7 @@ async function removeRow(e: NonNullable<Editing>, tasks: Task[], lists: List[]) 
       ? `Delete "${displayName(row.name)}"?${mine.length ? ` Its ${mine.length} open tasks go to Trash.` : ''}`
       : e.kind === 'folder'
         ? `Remove the folder "${row.name}"? Its lists stay.`
-        : e.kind === 'tag'
-          ? `Delete the tag "${displayName(row.name)}"? Tasks keep everything else.`
-          : `Delete the filter "${row.name}"?`;
+        : `Delete the tag "${displayName(row.name)}"? Tasks keep everything else.`;
   if (!confirm(text)) return;
   const changes: Change[] = [
     { table: `${e.kind}s`, id: row.id, patch: { deleted_at } } as Change,
@@ -312,7 +284,7 @@ async function removeRow(e: NonNullable<Editing>, tasks: Task[], lists: List[]) 
   toast(`${displayName(row.name)} deleted`, true);
 }
 export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; onClose: () => void }) {
-  const { folders, tags, lists, look } = useData();
+  const { folders, tags, lists } = useData();
   const { kind } = editing;
   const table = `${kind}s` as 'lists';
   const [v, setV] = useState<Record<string, unknown>>(() => ({
@@ -321,12 +293,11 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
         sort_order:
           Math.max(
             0,
-            ...(
-              { list: lists, tag: tags, filter: [], folder: folders }[kind] as { sort_order: number }[]
-            ).map((r) => r.sort_order),
+            ...({ list: lists, tag: tags, folder: folders }[kind] as { sort_order: number }[]).map(
+              (r) => r.sort_order,
+            ),
           ) + 1024,
       })),
-    ...(kind === 'filter' && !editing.row && { rule: {}, name: '' }),
   }));
   const set = (p: Record<string, unknown>) => setV({ ...v, ...p });
   const save = (e: FormEvent) => {
@@ -336,7 +307,6 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
     const keep: Record<string, string[]> = {
       list: ['name', 'icon', 'color', 'kind', 'folder_id', 'hidden_from_smart', 'view_mode'],
       tag: ['name', 'color', 'parent_id', ...(v.icon === undefined ? [] : ['icon'])],
-      filter: ['name', 'color', 'rule'],
       folder: ['name'],
     };
     const patch = {
@@ -430,105 +400,8 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
             </select>
           </label>
         )}
-        {kind === 'filter' && (
-          <RuleEditor rule={v.rule as FilterRule} onChange={(rule) => set({ rule })} look={look} />
-        )}
         <button className="btn main">Save</button>
       </form>
     </Modal>
-  );
-}
-export function RuleEditor({
-  rule,
-  onChange,
-}: {
-  rule: FilterRule;
-  onChange: (r: FilterRule) => void;
-  look?: unknown;
-}) {
-  const { lists, tags } = useData();
-  const flip = <T,>(xs: T[] | undefined, x: T) =>
-    xs?.includes(x) ? xs.filter((y) => y !== x) : [...(xs ?? []), x];
-  const chips = <T extends string | number>(
-    name: string,
-    options: [T, string][],
-    on: T[] | undefined,
-    put: (v: T[]) => void,
-  ) => (
-    <div>
-      <h3>{name}</h3>
-      <div className="row wrap">
-        {options.map(([x, label]) => (
-          <button
-            type="button"
-            key={x}
-            className={`chip${on?.includes(x) ? ' on' : ''}`}
-            aria-pressed={!!on?.includes(x)}
-            onClick={() => put(flip(on, x))}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-  return (
-    <div className="stack">
-      <label className="row small">
-        A task must match
-        <select
-          className="field"
-          style={{ width: 'auto' }}
-          value={rule.match ?? 'all'}
-          onChange={(e) => onChange({ ...rule, match: e.target.value as 'all' })}
-        >
-          <option value="all">every part</option>
-          <option value="any">any part</option>
-        </select>
-      </label>
-      {chips('Date', DATE_CHOICES, rule.dates, (dates) => onChange({ ...rule, dates }))}
-      {chips<Priority>(
-        'Priority',
-        PRIORITIES.map((p) => [p.value, p.name]),
-        rule.priorities,
-        (priorities) => onChange({ ...rule, priorities }),
-      )}
-      {chips(
-        'Lists',
-        [['inbox', 'Inbox'], ...lists.map((l): [string, string] => [l.id, displayName(l.name)])],
-        rule.lists,
-        (x) => onChange({ ...rule, lists: x }),
-      )}
-      {chips(
-        'Tags',
-        tags.map((t) => [t.id, displayName(t.name)]),
-        rule.tags,
-        (x) => onChange({ ...rule, tags: x }),
-      )}
-      <label className="row small">
-        <input
-          type="checkbox"
-          checked={!!rule.noTags}
-          onChange={(e) => onChange({ ...rule, noTags: e.target.checked })}
-        />
-        Include tasks without tags
-      </label>
-      {chips(
-        'Kind',
-        [
-          ['task', 'Tasks'],
-          ['note', 'Notes'],
-        ],
-        rule.kinds,
-        (kinds) => onChange({ ...rule, kinds }),
-      )}
-      <input
-        className="field"
-        placeholder="Contains the words…"
-        aria-label="Contains the words"
-        value={rule.keyword ?? ''}
-        onChange={(e) => onChange({ ...rule, keyword: e.target.value })}
-      />
-    </div>
   );
 }

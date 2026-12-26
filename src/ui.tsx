@@ -31,6 +31,9 @@ export function useEscape(close: () => void) {
   }, []);
 }
 export const layersOpen = () => closers.length > 0;
+/** Keys pressed in a text field or the notes editor are text, not shortcuts. */
+export const isTyping = (e: Event) =>
+  !!(e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]');
 if (typeof window !== 'undefined')
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && closers.length) {

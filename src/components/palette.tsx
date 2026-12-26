@@ -1,4 +1,4 @@
-import { Filter, Moon, Plus, Sun } from 'lucide-react';
+import { Moon, Plus, Sun } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '@/data';
@@ -23,7 +23,7 @@ export function Palette({
   status: string;
   onAdd: () => void;
 }) {
-  const { lists, tags, filters } = useData();
+  const { lists, tags } = useData();
   const go = useNavigate();
   const { scheme } = useAppearance();
   const [q, setQ] = useState('');
@@ -73,7 +73,6 @@ export function Palette({
       name: displayName(l.name),
       icon: <ListIcon list={l} />,
     })),
-    ...filters.map((f) => ({ path: `/tasks/filter-${f.id}`, name: f.name, icon: <Filter size={17} /> })),
     ...tags.map((t) => ({
       path: `/tasks/tag-${t.id}`,
       name: displayName(t.name),

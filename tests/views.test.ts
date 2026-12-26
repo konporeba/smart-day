@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { allDayIso } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { undo } from '@/lib/store';
-import { close, convertKind, duplicate, moveToList, setParent, trash } from '@/lib/tasks';
+import { close, duplicate, moveToList, setParent, trash } from '@/lib/tasks';
 import type { Task } from '@/lib/types';
 import { batches } from '@/lib/sync';
 import { DEFAULT_QUADRANTS, groupTasks, matchesRule, nest, quadrantOf, sortTasks } from '@/lib/views';
@@ -44,7 +44,7 @@ describe('views', () => {
           (priority >= 3 ? 0 : 2) + (day && day <= today ? 0 : 1),
         );
   });
-  it('matches filters with all or any', () => {
+  it('matches rules with all or any', () => {
     const t = on(today, { title: 'Łódź trip', priority: 5, list_id: 'a' });
     expect(matchesRule(t, { priorities: [5], dates: ['today'], lists: ['a'] }, today, undefined, now)).toBe(
       true,
@@ -111,15 +111,6 @@ describe('task actions', () => {
     await db.rows('tasks').bulkAdd([parent, child]);
     const id = await duplicate(parent);
     expect(await db.rows('tasks').where('parent_id').equals(id).count()).toBe(1);
-  });
-  it('turns text into a checklist and back', () => {
-    const t = on(null, { content: '- [x] one\ntwo' });
-    const c = convertKind(t, 'checklist');
-    expect(c.items!.map((i) => [i.title, i.done])).toEqual([
-      ['one', true],
-      ['two', false],
-    ]);
-    expect(convertKind({ ...t, ...c }, 'text').content).toBe('- [x] one\n- [ ] two');
   });
 });
 
