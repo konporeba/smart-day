@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { today as todayKey } from '@/lib/dates';
 import { db } from '@/lib/db';
+import { type PutOff, putOffsByTask } from '@/lib/postpone';
 import { write } from '@/lib/store';
 import type { Run } from '@/lib/focus';
 import type { Folder, List, Priority, Section, Tag, Task, ViewOptions } from '@/lib/types';
@@ -128,6 +129,8 @@ export type Data = {
   tags: Tag[];
   tasks: Task[];
   taskById: Map<string, Task>;
+  /** Tasks that were postponed, by id. */
+  putOffs: Map<string, PutOff>;
   look: Lookup;
   childTags: (id: string) => string[];
   listOf: (t: Pick<Task, 'list_id'>) => List | undefined;
@@ -161,6 +164,8 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     };
   }, [userId]);
   const open = useLiveQuery(async () => live(await db.rows('tasks').where('status').equals(0).toArray()), []);
+  const events = useLiveQuery(() => db.rows('task_events').toArray(), []);
+  const putOffs = useMemo(() => putOffsByTask(events ?? []), [events]);
   const today = todayKey(new Date(now));
   const value = useMemo<Data | null>(() => {
     if (!small || !open) return null;
@@ -186,6 +191,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       lists: allLists.filter((l) => !l.archived_at),
       tasks: open.filter((t) => !shut.has(t.list_id ?? '')),
       taskById,
+      putOffs,
       userId,
       today,
       now,
@@ -195,7 +201,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       childTags: (id) => kids.get(id) ?? [],
       listOf: (t) => byId.get(t.list_id ?? ''),
     };
-  }, [small, open, userId, today, now]);
+  }, [small, open, putOffs, userId, today, now]);
   useEffect(() => {
     if (value) document.documentElement.dataset.text = value.prefs.text;
   }, [value?.prefs.text]);

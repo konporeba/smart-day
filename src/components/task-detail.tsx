@@ -3,6 +3,8 @@ import DOMPurify from 'dompurify';
 import {
   AlarmClock,
   CalendarDays,
+  ChevronDown,
+  ChevronsRight,
   CircleCheck,
   Flag,
   Hash,
@@ -24,9 +26,10 @@ import { marked } from 'marked';
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useData } from '@/data';
-import { isOverdue } from '@/lib/dates';
+import { dateText, isOverdue } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
+import { type Move, putOffLevel, putOffText } from '@/lib/postpone';
 import { commit, create, remove, update, write } from '@/lib/store';
 import { supabase } from '@/lib/sync';
 import { moveToList, setMany } from '@/lib/tasks';
@@ -37,7 +40,7 @@ import { Checklist } from './checklist';
 import { DatePicker } from './date-picker';
 import { ListIcon } from './item-icon';
 import { ProgressLine } from './progress-line';
-import { ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
+import { confirmDate, ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
 import type { Draft } from './task-card';
 
 /** Loaded with the first opened task: the editor is a third of the app's code. */
@@ -126,7 +129,7 @@ export function TaskDetail({ id, draft, ...place }: Place & { id: string }) {
   return <Editor key={id} task={task} draft={stored ? null : draft} {...place} />;
 }
 function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task }) {
-  const { today, now, look, listOf } = useData();
+  const { today, now, look, listOf, putOffs } = useData();
   const [open, setOpen] = useState<Open>(null);
   const fresh = (useLocation().state as { fresh?: string } | null)?.fresh === t.id;
   /** The part just chosen under Add: shown while still empty, with the caret in it. */
@@ -134,6 +137,7 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
   const formats = useRef<((p: Point) => void) | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [showLog, setShowLog] = useState(false);
+  const moves = putOffs.get(t.id)?.now;
   const save = (patch: Partial<Task>, label = 'Changed') =>
     draft ? draft.set(patch) : void update('tasks', t.id, patch, label);
   const [title, setTitle, flushTitle] = useDraft(t.title, (v) => save({ title: v.replace(/\n/g, ' ') }));
@@ -224,6 +228,7 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
             </button>
           </div>
         )}
+        {!draft && moves && moves.length > 0 && <PutOffs moves={moves} />}
         {parent && !parent.deleted_at && (
           <button className="muted small" style={{ textAlign: 'left' }} onClick={() => onOpen(parent.id)}>
             ↑ {parent.title}
@@ -428,7 +433,9 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
           title={title}
           skip={[t.id]}
           onClose={close}
-          onSave={(w) => save(w, 'Date changed')}
+          onSave={(w) =>
+            draft ? draft.set(w) : void confirmDate(setMany([t], w, 'Date changed'), [t], 'Date changed')
+          }
         />
       )}
       {open?.kind === 'list' && (
@@ -741,6 +748,32 @@ function Files({ taskId, picker }: { taskId: string; picker: RefObject<HTMLInput
     </section>
   );
 }
+/** How often the task was postponed; opens to show each time. */
+function PutOffs({ moves }: { moves: Move[] }) {
+  const { today } = useData();
+  const [shown, setShown] = useState(false);
+  const level = putOffLevel(moves.length);
+  return (
+    <div className="put-offs small">
+      <button className="put-off" data-level={level} aria-expanded={shown} onClick={() => setShown(!shown)}>
+        <ChevronsRight size={15} strokeWidth={2.5} />
+        {putOffText(moves, today)}
+        <ChevronDown size={14} className="fold-mark" />
+      </button>
+      {level === 3 && <p>Time to rethink it: make it smaller, change what it asks for, or let it go.</p>}
+      {shown && (
+        <ol>
+          {moves.map((m) => (
+            <li key={m.on}>
+              <span className="muted">On {dateText(m.on, today)}</span>
+              {dateText(m.from, today)} → {dateText(m.to, today)}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
 const ACTIONS: Record<string, string> = {
   completed: 'Completed',
   wont_do: "Marked as won't do",
@@ -753,9 +786,10 @@ function Log({ task }: { task: Task }) {
   const rows =
     useLiveQuery(
       async () =>
-        (await db.rows('task_events').where('task_id').equals(task.id).toArray()).sort((a, b) =>
-          b.created_at.localeCompare(a.created_at),
-        ),
+        (await db.rows('task_events').where('task_id').equals(task.id).toArray())
+          // A change that was undone did not happen.
+          .filter((e) => !e.deleted_at)
+          .sort((a, b) => b.created_at.localeCompare(a.created_at)),
       [task.id],
     ) ?? [];
   const stamp = (iso: string) =>

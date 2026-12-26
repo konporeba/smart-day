@@ -41,6 +41,7 @@ export async function seedDemo() {
       title,
       list_id,
       priority,
+      created_at: at(addDays(now, -30), 9),
       ...(day && { start_at: allDayIso(day), due_at: allDayIso(day) }),
       ...more,
     });
@@ -96,6 +97,19 @@ export async function seedDemo() {
       ),
     ),
   ];
+  /** Put off by one day on each of the last days before today. */
+  const postponed = (title: string, times: number) => {
+    const task = tasks.find((x) => x.title === title)!;
+    const due = task.due_at!.slice(0, 10);
+    return Array.from({ length: times }, (_, i) =>
+      build('task_events', {
+        task_id: task.id,
+        action: 'date',
+        detail: { from: addDays(due, i - times), to: addDays(due, i + 1 - times) },
+        created_at: at(addDays(now, i - times), 18),
+      }),
+    );
+  };
   const evening = build('habit_sections', { name: 'Evening', sort_order: 1 });
   const habits = [
     build('habits', { name: 'Stretch', color: '#3fbf85', icon: '🧘', sort_order: 1 }),
@@ -139,6 +153,15 @@ export async function seedDemo() {
       db.rows('tags').bulkAdd(tags),
       db.rows('sections').bulkAdd(sections),
       db.rows('tasks').bulkAdd(tasks.map((x, i) => ({ ...x, sort_order: i * 1024 }))),
+      db
+        .rows('task_events')
+        .bulkAdd([
+          ...postponed('Return the library books', 4),
+          ...postponed('Fix the kitchen tap', 2),
+          ...postponed('Book the room', 3),
+          ...postponed('Sketch the poster', 6),
+          ...postponed('Pack for the mountains', 1),
+        ]),
       db.rows('habit_sections').add(evening),
       db.rows('habits').bulkAdd(habits),
       db.rows('habit_checkins').bulkAdd(checkins),

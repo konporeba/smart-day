@@ -21,12 +21,12 @@ import {
   Pencil,
   Repeat,
 } from 'lucide-react';
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { ListIcon } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
-import { TagChip, TaskMenu, Tick, whenText } from '@/components/task-bits';
+import { confirmDate, PutOffBit, TagChip, TaskMenu, Tick, whenText } from '@/components/task-bits';
 import { useData } from '@/data';
-import { addDays, isOverdue, moveToDay } from '@/lib/dates';
+import { isOverdue } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { setMany } from '@/lib/tasks';
 import { displayName } from '@/lib/list-icons';
@@ -35,9 +35,9 @@ import {
   DATE_CHOICES,
   daysAway,
   DEFAULT_QUADRANTS,
+  fit,
   horizons,
   leader,
-  matchesRule,
   nest,
   PRIORITIES,
   type Quadrant,
@@ -47,23 +47,6 @@ import {
 import { Modal, type Point, Seg, Title, toast } from '@/ui';
 
 const TONES = ['q1', 'q2', 'q3', 'q4'];
-/** The smallest change that makes a task fit a quadrant's rule. */
-export function fit(t: Task, q: Quadrant, today: string): Partial<Task> {
-  const { priorities, dates } = q.rule;
-  const patch: Partial<Task> = {};
-  if (priorities?.length && !priorities.includes(t.priority)) patch.priority = priorities[0] as Priority;
-  if (dates?.length && !matchesRule(t, { dates }, today)) {
-    const pick = dates.find((d) => d !== 'overdue') ?? 'today';
-    if (pick === 'none')
-      Object.assign(patch, { start_at: null, due_at: null, all_day: true, repeat_rule: null, reminders: [] });
-    else if (pick !== 'repeat')
-      Object.assign(
-        patch,
-        moveToDay(t, pick === 'today' ? today : pick === 'later' ? addDays(today, 7) : addDays(today, 1)),
-      );
-  }
-  return patch;
-}
 const NUMERALS = ['I', 'II', 'III', 'IV'];
 const FOLDS = 'sd-matrix-folds';
 /** Groups and tasks that are folded, kept on this device. */
@@ -186,6 +169,7 @@ function Line({ t, kids, hasFile }: { t: Task } & Pick<RowProps, 'kids' | 'hasFi
           />
         )}
       </span>
+      <PutOffBit task={t} />
       <span className={`due${isOverdue(t, new Date(now)) ? ' late' : ''}`} title={whenText(t, today, true)}>
         {daysAway(t, today)}
       </span>
@@ -247,15 +231,19 @@ export function MatrixPage() {
       new Set((await db.rows('attachments').toArray()).filter((a) => !a.deleted_at).map((a) => a.task_id)),
     [],
   );
+  const place = useCallback(
+    (t: Task) => quadrantOf(leader(t, taskById), prefs.quadrants, today, childTags),
+    [taskById, prefs.quadrants, today, childTags],
+  );
   const sets = useMemo(() => {
     const out: Task[][] = [[], [], [], []];
     for (const t of tasks)
       if (t.kind !== 'note') {
-        const i = quadrantOf(leader(t, taskById), prefs.quadrants, today, childTags);
+        const i = place(t);
         if (i >= 0) out[i]!.push(t);
       }
     return out.map((x) => sortTasks(x, 'date', look));
-  }, [tasks, prefs.quadrants, today, childTags, look, taskById]);
+  }, [tasks, place, look]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 7 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 280, tolerance: 8 } }),
@@ -297,11 +285,12 @@ export function MatrixPage() {
         setHeld(null);
         const t = active.data.current?.task as Task;
         if (!over || !t) return;
-        const patch = fit(t, prefs.quadrants[Number(over.id)]!, today);
-        if (Object.keys(patch).length) {
-          void setMany([t], patch, 'Moved');
-          toast(`Moved to ${prefs.quadrants[Number(over.id)]!.name}`, true);
-        }
+        const to = Number(over.id);
+        if (place(t) === to) return;
+        const box = prefs.quadrants[to]!;
+        const patch = fit(t, box.rule, today, (x) => place(x) === to);
+        if (patch) void confirmDate(setMany([t], patch, 'Moved'), [t], `Moved to ${box.name}`);
+        else toast(`This task does not fit the rule of ${box.name}`);
       }}
     >
       <header className="head">

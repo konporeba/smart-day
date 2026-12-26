@@ -7,6 +7,7 @@ import {
   CalendarX2,
   Check,
   ChevronRight,
+  ChevronsRight,
   Copy,
   CornerDownRight,
   Flag,
@@ -30,8 +31,9 @@ import { dayLabel, fromDay, hasDuration, isOverdue, lastDay, startDay, time, toL
 import { build, db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { tagNamed } from '@/lib/new-task';
+import { putOffLevel, putOffNudge } from '@/lib/postpone';
 import { commit } from '@/lib/store';
-import { close, duplicate, moveToList, reopen, setDay, setMany, skip, trash } from '@/lib/tasks';
+import { close, duplicate, moveToList, putOffNote, reopen, setDay, setMany, skip, trash } from '@/lib/tasks';
 import type { List, Priority, Tag, Task } from '@/lib/types';
 import { fold, PRIORITIES } from '@/lib/views';
 import { beside, Menu, type MenuItem, MenuItems, type Point, Popover, toast } from '@/ui';
@@ -111,6 +113,31 @@ export function whenText(t: Task, today: string, full = false): string {
   if (a !== b) return `${name(a)} – ${name(b)}`;
   return `${name(a)}${t.all_day ? '' : `${full ? ',' : ''} ${clock(t.start_at)}${hasDuration(t) ? `–${clock(t.due_at!)}` : ''}`}`;
 }
+/** Confirms a change of date once it is saved. A task put off again also hears how often that was. */
+export async function confirmDate(saved: Promise<void>, tasks: Task[], text: string) {
+  await saved;
+  const note = tasks.length === 1 ? await putOffNote(tasks[0]!) : null;
+  toast(note ? `${text}. ${note}` : text, true);
+}
+/** How often an open task was postponed, in one of three colours. */
+export function PutOffBit({ task: t }: { task: Task }) {
+  const { putOffs, today } = useData();
+  const moves = putOffs.get(t.id)?.now;
+  if (!moves?.length || t.status !== 0) return null;
+  const text = putOffNudge(moves, today);
+  return (
+    <span
+      className="put-off"
+      data-level={putOffLevel(moves.length)}
+      role="img"
+      aria-label={text}
+      title={text}
+    >
+      <ChevronsRight size={13} strokeWidth={2.5} />
+      {moves.length}×
+    </span>
+  );
+}
 /** A tag as a pastel pill in its own colour. */
 export function TagChip({ tag, children }: { tag: Tag; children?: ReactNode }) {
   return (
@@ -139,7 +166,7 @@ function ParentBit({ id }: { id: string }) {
   );
 }
 export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boolean; kids?: Task[] }) {
-  const { look, today, now, listOf, prefs } = useData();
+  const { look, today, now, listOf, prefs, putOffs } = useData();
   const list = listOf(t);
   const bits: ReactNode[] = [];
   if (t.parent_id) bits.push(<ParentBit key="u" id={t.parent_id} />);
@@ -152,6 +179,7 @@ export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boole
         {t.reminders.length > 0 && <AlarmClock size={12} aria-label="Has a reminder" />}
       </span>,
     );
+  if (putOffs.get(t.id)?.now.length && t.status === 0) bits.push(<PutOffBit key="o" task={t} />);
   if (t.items.length)
     bits.push(
       <span key="c" className="row" style={{ gap: 4 }}>
@@ -335,16 +363,12 @@ export function TaskMenu({
         title={one ? one.title : `${tasks.length} tasks`}
         skip={tasks.map((t) => t.id)}
         onClose={onClose}
-        onSave={(w) => {
-          void setMany(tasks, w, 'Date changed');
-          toast('Date changed', true);
-        }}
+        onSave={(w) => void confirmDate(setMany(tasks, w, 'Date changed'), tasks, 'Date changed')}
       />
     );
   const { today } = data;
   const move = (d: string | null) => {
-    void setDay(tasks, d);
-    toast(d ? `Moved to ${dayLabel(d, today)}` : 'Date cleared', true);
+    void confirmDate(setDay(tasks, d), tasks, d ? `Moved to ${dayLabel(d, today)}` : 'Date cleared');
     onClose();
   };
   const dateButton = (name: string, icon: ReactNode, onPick: () => void, on = false, disabled = false) => (

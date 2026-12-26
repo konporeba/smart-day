@@ -5,6 +5,7 @@ import {
   fromDay,
   isOverdue,
   lastDay,
+  moveToDay,
   startDay,
   time,
   toLocal,
@@ -109,6 +110,38 @@ export const quadrantOf = (
   today: string,
   childTags?: (id: string) => string[],
 ) => quadrants.findIndex((q) => matchesRule(t, q.rule, today, childTags));
+
+/**
+ * The smallest change that brings a task to a box, or null when no change of date or priority can.
+ * A task goes to the first box that takes it, so meeting this box's rule is not enough: `lands`
+ * says whether a changed task really ends up there.
+ */
+export function fit(
+  t: Task,
+  rule: TaskRule,
+  today: string,
+  lands: (t: Task) => boolean,
+): Partial<Task> | null {
+  const { priorities = [], dates = [] } = rule;
+  const days = dates
+    .filter((d) => !['overdue', 'none', 'repeat'].includes(d))
+    .map((d) => (d === 'today' ? 0 : d === 'later' ? 7 : 1));
+  const moves: Partial<Task>[] = [
+    {},
+    ...[...days, 1, 7].map((n) => moveToDay(t, addDays(today, n))),
+    // Last, because the repeats and reminders go with the date.
+    ...(dates.includes('none')
+      ? [{ start_at: null, due_at: null, all_day: true, repeat_rule: null, reminders: [] }]
+      : []),
+  ];
+  const flags: Partial<Task>[] = [
+    {},
+    ...priorities.filter((p) => p !== t.priority).map((priority) => ({ priority })),
+  ];
+  for (const flag of flags)
+    for (const move of moves) if (lands({ ...t, ...move, ...flag })) return { ...move, ...flag };
+  return null;
+}
 
 const text = new Intl.Collator('pl', { numeric: true, sensitivity: 'base' });
 export function sortTasks(tasks: Task[], by: SortBy, look: Lookup): Task[] {

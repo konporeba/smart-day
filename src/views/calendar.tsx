@@ -6,7 +6,7 @@ import { HabitIcon } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
 import { TaskCard, useDraftTask } from '@/components/task-card';
 import { QuickAdd, presetDay } from '@/components/quick-add';
-import { Meta, pColor, TaskMenu, Tick } from '@/components/task-bits';
+import { confirmDate, Meta, pColor, TaskMenu, Tick } from '@/components/task-bits';
 import { useData } from '@/data';
 import { atMinute, type Bar, type Block, columns, spread, stack, tint } from '@/lib/calendar';
 import {
@@ -25,7 +25,7 @@ import {
 import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { habitDue } from '@/lib/recurrence';
-import { update } from '@/lib/store';
+import { setMany } from '@/lib/tasks';
 import type { Habit, Task } from '@/lib/types';
 import { at, Menu, Modal, type Point, Title, toast, useMedia } from '@/ui';
 
@@ -561,23 +561,18 @@ function Grid({
       return;
     }
     const point = t.start_at === t.due_at && g.mode === 'move';
-    void update(
-      'tasks',
-      t.id,
-      {
-        start_at: fromLocal(atMinute(g.day, g.from), t),
-        due_at: fromLocal(atMinute(g.day, point ? g.from : g.to), t),
-      },
-      'Moved',
-    );
-    toast('Moved', true);
+    const patch = {
+      start_at: fromLocal(atMinute(g.day, g.from), t),
+      due_at: fromLocal(atMinute(g.day, point ? g.from : g.to), t),
+    };
+    void confirmDate(setMany([t], patch, 'Moved'), [t], 'Moved');
   };
   const n = new Date(now);
   const nowM = n.getHours() * 60 + n.getMinutes();
   const top = (m: number) => ((m - h0 * 60) / 60) * hour;
   const dropAll = (day: string, id: string) => {
     const t = [...bars, ...blocks].find((b) => b.task.id === id)?.task;
-    if (t) void update('tasks', id, moveToDay(t, day), 'Moved');
+    if (t) void confirmDate(setMany([t], moveToDay(t, day), 'Moved'), [t], 'Moved');
   };
   return (
     <div className="sheet" style={{ display: 'flex', flexDirection: 'column' }}>
@@ -835,10 +830,7 @@ function Month({
   ];
   const drop = (day: string, id: string) => {
     const t = [...bars, ...blocks].find((b) => b.task.id === id)?.task;
-    if (t) {
-      void update('tasks', id, moveToDay(t, day), 'Moved');
-      toast('Moved', true);
-    }
+    if (t) void confirmDate(setMany([t], moveToDay(t, day), 'Moved'), [t], 'Moved');
   };
   return (
     <div

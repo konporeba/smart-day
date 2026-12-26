@@ -93,16 +93,18 @@ export function moveToDay(t: Dated, day: string): Pick<Task, 'start_at' | 'due_a
   return { start_at: go(t.start_at), due_at: go(t.due_at), all_day: t.all_day };
 }
 export const time = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** 12 Dec, with the year when it is not this one. */
+export const dateText = (day: string, now = today()) =>
+  fromDay(day).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(day.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }),
+  });
 export function dayLabel(day: string, now = today()): string {
   const n = daysBetween(now, day);
   if (n === 0) return 'Today';
   if (n === 1) return 'Tomorrow';
   if (n === -1) return 'Yesterday';
-  const d = fromDay(day);
-  if (n > 1 && n < 7) return d.toLocaleDateString('en-GB', { weekday: 'long' });
-  return d.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    ...(day.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }),
-  });
+  if (n > 1 && n < 7) return fromDay(day).toLocaleDateString('en-GB', { weekday: 'long' });
+  return dateText(day, now);
 }

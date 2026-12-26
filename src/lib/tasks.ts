@@ -1,5 +1,6 @@
-import { addDays, dayKey, hasDuration, moveToDay, startDay } from './dates';
+import { addDays, dayKey, hasDuration, lastDay, moveToDay, startDay } from './dates';
 import { build, db, newId } from './db';
+import { putOffNudge, putOffs } from './postpone';
 import { advance } from './recurrence';
 import { type Change, commit } from './store';
 import type { Task } from './types';
@@ -50,7 +51,9 @@ export async function close(tasks: Task[], status: 2 | -1 = 2, now = new Date())
         changes.push(T(k.id, { status, completed_at: at }));
       }
     }
-    changes.push(event(t.id, status === 2 ? 'completed' : 'wont_do'));
+    changes.push(
+      event(t.id, status === 2 ? 'completed' : 'wont_do', next ? { next: startDay({ ...t, ...next }) } : {}),
+    );
     done.add(t.id);
   }
   await commit(status === 2 ? 'Completed' : "Marked as won't do", changes);
@@ -58,26 +61,45 @@ export async function close(tasks: Task[], status: 2 | -1 = 2, now = new Date())
 export const reopen = (t: Task) =>
   commit('Reopened', [T(t.id, { status: 0, completed_at: null, progress: 0 }), event(t.id, 'reopened')]);
 
-export async function setDay(tasks: Task[], day: string | null) {
-  await commit(
-    day ? 'Date changed' : 'Date cleared',
-    tasks.flatMap((t) => [
-      T(
-        t.id,
-        day
-          ? moveToDay(t, day)
-          : { start_at: null, due_at: null, all_day: true, reminders: [], repeat_rule: null },
-      ),
-      event(t.id, 'date', { from: startDay(t), to: day }),
-    ]),
-  );
+/** For the first hour a new task is still being planned, and a note is never put off. */
+const planning = (t: Task) => t.kind === 'note' || Date.now() - Date.parse(t.created_at) < 3_600_000;
+/** Notes a change of the day a task is due. How often it was postponed is read from these. */
+function dateEvent(t: Task, patch: Partial<Task>): Change[] {
+  const from = lastDay(t);
+  const to = lastDay({ ...t, ...patch });
+  return from === to ? [] : [event(t.id, 'date', { from, to, ...(planning(t) && { plan: true }) })];
 }
-export const postpone = (tasks: Task[], now = new Date()) => setDay(tasks, dayKey(now));
-export const setMany = (tasks: Task[], patch: Partial<Task>, label = 'Changed') =>
+/** Changes tasks. Every change of a date goes through here, so that none is missing from the activity. */
+export const setMany = (
+  tasks: Task[],
+  patch: Partial<Task> | ((t: Task) => Partial<Task>),
+  label = 'Changed',
+) =>
   commit(
     label,
-    tasks.map((t) => T(t.id, patch)),
+    tasks.flatMap((t) => {
+      const own = typeof patch === 'function' ? patch(t) : patch;
+      return [T(t.id, own), ...dateEvent(t, own)];
+    }),
   );
+export const setDay = (tasks: Task[], day: string | null) =>
+  setMany(
+    tasks,
+    (t) =>
+      day
+        ? moveToDay(t, day)
+        : { start_at: null, due_at: null, all_day: true, reminders: [], repeat_rule: null },
+    day ? 'Date changed' : 'Date cleared',
+  );
+export const postpone = (tasks: Task[], now = new Date()) => setDay(tasks, dayKey(now));
+/** After a change of date: how often the task has been postponed, when that change put it off again. */
+export async function putOffNote(before: Task): Promise<string | null> {
+  const t = await db.rows('tasks').get(before.id);
+  const [from, to] = [lastDay(before), t ? lastDay(t) : null];
+  if (!from || !to || to <= from) return null;
+  const { now } = putOffs(await db.rows('task_events').where('task_id').equals(before.id).toArray());
+  return now.length ? putOffNudge(now) : null;
+}
 
 /** Moves tasks to a list together with everything under them; section and parent no longer apply. */
 export async function moveToList(tasks: Task[], list_id: string | null, section_id: string | null = null) {

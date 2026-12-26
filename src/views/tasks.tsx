@@ -30,10 +30,10 @@ import { QuickAdd, presetDay } from '@/components/quick-add';
 import { ListIcon, TagIcon } from '@/components/item-icon';
 import { inScope } from '@/components/scope';
 import { Sidebar } from '@/components/sidebar';
-import { finish, Meta, TaskMenu, Tick } from '@/components/task-bits';
+import { confirmDate, finish, Meta, TaskMenu, Tick } from '@/components/task-bits';
 import { purge, TaskDetail } from '@/components/task-detail';
 import { SMART, type SmartId, useData } from '@/data';
-import { addDays, allDayIso, dayKey, dayLabel, fromDay, moveToDay } from '@/lib/dates';
+import { addDays, allDayIso, dayKey, dayLabel, fromDay, moveToDay, startDay } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { create, remove, update } from '@/lib/store';
@@ -343,13 +343,16 @@ export function TasksPage() {
       const g = groups.find((x) => x.tasks.some((y) => y.id === before.id));
       const siblings = (g?.tasks ?? []).filter((x) => x.id !== t.id);
       const i = siblings.findIndex((x) => x.id === before.id);
+      const day = group === 'date' && g?.key.startsWith('1') ? g.key.slice(1) : null;
       const patch: Partial<Task> = {
         sort_order: between(siblings[i - 1]?.sort_order, before.sort_order),
         parent_id: before.parent_id,
         ...g?.drop,
-        ...(group === 'date' && g?.key.startsWith('1') && moveToDay(t, g.key.slice(1))),
+        ...(day && moveToDay(t, day)),
       };
-      await setMany([t], patch, 'Moved');
+      const saved = setMany([t], patch, 'Moved');
+      if (day && day !== startDay(t)) await confirmDate(saved, [t], `Moved to ${dayLabel(day, today)}`);
+      else await saved;
       if (sort !== 'manual' && group === 'section')
         toast('Choose "My order" in the sort menu to keep manual positions');
       return;
@@ -414,8 +417,7 @@ export function TasksPage() {
       onPostpone={
         g.tone
           ? () => {
-              void postpone(g.tasks);
-              toast(`${g.tasks.length} moved to today`, true);
+              void confirmDate(postpone(g.tasks), g.tasks, `${g.tasks.length} moved to today`);
             }
           : undefined
       }

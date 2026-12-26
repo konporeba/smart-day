@@ -7,6 +7,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 ## What it does
 
 - **Tasks:** lists, folders, sections, tags (nested), subtasks, checklists, rich text notes (type / for headings, lists, check items and quotes), priorities, progress, comments, files, templates, history, Trash and undo. List, board and timeline views. Dates can be typed in English or Polish ("tomorrow 9:15", "jutro o 15").
+- **Postponed tasks:** a task counts how often its due date moved to a later day, and shows it in three colours: grey, amber from 3 times, violet from 5, when it is time to rethink the task. Moves made on one day count as one, the first hour of a new task is planning, and a repeating task starts anew with each date. Progress shows how often tasks were postponed and which open ones the most.
 - **Repeats and reminders:** daily to yearly rules, workdays, chosen dates, repeat after completion, several reminders per task, snooze, push notifications when the app is closed.
 - **Calendar:** day, 3 days, week, month, year and agenda. Drag to move or resize. Click a free time to write a new task right there, or a task to open it in a card beside it.
 - **Planning a time:** a task's date opens right below it. Under Duration, the rest of that day is shown beside the fields: drag the task to a free time, or pull its ends to change the length.
@@ -28,6 +29,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 | Database tables and access rules | `supabase/migrations/` |
 | Fields: lists to pick from, dates, times, numbers, colours | `src/components/fields.tsx`, `time-field.tsx`, `month-grid.tsx`; `Stepper`, `Switch` and `ColorPick` in `src/ui.tsx`. Use these rather than the browser's own |
 | Date pop-up, its menus and the day plan | `src/components/date-picker.tsx`, `date-menus.tsx`, `day-plan.tsx`; the logic is in `src/lib/when.ts` |
+| How often a task was postponed, read from its activity (`task_events`) | `src/lib/postpone.ts`. Change dates through `setMany` or `setDay` in `src/lib/tasks.ts`, which note the change |
 | Rich text notes, stored as Markdown | `src/components/notes.tsx`, `src/lib/richtext.ts` |
 | TickTick import | `src/lib/ticktick.ts`, `src/views/import.tsx` |
 | Colours, type and shapes (the Daylight design system, shared with Kairos) | `src/styles.css` |
