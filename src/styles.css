@@ -1320,6 +1320,13 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   border-radius: 12px;
   text-align: left;
 }
+/* Rows that are lit next to each other stay apart. */
+.item + .item {
+  margin-top: 3px;
+}
+.when .lines > .item {
+  margin-top: 0;
+}
 .item > svg:not(.glyph) {
   color: var(--soft);
   flex: none;
@@ -1436,8 +1443,12 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   flex: none;
 }
 .when .lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Two rows can be lit at once, the open one and the one under the pointer. */
+  gap: 6px;
   border-top: 1px solid var(--line);
-  padding-top: 6px;
+  padding-top: 10px;
 }
 .when .item.flat {
   padding-block: 3px;

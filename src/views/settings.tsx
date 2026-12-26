@@ -23,7 +23,7 @@ import { makeBackup, makeCsv, readBackup, restore, saveFile } from '@/lib/backup
 import { displayName } from '@/lib/list-icons';
 import { SOUNDS } from '@/lib/noise';
 import { disablePush, enablePush, pushState, type PushState, testPush } from '@/lib/push';
-import { describeReminder, reminderText } from '@/lib/recurrence';
+import { describeReminder, reminderAmong } from '@/lib/recurrence';
 import { commit, remove } from '@/lib/store';
 import { getSyncState, onSyncState, signOutHere, supabase, sync } from '@/lib/sync';
 import type { Priority, Template } from '@/lib/types';
@@ -256,29 +256,24 @@ function Tasks() {
   const { prefs, setPrefs, look } = useData();
   const [list, setList] = useState<Point | null>(null);
   const [tags, setTags] = useState<Point | null>(null);
-  const chips = (key: 'timedReminders' | 'allDayReminders', options: number[], allDay: boolean) => {
-    // One reminder can be written in two ways: PT0S is P0DT0H0M0S.
-    const kept = (r: string) =>
-      prefs[key].find((x) => describeReminder(x, allDay) === describeReminder(r, allDay)) ?? r;
-    return (
-      <div className="row wrap">
-        {[...new Set([...options.map((m) => kept(reminderText(m))), ...prefs[key]])].map((r) => (
-          <button
-            key={r}
-            className={`chip${prefs[key].includes(r) ? ' on' : ''}`}
-            aria-pressed={prefs[key].includes(r)}
-            onClick={() =>
-              void setPrefs({
-                [key]: prefs[key].includes(r) ? prefs[key].filter((x) => x !== r) : [...prefs[key], r],
-              })
-            }
-          >
-            {describeReminder(r, allDay)}
-          </button>
-        ))}
-      </div>
-    );
-  };
+  const chips = (key: 'timedReminders' | 'allDayReminders', options: number[], allDay: boolean) => (
+    <div className="row wrap">
+      {[...new Set([...options.map((m) => reminderAmong(prefs[key], m)), ...prefs[key]])].map((r) => (
+        <button
+          key={r}
+          className={`chip${prefs[key].includes(r) ? ' on' : ''}`}
+          aria-pressed={prefs[key].includes(r)}
+          onClick={() =>
+            void setPrefs({
+              [key]: prefs[key].includes(r) ? prefs[key].filter((x) => x !== r) : [...prefs[key], r],
+            })
+          }
+        >
+          {describeReminder(r, allDay)}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <>
       <p className="muted">What a new task starts with, unless you say otherwise.</p>

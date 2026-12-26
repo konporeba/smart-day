@@ -4,7 +4,7 @@ import { addDays, fromDay, weekday } from '@/lib/dates';
 import {
   describeReminder,
   describeRule,
-  reminderText,
+  reminderAmong,
   ruleParts,
   ruleText,
   splitEnd,
@@ -65,8 +65,10 @@ export function ReminderMenu({
   const [n, setN] = useState(allDay ? 3 : 10);
   const [unit, setUnit] = useState<'1' | '60' | '1440'>('1');
   const [clock, setClock] = useState(540);
-  const usual = (allDay ? [540, -900, -2340, -9540] : [0, -5, -15, -30, -60, -1440]).map(reminderText);
-  const own = allDay ? clock - n * 1440 : -n * Number(unit);
+  const usual = (allDay ? [540, -900, -2340, -9540] : [0, -5, -15, -30, -60, -1440]).map((m) =>
+    reminderAmong(value, m),
+  );
+  const own = reminderAmong(value, allDay ? clock - n * 1440 : -n * Number(unit));
   const add = (r: string) => onChange([...new Set([...value, r])].slice(0, MAX_REMINDERS));
   return (
     <Popover point={point} onClose={onClose}>
@@ -116,10 +118,10 @@ export function ReminderMenu({
           <button
             type="button"
             className="btn small"
-            disabled={value.length >= MAX_REMINDERS || value.includes(reminderText(own))}
-            onClick={() => add(reminderText(own))}
+            disabled={value.length >= MAX_REMINDERS || value.includes(own)}
+            onClick={() => add(own)}
           >
-            Add “{describeReminder(reminderText(own), allDay)}”
+            Add “{describeReminder(own, allDay)}”
           </button>
         </div>
       </div>
