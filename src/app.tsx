@@ -40,31 +40,36 @@ const FocusPage = lazy(async () => ({ default: (await import('./views/focus')).F
 const StatsPage = lazy(async () => ({ default: (await import('./views/stats')).StatsPage }));
 const SettingsPage = lazy(async () => ({ default: (await import('./views/settings')).SettingsPage }));
 export function App() {
+  const { scheme } = useAppearance();
   return (
-    <AuthGate>
-      {(userId) => (
-        <DataProvider userId={userId}>
-          <Routes>
-            <Route element={<Shell />}>
-              <Route path="/tasks/:scope" element={<TasksPage />} />
-              <Route path="/calendar" element={<CalendarPage />} />
-              <Route path="/plan" element={<PlanPage />} />
-              <Route path="/ask" element={<AskPage />} />
-              <Route path="/matrix" element={<MatrixPage />} />
-              <Route path="/habits" element={<HabitsPage />} />
-              <Route path="/focus" element={<FocusPage />} />
-              <Route path="/stats" element={<StatsPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="*" element={<Navigate to="/tasks/today" replace />} />
-            </Route>
-          </Routes>
-          <FocusEngine />
-          <ReminderCards />
-          <Toaster />
-          <Asker />
-        </DataProvider>
-      )}
-    </AuthGate>
+    <>
+      {/* A new element with each scheme: iOS may not notice that only the colour changed. */}
+      <div key={scheme} className="top-edge" aria-hidden="true" />
+      <AuthGate>
+        {(userId) => (
+          <DataProvider userId={userId}>
+            <Routes>
+              <Route element={<Shell />}>
+                <Route path="/tasks/:scope" element={<TasksPage />} />
+                <Route path="/calendar" element={<CalendarPage />} />
+                <Route path="/plan" element={<PlanPage />} />
+                <Route path="/ask" element={<AskPage />} />
+                <Route path="/matrix" element={<MatrixPage />} />
+                <Route path="/habits" element={<HabitsPage />} />
+                <Route path="/focus" element={<FocusPage />} />
+                <Route path="/stats" element={<StatsPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="*" element={<Navigate to="/tasks/today" replace />} />
+              </Route>
+            </Routes>
+            <FocusEngine />
+            <ReminderCards />
+            <Toaster />
+            <Asker />
+          </DataProvider>
+        )}
+      </AuthGate>
+    </>
   );
 }
 const HOLDS_TASKS = /^\/(tasks|calendar|matrix)/;
