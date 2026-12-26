@@ -76,7 +76,7 @@ const SCHEMA = object({
 });
 
 /** What went wrong, in terms the app can explain. */
-function troubleOf(e: unknown): Trouble {
+export function troubleOf(e: unknown): Trouble {
   if (e instanceof Anthropic.APIUserAbortError || e instanceof Anthropic.APIConnectionTimeoutError)
     return 'slow';
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError)

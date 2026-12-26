@@ -70,6 +70,7 @@ const KEYS: [string, string][] = [
   ['G then W', 'Next 7 days'],
   ['G then C', 'Calendar'],
   ['G then L', 'Plan'],
+  ['G then A', 'Ask'],
   ['G then M', 'Matrix'],
   ['G then H', 'Habits'],
   ['G then F', 'Focus'],
@@ -185,6 +186,7 @@ function Screens() {
   const names: Record<keyof Prefs['features'], string> = {
     calendar: 'Calendar',
     plan: 'Plan',
+    ask: 'Ask',
     matrix: 'Matrix',
     habits: 'Habits',
     focus: 'Focus',

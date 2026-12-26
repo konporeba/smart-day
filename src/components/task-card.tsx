@@ -104,12 +104,15 @@ export function TaskCard({
   id,
   draft,
   point,
+  low,
   onClose,
   onOpen,
 }: {
   id: string;
   draft: Draft | null;
   point: Point;
+  /** At the bottom of a small screen, instead of beside its place. */
+  low?: boolean;
   onClose: () => void;
   onOpen: (id: string, key?: string) => void;
 }) {
@@ -133,7 +136,14 @@ export function TaskCard({
           else if (under.dataset.task !== id || !draft) onOpen(under.dataset.task!, under.dataset.key);
         }}
       />
-      <div ref={placed.box} className="card" style={placed.style} role="dialog" aria-label="Task">
+      <div
+        ref={placed.box}
+        className={`card${low ? ' low' : ''}`}
+        style={low ? undefined : placed.style}
+        role="dialog"
+        aria-label="Task"
+      >
+        {low && <button className="grip" aria-label="Close" onClick={onClose} />}
         <TaskDetail id={id} draft={draft} card onClose={onClose} onOpen={onOpen} />
       </div>
     </>

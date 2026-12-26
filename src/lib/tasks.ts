@@ -103,8 +103,12 @@ export async function putOffNote(before: Task): Promise<string | null> {
   return now.length ? putOffNudge(now) : null;
 }
 
-/** Moves tasks to a list together with everything under them; section and parent no longer apply. */
-export async function moveToList(tasks: Task[], list_id: string | null, section_id: string | null = null) {
+/** What moving tasks to a list takes, with everything under them; section and parent no longer apply. */
+export async function movingToList(
+  tasks: Task[],
+  list_id: string | null,
+  section_id: string | null = null,
+): Promise<Change[]> {
   const moving = new Set(tasks.map((t) => t.id));
   const changes: Change[] = [];
   for (const t of tasks) {
@@ -115,8 +119,10 @@ export async function moveToList(tasks: Task[], list_id: string | null, section_
     for (const k of await descendants(t.id))
       if (!moving.has(k.id)) changes.push(T(k.id, { list_id, section_id }));
   }
-  await commit('Moved', changes);
+  return changes;
 }
+export const moveToList = async (tasks: Task[], list_id: string | null, section_id: string | null = null) =>
+  commit('Moved', await movingToList(tasks, list_id, section_id));
 export async function trashing(tasks: Task[]): Promise<Change[]> {
   const deleted_at = new Date().toISOString();
   const ids = new Set(tasks.map((t) => t.id));

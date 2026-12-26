@@ -20,6 +20,7 @@ import {
   useState,
 } from 'react';
 import { Select } from '@/components/fields';
+import { Meters } from '@/components/meters';
 import { OutlookModal, picturesIn } from '@/components/outlook';
 import { Peek, usePeek } from '@/components/peek';
 import { AREAS, PlanRulesForm, setRules, useAreas } from '@/components/plan-rules';
@@ -36,9 +37,7 @@ import {
   type Hours,
   hoursFor,
   type Kind,
-  type Load,
   makePlan,
-  percent,
   type Placed,
   planDays,
   type Rest,
@@ -456,31 +455,6 @@ function Notes({ notes }: { notes: string[] }) {
   );
 }
 
-const hoursText = (l: Load) => `${lengthText(l.used)} of ${lengthText(l.room)}`;
-/** How full one kind of time is on a day, in percent. */
-function Meter({ name, load, kind }: { name: string; load: Load; kind: 'work' | 'home' }) {
-  const p = percent(load);
-  return (
-    <div
-      className={`meter ${kind}${p !== null && p > 100 ? ' over' : ''}`}
-      title={`${name}: ${hoursText(load)}`}
-    >
-      <span>{name}</span>
-      <i>
-        <i style={{ width: `${Math.min(100, p ?? 0)}%` }} />
-      </i>
-      <b>{p === null ? '–' : `${p}%`}</b>
-    </div>
-  );
-}
-function Meters({ day }: { day: DayPlan }) {
-  return (
-    <>
-      {day.work ? <Meter name="Work" load={day.work} kind="work" /> : <div className="meter">Day off</div>}
-      <Meter name="Private" load={day.home} kind="home" />
-    </>
-  );
-}
 const dayText = (day: string, today: string) =>
   day === today ? 'Today' : fromDay(day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
 

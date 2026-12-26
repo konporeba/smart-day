@@ -1,8 +1,10 @@
 // Development only: made-up data for trying the interface without an account (open /?demo).
+import type { Block, Message, Reply } from '@/lib/chat';
 import { addDays, allDayIso, fromDay, today, weekday } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
 import type { Reading } from '@/lib/screenshot';
 import type { Priority, Task } from '@/lib/types';
+import { fold } from '@/lib/views';
 
 export const DEMO_ID = '00000000-0000-4000-a000-000000000001';
 export async function seedDemo() {
@@ -235,4 +237,103 @@ export async function demoReading(from: string): Promise<Reading> {
     ],
     folded: [days[2]!],
   };
+}
+
+/** Made-up answers, so that the demo needs no account and no key. The lookups in between are real. */
+export async function demoReply(
+  messages: Message[],
+  onText: (text: string) => void,
+  signal: AbortSignal,
+): Promise<Reply> {
+  const wait = (ms: number) =>
+    new Promise<void>((done, stop) => {
+      const t = setTimeout(done, ms);
+      signal.addEventListener('abort', () => (clearTimeout(t), stop(new Error('stopped'))), { once: true });
+    });
+  const start = messages.findLastIndex((m) => m.content.some((b) => b.type === 'text' && m.role === 'user'));
+  const question = fold(String(messages[start]!.content.at(-1)!.text));
+  /** What the lookups for this question brought so far. */
+  const found = messages
+    .slice(start + 1)
+    .flatMap((m) =>
+      m.role === 'user' ? m.content.map((b) => ({ failed: b.is_error, text: String(b.content) })) : [],
+    );
+  const result = (i: number) => JSON.parse(found[i]!.text);
+  const call = (name: string, input: object): Block => ({ type: 'tool_use', id: newId(), name, input });
+  const now = today();
+  const rows = (tasks: { id: string }[]) => tasks.map((t) => `[[${t.id}]]`).join('\n');
+  const ask = async (...content: Block[]): Promise<Reply> => {
+    await wait(700);
+    return { content, more: true, tokens: 0 };
+  };
+  const say = async (text: string): Promise<Reply> => {
+    await wait(500);
+    for (const word of text.split(/(?<=\s)/)) {
+      await wait(18);
+      onText(word);
+    }
+    return { content: [{ type: 'text', text }], more: false, tokens: 0 };
+  };
+  const step = found.length;
+  if (/fail/.test(question)) throw new TypeError('demo');
+  if (/week|free|full/.test(question)) {
+    const to = addDays(now, 4);
+    if (!step)
+      return ask(call('look_at_days', { from: now, to }), call('find_tasks', { postponed: true, limit: 3 }));
+    return say(
+      `**The first workday is the fullest,** so leave it some air. Your evenings are mostly free.\n\n[[days ${now} ${to}]]\n\nThree tasks keep slipping:\n\n${rows(result(1).tasks)}`,
+    );
+  }
+  if (/slip|postpon/.test(question)) {
+    if (!step) return ask(call('find_tasks', { postponed: true, limit: 3 }));
+    const { tasks } = result(0);
+    return say(
+      `Three tasks. **[[${tasks[0].id}]] is the one to rethink:** you have moved it ${tasks[0].postponed} times.\n\n${rows(tasks)}`,
+    );
+  }
+  if (/tap|move/.test(question)) {
+    if (!step) return ask(call('find_tasks', { text: 'kitchen tap' }));
+    const task = result(0).tasks[0].id;
+    // In work hours at first, which the app refuses.
+    let day = addDays(now, 1);
+    while (weekday(day) > 4) day = addDays(day, 1);
+    const move = { kind: 'move', task, day, minutes: 60 };
+    if (step === 1) return ask(call('suggest_changes', { changes: [{ ...move, start: '10:00' }] }));
+    if (step === 2) {
+      const [on, start] = result(1).refused[0].free[0].split(' ');
+      return ask(call('suggest_changes', { changes: [{ ...move, day: on, start }] }));
+    }
+    return say('I suggest the first free hour after work, so it no longer waits for a weekend.');
+  }
+  if (/tidy|overdue/.test(question)) {
+    if (!step) return ask(call('find_tasks', { postponed: true, limit: 4 }));
+    const [a, b, c] = result(0).tasks;
+    const day = addDays(now, 7);
+    if (step === 1)
+      return ask(
+        call('suggest_changes', {
+          changes: [
+            { kind: 'drop', task: a.id },
+            { kind: 'move', task: b.id, day },
+            { kind: 'complete', task: c.id },
+            {
+              kind: 'add',
+              title: 'Buy a washer for the tap',
+              list: 'Home',
+              day,
+              start: '18:00',
+              user_chose_time: true,
+            },
+          ],
+        }),
+      );
+    return say('**Four small steps clear the backlog.** Take out any you do not agree with.');
+  }
+  if (!step) return ask(call('find_tasks', { overdue: true }));
+  const { tasks, total } = result(0);
+  return say(
+    total
+      ? `**Begin with [[${tasks[0].id}]].** It has waited the longest, and it is quick.\n\n${rows(tasks.slice(0, 4))}\n\n[[plan]]`
+      : 'Nothing is overdue.',
+  );
 }

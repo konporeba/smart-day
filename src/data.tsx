@@ -28,7 +28,14 @@ export type Prefs = {
   weekNumbers: boolean;
   completionSound: boolean;
   smart: Record<SmartId, Show>;
-  features: { calendar: boolean; plan: boolean; matrix: boolean; focus: boolean; habits: boolean };
+  features: {
+    calendar: boolean;
+    plan: boolean;
+    ask: boolean;
+    matrix: boolean;
+    focus: boolean;
+    habits: boolean;
+  };
   defaultList: string | null;
   defaultDate: 'none' | 'today' | 'tomorrow';
   defaultMinutes: number;
@@ -75,7 +82,7 @@ export const DEFAULT_PREFS: Prefs = {
     trash: 'show',
     summary: 'show',
   },
-  features: { calendar: true, plan: true, matrix: true, focus: true, habits: true },
+  features: { calendar: true, plan: true, ask: true, matrix: true, focus: true, habits: true },
   defaultList: null,
   defaultDate: 'none',
   defaultMinutes: 30,

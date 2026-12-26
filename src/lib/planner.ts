@@ -73,7 +73,7 @@ export const areaBy =
     return area === 'private' && SPORT.test(fold(t.title)) ? 'workout' : area;
   };
 /** Something that takes place with others, whatever list it is in. */
-const CALL = /teams\.(microsoft|live)\.com|zoom\.us\/|meet\.google\.com|webex\.com/i;
+export const CALL = /teams\.(microsoft|live)\.com|zoom\.us\/|meet\.google\.com|webex\.com/i;
 
 export type Kind =
   'late' | 'slips' | 'today' | 'old' | 'missed' | 'past' | 'clash' | 'hours' | 'full' | 'focus';
@@ -149,7 +149,7 @@ const STAYS: Kind[] = ['old', 'clash', 'hours', 'full'];
 const FOCUS = 'Focus: ';
 export const focusTitle = (t: Pick<Task, 'title'>) => FOCUS + t.title;
 
-const overlap = (a: Hours, b: Hours) => Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0]));
+export const overlap = (a: Hours, b: Hours) => Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0]));
 /** Writing out a date is slow, and a plan names the same few days thousands of times. */
 const once = (name: (day: string) => string) => {
   const kept = new Map<string, string>();
@@ -178,6 +178,44 @@ export function planDays(count: number, now: Date, rules: PlanRules): string[] {
 }
 /** How full, in percent; null when that time is over. */
 export const percent = (l: Load) => (l.room > 0 ? Math.round((l.used / l.room) * 100) : null);
+
+/**
+ * How full the work and the private time of a day are; of today only what is still to come. What lies
+ * outside both counts by what it is, and a workout there counts nowhere.
+ */
+export function loadsOf(
+  day: string,
+  blocks: { from: number; to: number; area: Area }[],
+  /** On this day, but without a time. */
+  loose: { area: Area; length: number }[],
+  rules: PlanRules,
+  now: Date,
+): Pick<DayPlan, 'work' | 'home' | 'lunch'> {
+  const on = isWorkday(rules, day);
+  const minute = now.getHours() * 60 + now.getMinutes();
+  const left = (h: Hours): Hours =>
+    day === dayKey(now) ? [Math.max(h[0], minute), Math.max(h[1], minute)] : h;
+  const job = left(rules.work);
+  const lunch = on && rules.lunch ? left(rules.lunch) : null;
+  const home = left(on ? rules.evening : rules.weekend);
+  const load = { work: 0, home: 0 };
+  for (const b of blocks) {
+    const h = left([b.from, b.to]);
+    const inWork = on ? overlap(h, job) : 0;
+    const inHome = overlap(h, home);
+    load.work += inWork;
+    load.home += inHome;
+    const other = Math.max(0, h[1] - h[0] - inWork - inHome);
+    if (b.area !== 'workout') load[on && b.area !== 'private' ? 'work' : 'home'] += other;
+  }
+  for (const it of loose)
+    load[on && it.area !== 'private' && it.area !== 'workout' ? 'work' : 'home'] += it.length;
+  return {
+    work: on ? { used: load.work, room: job[1] - job[0] - (lunch ? overlap(job, lunch) : 0) } : null,
+    home: { used: load.home, room: home[1] - home[0] },
+    lunch: on ? rules.lunch : null,
+  };
+}
 
 type Item = {
   task: Task;
@@ -506,34 +544,18 @@ export function makePlan({
 
     // --- How full each day is --------------------------------------------------------------------
     const plans = days.map((day): DayPlan => {
-      const on = isWorkday(rules, day);
       const own = blocks.filter((b) => b.day === day).sort((a, b) => a.from - b.from);
       for (const b of own) b.clash = own.some((o) => o !== b && overlap([o.from, o.to], [b.from, b.to]) > 0);
-      const left = (h: Hours): Hours =>
-        day === today ? [Math.max(h[0], minute), Math.max(h[1], minute)] : h;
-      const job = left(rules.work);
-      const lunch = on && rules.lunch ? left(rules.lunch) : null;
-      const home = left(on ? rules.evening : rules.weekend);
-      const load = { work: 0, home: 0 };
-      for (const b of own) {
-        const h = left([b.from, b.to]);
-        const inWork = on ? overlap(h, job) : 0;
-        const inHome = overlap(h, home);
-        load.work += inWork;
-        load.home += inHome;
-        const other = Math.max(0, h[1] - h[0] - inWork - inHome);
-        if (b.area !== 'workout') load[on && b.area !== 'private' ? 'work' : 'home'] += other;
-      }
-      for (const it of loose.get(day)!)
-        load[on && it.area !== 'private' && it.area !== 'workout' ? 'work' : 'home'] += it.length;
+      const held = loose.get(day)!;
+      const { work, home, lunch } = loadsOf(day, own, held, rules, now);
       return {
         day,
-        work: on ? { used: load.work, room: job[1] - job[0] - (lunch ? overlap(job, lunch) : 0) } : null,
-        home: { used: load.home, room: home[1] - home[0] },
+        work,
+        home,
         blocks: own,
-        loose: loose.get(day)!.map((it) => it.task),
+        loose: held.map((it) => it.task),
         bars: there.bars.filter((b) => b.from <= day && b.to >= day).map((b) => b.task),
-        lunch: on ? rules.lunch : null,
+        lunch,
       };
     });
     decisions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));

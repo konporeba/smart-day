@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { Chat } from './ask';
 import type { TableName, Tables } from './types';
 
 export type OutboxEntry = { seq?: number; table: TableName; id: string; patch: Record<string, unknown> };
@@ -24,6 +25,8 @@ export const TABLES = Object.keys(STORES) as TableName[];
 export class SmartDayDB extends Dexie {
   outbox!: Table<OutboxEntry, number>;
   meta!: Table<{ key: string; value: unknown }, string>;
+  /** Conversations with Ask. They stay on this device. */
+  chats!: Table<Chat, string>;
   constructor(name = 'smartday') {
     super(name);
     this.version(1).stores({
@@ -45,6 +48,7 @@ export class SmartDayDB extends Dexie {
           .delete();
         await tx.table('meta').delete('cursor:countdowns');
       });
+    this.version(4).stores({ chats: 'id, at' });
   }
   rows<T extends TableName>(name: T): Table<Tables[T], string> {
     return this.table(name);

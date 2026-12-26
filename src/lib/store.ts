@@ -2,7 +2,7 @@ import { build, db, type OutboxEntry, type SmartDayDB } from './db';
 import type { TableName, Tables } from './types';
 
 export type Change = { [T in TableName]: { table: T; id: string; patch: Partial<Tables[T]> } }[TableName];
-type Step = { label: string; undo: Change[]; redo: Change[] };
+export type Step = { label: string; undo: Change[]; redo: Change[] };
 
 const undoStack: Step[] = [];
 const redoStack: Step[] = [];
@@ -17,7 +17,8 @@ export const onHistory = (fn: () => void) => {
     listeners.delete(fn);
   };
 };
-export const lastStep = () => undoStack.at(-1)?.label ?? null;
+export const lastStep = () => undoStack.at(-1) ?? null;
+export const takenBack = (s: Step) => redoStack.includes(s);
 
 /** Saves changes on the device and queues them for the server, in one transaction. Returns the inverse. */
 export async function write(changes: Change[], store: SmartDayDB = db): Promise<Change[]> {
