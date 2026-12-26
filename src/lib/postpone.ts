@@ -48,7 +48,7 @@ export function putOffsByTask(events: TaskEvent[]): Map<string, PutOff> {
 export const OFTEN = 3;
 export const RETHINK = 5;
 export const putOffLevel = (n: number): 1 | 2 | 3 => (n >= RETHINK ? 3 : n >= OFTEN ? 2 : 1);
-const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+export const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 export const putOffText = (moves: Move[], today?: string) =>
   `Postponed ${times(moves.length)}, first due ${dateText(moves[0]!.from, today)}`;
 /** The same, with a nudge at the last level. */

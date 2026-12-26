@@ -11,6 +11,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 - **Repeats and reminders:** daily to yearly rules, workdays, chosen dates, repeat after completion, several reminders per task, snooze, push notifications when the app is closed.
 - **Calendar:** day, 3 days, week, month, year and agenda. Drag to move or resize. Click a free time to write a new task right there, or a task to open it in a card beside it.
 - **Planning a time:** a task's date opens right below it. Under Duration, the rest of that day is shown beside the fields: drag the task to a free time, or pull its ends to change the length.
+- **Plan:** a proposal for tomorrow, 3 days or 7 days. It goes through what is overdue, missed, overlapping or too much, suggests an answer to each, gives the other tasks a time, and shows the days as they would become, with how full work and private time are in percent. Work stays in work hours and private tasks outside them. Meetings and repeating tasks are never moved. Nothing changes before "Apply", and one Undo takes it all back. The hours, and which lists are work, meetings, private or workouts, are under Settings, Planning.
 - **Matrix:** four boxes by urgency and importance, each with its tasks on one line under Overdue, Today, Tomorrow, Next 7 days and Later. Groups fold, and a task dragged to another box takes on what that box asks for. The boxes only sort; new tasks are written elsewhere, or anywhere with N.
 - **Habits, focus, progress, recap:** habits as a list of the week or as cards with their last months, and charts of what was done, by priority, list, tag and day of the year.
 - **Light and dark:** light from 07:00 and dark from 19:00 by default. Change the times, or choose always light, always dark or the device's own setting, under Settings, Look. The sun and moon button switches until the next scheduled change. Each device keeps its own choice.
@@ -30,6 +31,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 | Fields: lists to pick from, dates, times, numbers, colours | `src/components/fields.tsx`, `time-field.tsx`, `month-grid.tsx`; `Stepper`, `Switch` and `ColorPick` in `src/ui.tsx`. Use these rather than the browser's own |
 | Date pop-up, its menus and the day plan | `src/components/date-picker.tsx`, `date-menus.tsx`, `day-plan.tsx`; the logic is in `src/lib/when.ts` |
 | How often a task was postponed, read from its activity (`task_events`) | `src/lib/postpone.ts`. Change dates through `setMany` or `setDay` in `src/lib/tasks.ts`, which note the change |
+| Plan: the proposal, worked out without touching any task, and its page | `src/lib/planner.ts`, `src/views/plan.tsx`; the rules form is `src/components/plan-rules.tsx`. `applyPlan` in `src/lib/tasks.ts` saves it as one change |
 | Rich text notes, stored as Markdown | `src/components/notes.tsx`, `src/lib/richtext.ts` |
 | TickTick import | `src/lib/ticktick.ts`, `src/views/import.tsx` |
 | Colours, type and shapes (the Daylight design system, shared with Kairos) | `src/styles.css` |

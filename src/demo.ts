@@ -1,5 +1,5 @@
 // Development only: made-up data for trying the interface without an account (open /?demo).
-import { addDays, allDayIso, fromDay, today } from '@/lib/dates';
+import { addDays, allDayIso, fromDay, today, weekday } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
 import type { Priority, Task } from '@/lib/types';
 
@@ -12,11 +12,13 @@ export async function seedDemo() {
     d.setHours(h, m);
     return d.toISOString();
   };
-  const [home, work, garden] = [
+  const [home, work, garden, meetings] = [
     ['Home', '#2bb8a6', '🏡'],
     ['Studio', '#9b7cf0', '🎨'],
     ['Garden', '#8dbb4a', '🌿'],
+    ['Meetings', '#5b9bf0', '👥'],
   ].map(([name, color, icon], i) => build('lists', { name, color, icon, sort_order: i })) as [
+    ReturnType<typeof build<'lists'>>,
     ReturnType<typeof build<'lists'>>,
     ReturnType<typeof build<'lists'>>,
     ReturnType<typeof build<'lists'>>,
@@ -44,6 +46,18 @@ export async function seedDemo() {
       created_at: at(addDays(now, -30), 9),
       ...(day && { start_at: allDayIso(day), due_at: allDayIso(day) }),
       ...more,
+    });
+  /** The workday this many workdays from now; 0 is today, or the next one. */
+  const workday = (n: number) => {
+    let day = now;
+    while (weekday(day) > 4 || n-- > 0) day = addDays(day, 1);
+    return day;
+  };
+  const meet = (title: string, n: number, h: number, minutes: number) =>
+    t(title, meetings.id, null, 0, {
+      all_day: false,
+      start_at: at(workday(n), h),
+      due_at: at(workday(n), h, minutes),
     });
   const parent = t('Plan the spring workshop', work.id, addDays(now, 2), 5, {
     content: 'Room for **twelve** people.\n\n- [x] Pick a date\n- [ ] Ask about chairs',
@@ -85,6 +99,16 @@ export async function seedDemo() {
       due_at: allDayIso(addDays(now, 6)),
       tag_ids: [tags[2]!.id],
     }),
+    meet('Team stand-up', 0, 9, 30),
+    meet('Quarterly review', 1, 14, 60),
+    meet('Supplier workshop', 1, 10, 90),
+    meet('Budget talk', 2, 11, 60),
+    t('Budget draft', work.id, workday(0), 3, { estimate_minutes: 120 }),
+    t('Answer the tender', work.id, workday(1), 5, { estimate_minutes: 180 }),
+    t('Expense report', work.id, workday(1), 0, { estimate_minutes: 90 }),
+    t('Write the onboarding guide', work.id, workday(1), 1, { estimate_minutes: 120 }),
+    t('Prepare the yearly slides', work.id, addDays(now, 13), 5, { progress: 10 }),
+    t('Call the insurance', home.id, workday(1), 0),
     t('Learn to bake rye bread', null, null, 0),
     t('Paint colours that worked', home.id, null, 0, { kind: 'note', content: 'Hall: warm white' }),
     ...Array.from({ length: 40 }, (_, i) =>
@@ -149,7 +173,7 @@ export async function seedDemo() {
   );
   await db.transaction('rw', db.tables, async () => {
     await Promise.all([
-      db.rows('lists').bulkAdd([home, work, garden]),
+      db.rows('lists').bulkAdd([home, work, garden, meetings]),
       db.rows('tags').bulkAdd(tags),
       db.rows('sections').bulkAdd(sections),
       db.rows('tasks').bulkAdd(tasks.map((x, i) => ({ ...x, sort_order: i * 1024 }))),

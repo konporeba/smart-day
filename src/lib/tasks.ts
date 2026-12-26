@@ -1,9 +1,11 @@
 import { addDays, dayKey, hasDuration, lastDay, moveToDay, startDay } from './dates';
 import { build, db, newId } from './db';
 import { putOffNudge, putOffs } from './postpone';
+import { type Action, focusTitle } from './planner';
 import { advance } from './recurrence';
 import { type Change, commit } from './store';
 import type { Task } from './types';
+import { datesOf } from './when';
 
 const T = (id: string, patch: Partial<Task>): Change => ({ table: 'tasks', id, patch });
 const event = (task_id: string, action: string, detail: Record<string, unknown> = {}): Change => {
@@ -24,8 +26,8 @@ export async function descendants(id: string): Promise<Task[]> {
   return out;
 }
 
-/** Closes tasks (2 done, -1 won't do). A repeating task leaves a finished copy behind and moves on. */
-export async function close(tasks: Task[], status: 2 | -1 = 2, now = new Date()) {
+/** What closing tasks takes (2 done, -1 won't do). A repeating task leaves a finished copy behind and moves on. */
+export async function closing(tasks: Task[], status: 2 | -1 = 2, now = new Date()): Promise<Change[]> {
   const at = now.toISOString();
   const changes: Change[] = [];
   const done = new Set<string>();
@@ -56,8 +58,10 @@ export async function close(tasks: Task[], status: 2 | -1 = 2, now = new Date())
     );
     done.add(t.id);
   }
-  await commit(status === 2 ? 'Completed' : "Marked as won't do", changes);
+  return changes;
 }
+export const close = async (tasks: Task[], status: 2 | -1 = 2, now = new Date()) =>
+  commit(status === 2 ? 'Completed' : "Marked as won't do", await closing(tasks, status, now));
 export const reopen = (t: Task) =>
   commit('Reopened', [T(t.id, { status: 0, completed_at: null, progress: 0 }), event(t.id, 'reopened')]);
 
@@ -69,7 +73,8 @@ function dateEvent(t: Task, patch: Partial<Task>): Change[] {
   const to = lastDay({ ...t, ...patch });
   return from === to ? [] : [event(t.id, 'date', { from, to, ...(planning(t) && { plan: true }) })];
 }
-/** Changes tasks. Every change of a date goes through here, so that none is missing from the activity. */
+/** What changing a task takes. Every change of a date goes through here, so that none is missing from the activity. */
+export const changing = (t: Task, patch: Partial<Task>): Change[] => [T(t.id, patch), ...dateEvent(t, patch)];
 export const setMany = (
   tasks: Task[],
   patch: Partial<Task> | ((t: Task) => Partial<Task>),
@@ -77,10 +82,7 @@ export const setMany = (
 ) =>
   commit(
     label,
-    tasks.flatMap((t) => {
-      const own = typeof patch === 'function' ? patch(t) : patch;
-      return [T(t.id, own), ...dateEvent(t, own)];
-    }),
+    tasks.flatMap((t) => changing(t, typeof patch === 'function' ? patch(t) : patch)),
   );
 export const setDay = (tasks: Task[], day: string | null) =>
   setMany(
@@ -115,14 +117,15 @@ export async function moveToList(tasks: Task[], list_id: string | null, section_
   }
   await commit('Moved', changes);
 }
-export async function trash(tasks: Task[]) {
+export async function trashing(tasks: Task[]): Promise<Change[]> {
   const deleted_at = new Date().toISOString();
   const ids = new Set(tasks.map((t) => t.id));
   for (const t of tasks) for (const k of await descendants(t.id)) ids.add(k.id);
-  await commit(
-    ids.size === 1 ? 'Moved to Trash' : `${ids.size} tasks moved to Trash`,
-    [...ids].map((id) => T(id, { deleted_at })),
-  );
+  return [...ids].map((id) => T(id, { deleted_at }));
+}
+export async function trash(tasks: Task[]) {
+  const changes = await trashing(tasks);
+  await commit(changes.length === 1 ? 'Moved to Trash' : `${changes.length} tasks moved to Trash`, changes);
 }
 export async function duplicate(t: Task): Promise<string> {
   const ids = new Map([[t.id, newId()]]);
@@ -166,10 +169,42 @@ export async function setParent(t: Task, parent: Task | null): Promise<string | 
   return null;
 }
 /** Skips this occurrence of a repeating task without marking it done. */
-export async function skip(t: Task) {
-  const day = startDay(t);
-  const next = advance({ ...t, repeat_from: 'due' }, new Date());
-  if (next) await commit('Skipped', [T(t.id, next), event(t.id, 'skipped', { day })]);
-}
+const skipping = (t: Task, to: Partial<Task> | null): Change[] =>
+  to ? [T(t.id, to), event(t.id, 'skipped', { day: startDay(t) })] : [];
+export const skip = (t: Task) =>
+  commit('Skipped', skipping(t, advance({ ...t, repeat_from: 'due' }, new Date())));
 export const nextWeekDay = (today: string) => addDays(today, 7);
 export const spansDays = (t: Task) => hasDuration(t) && startDay(t) !== null;
+
+/** Carries out a plan as one change, so that one undo takes all of it back. */
+export async function applyPlan(
+  actions: Action[],
+  prefs: { timedReminders: string[]; allDayReminders: string[] },
+  now = new Date(),
+) {
+  const closed = (status: 2 | -1) =>
+    actions.flatMap((a) => (a.kind === 'close' && a.status === status ? [a.task] : []));
+  await commit('Plan applied', [
+    ...(await closing(closed(2), 2, now)),
+    ...(await closing(closed(-1), -1, now)),
+    ...(await trashing(actions.flatMap((a) => (a.kind === 'trash' ? [a.task] : [])))),
+    ...actions.flatMap((a) => {
+      if (a.kind === 'skip') return skipping(a.task, a.to);
+      if (a.kind === 'move') {
+        const dates = datesOf(a.span, a.task.floating);
+        const reminders = dates.all_day ? prefs.allDayReminders : prefs.timedReminders;
+        return changing(a.task, { ...dates, ...(dates.all_day !== a.task.all_day && { reminders }) });
+      }
+      if (a.kind !== 'focus') return [];
+      const { id: parent_id, list_id, section_id, priority, sort_order } = a.task;
+      const row = build('tasks', {
+        ...{ parent_id, list_id, section_id, priority, sort_order },
+        ...datesOf(a.span, false),
+        title: focusTitle(a.task),
+        reminders: prefs.timedReminders,
+        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      return [T(row.id, row)];
+    }),
+  ]);
+}

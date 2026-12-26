@@ -1,4 +1,5 @@
 import {
+  CalendarCheck2,
   CalendarDays,
   CloudOff,
   Grid2x2,
@@ -29,6 +30,7 @@ import { Asker, isTyping, layersOpen, Modal, toast, Toaster } from './ui';
 import { TasksPage } from './views/tasks';
 
 const CalendarPage = lazy(async () => ({ default: (await import('./views/calendar')).CalendarPage }));
+const PlanPage = lazy(async () => ({ default: (await import('./views/plan')).PlanPage }));
 const MatrixPage = lazy(async () => ({ default: (await import('./views/matrix')).MatrixPage }));
 const HabitsPage = lazy(async () => ({ default: (await import('./views/habits')).HabitsPage }));
 const FocusPage = lazy(async () => ({ default: (await import('./views/focus')).FocusPage }));
@@ -43,6 +45,7 @@ export function App() {
             <Route element={<Shell />}>
               <Route path="/tasks/:scope" element={<TasksPage />} />
               <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/plan" element={<PlanPage />} />
               <Route path="/matrix" element={<MatrixPage />} />
               <Route path="/habits" element={<HabitsPage />} />
               <Route path="/focus" element={<FocusPage />} />
@@ -80,6 +83,7 @@ function Shell() {
     [
       ['/tasks/today', 'Tasks', <ListTodo key="i" size={21} />, true],
       ['/calendar', 'Calendar', <CalendarDays key="i" size={21} />, f.calendar],
+      ['/plan', 'Plan', <CalendarCheck2 key="i" size={21} />, f.plan],
       ['/matrix', 'Matrix', <Grid2x2 key="i" size={21} />, f.matrix],
       ['/habits', 'Habits', <Leaf key="i" size={21} />, f.habits],
       ['/focus', 'Focus', <Hourglass key="i" size={21} />, f.focus],
@@ -130,6 +134,7 @@ function Shell() {
             i: '/tasks/inbox',
             w: '/tasks/week',
             c: '/calendar',
+            l: '/plan',
             m: '/matrix',
             h: '/habits',
             f: '/focus',
