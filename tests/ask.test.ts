@@ -414,6 +414,8 @@ describe('a conversation', async () => {
     await chat.askIt('Q1', page, () => data);
     const first = chat.askNow().chat.id;
     chat.startNew();
+    // They are sorted by time, so they must not fall into the same millisecond.
+    await new Promise((later) => setTimeout(later, 5));
     await chat.askIt('Q2', page, () => data);
     const all = await chat.chats();
     expect(all.map((c) => c.turns[0]!.question)).toEqual(['Q2', 'Q1']);
