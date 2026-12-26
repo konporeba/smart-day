@@ -927,6 +927,10 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   border-radius: 50%;
   flex: none;
 }
+.flagged {
+  vertical-align: -1px;
+  margin-right: 3px;
+}
 .group {
   margin-top: 14px;
 }
@@ -2049,6 +2053,10 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   }
   .sheet.month {
     padding-bottom: 90px;
+  }
+  /* The days of a month are too narrow for more than the time. */
+  .bars .flagged {
+    display: none;
   }
   .scroll {
     padding: 0 12px 110px;
@@ -3608,12 +3616,12 @@ kbd {
   margin-right: 2px;
   color: var(--soft);
 }
-/* As in the Calendar: the list's colour, with the priority at the left. What the plan sets has a line around it. */
+/* As in the Calendar: the list's colour, denser at the left. What the plan sets has a line around it. */
 .days :is(.spot, .loose),
 .day-list .rows button > span {
   background: color-mix(in srgb, var(--own) 26%, var(--card));
   border: 1.5px solid transparent;
-  border-left: 4px solid var(--pri);
+  border-left: 4px solid var(--own);
 }
 .days .spot:is([data-mark='placed'], [data-mark='focus']),
 .day-list .rows [data-mark='placed'] > span {

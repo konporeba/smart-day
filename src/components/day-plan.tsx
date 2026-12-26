@@ -4,6 +4,7 @@ import { useData } from '@/data';
 import { columns, tint } from '@/lib/calendar';
 import { addDays, dayLabel, fromDay } from '@/lib/dates';
 import { beginAt, clashes, clockText, dayLoad, lengthOf, lengthText, SNAP, type Span } from '@/lib/when';
+import { PriorityFlag } from './item-icon';
 
 const HOUR = 52;
 const top = (m: number) => (m / 60) * HOUR;
@@ -131,6 +132,7 @@ export function DayPlan({
         <div className="all-day" title={bars.map((b) => b.task.title).join('\n')}>
           {bars.slice(0, 2).map((b) => (
             <span key={b.key} style={tint(b.task, look.lists)}>
+              <PriorityFlag task={b.task} size={10} />
               {b.task.title}
             </span>
           ))}
@@ -179,6 +181,7 @@ export function DayPlan({
                     height: Math.max(18, top(b.to - b.from) - 2),
                   }}
                 >
+                  <PriorityFlag task={b.task} size={10} />
                   {b.task.repeat_rule && <Repeat size={10} />} {b.task.title}
                 </div>
               );

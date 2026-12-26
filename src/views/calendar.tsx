@@ -2,13 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Repeat, SlidersHorizontal } from 'lucide-react';
 import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Select } from '@/components/fields';
-import { HabitIcon } from '@/components/item-icon';
+import { HabitIcon, PriorityFlag } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
 import { TaskCard, useDraftTask } from '@/components/task-card';
 import { QuickAdd, presetDay } from '@/components/quick-add';
-import { confirmDate, Meta, pColor, TaskMenu, Tick } from '@/components/task-bits';
+import { confirmDate, Meta, TaskMenu, Tick } from '@/components/task-bits';
 import { useData } from '@/data';
-import { atMinute, type Bar, type Block, columns, spread, stack, tint } from '@/lib/calendar';
+import { atMinute, type Bar, type Block, colorOf, columns, spread, stack, tint } from '@/lib/calendar';
 import {
   addDays,
   dayKey,
@@ -52,7 +52,8 @@ export function CalendarPage() {
   const d = useData();
   const { today, prefs, look } = d;
   const phone = useMedia('(max-width: 760px)');
-  const [view, setLocal] = useState(phone ? 'three' : prefs.calendar.view);
+  // A phone always opens on a single day; a computer on the view used last.
+  const [view, setLocal] = useState(phone ? 'day' : prefs.calendar.view);
   const [day, setDay] = useState(today);
   const [peeked, peek] = usePeek();
   /** Which of a repeating task's days was opened. */
@@ -410,6 +411,7 @@ function BarStrip({
               textDecoration: b.task.status ? 'line-through' : undefined,
             }}
           >
+            <PriorityFlag task={b.task} />
             {b.task.title}
           </button>
         );
@@ -741,6 +743,7 @@ function Grid({
                             textDecoration: b.task.status ? 'line-through' : undefined,
                           }}
                         >
+                          <PriorityFlag task={b.task} />
                           {b.task.repeat_rule && <Repeat size={11} />} {b.task.title}
                         </b>
                         {b.to - b.from >= 45 && (
@@ -822,7 +825,7 @@ function Month({
   onAdd,
   lit,
 }: { days: string[]; month: string; blocks: Block[]; bars: Bar[] } & Act) {
-  const { today, prefs } = useData();
+  const { today, prefs, look } = useData();
   const [more, setMore] = useState<string | null>(null);
   const all: Bar[] = [
     ...bars,
@@ -907,8 +910,11 @@ function Month({
                   open(b.task.id, b.key);
                 }}
               >
-                <span className="swatch" style={{ background: pColor(b.task.priority) }} />
-                {b.task.title}
+                <span className="swatch" style={{ background: colorOf(b.task, look.lists) }} />
+                <span>
+                  <PriorityFlag task={b.task} />
+                  {b.task.title}
+                </span>
               </button>
             ))}
         </Modal>
