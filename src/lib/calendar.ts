@@ -75,9 +75,13 @@ export const atMinute = (day: string, m: number) => {
   d.setHours(0, m);
   return d;
 };
-/** A task's block: its list's colour as the paper, its priority as the left edge. */
-export const tint = (t: Task, lists: Map<string, { color: string | null }>) => ({
-  background: `color-mix(in srgb, ${lists.get(t.list_id ?? '')?.color ?? 'var(--brand)'} 26%, var(--card))`,
-  borderLeft: `4px solid var(--p${t.priority})`,
-});
+/** A task's block: its list's colour as the paper, its priority as the left edge. The chosen one is denser. */
+export const tint = (t: Task, lists: Map<string, { color: string | null }>, chosen = false) => {
+  const color = lists.get(t.list_id ?? '')?.color ?? 'var(--brand)';
+  return {
+    background: `color-mix(in srgb, ${color} ${chosen ? 45 : 26}%, var(--card))`,
+    borderLeft: `4px solid var(--p${t.priority})`,
+    ...(chosen && { outline: `1.5px solid ${color}`, outlineOffset: -1.5 }),
+  };
+};
 export const dayOfDate = dayKey;

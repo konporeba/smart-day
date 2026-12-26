@@ -9,7 +9,7 @@ import { parsedDates, parseQuickAdd } from '@/lib/quickadd';
 import { type Change, commit } from '@/lib/store';
 import type { Priority, Task } from '@/lib/types';
 import { fold } from '@/lib/views';
-import { at, Menu, type Point, toast } from '@/ui';
+import { ask, at, Menu, type Point, toast } from '@/ui';
 import { DatePicker, type When } from './date-picker';
 import { ListIcon } from './item-icon';
 import { ListPicker, pColor, tagNamed, whenText } from './task-bits';
@@ -155,10 +155,18 @@ export function QuickAdd({
               .split('\n')
               .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+(?:\[[ x]\]\s*)?/i, '').trim())
               .filter(Boolean);
-            if (lines.length > 1 && confirm(`Add ${lines.length} separate tasks?`)) {
-              e.preventDefault();
-              void paste(lines);
-            }
+            if (lines.length < 2) return;
+            e.preventDefault();
+            const { selectionStart, selectionEnd, value } = e.currentTarget;
+            void ask({
+              title: `Add ${lines.length} tasks?`,
+              text: 'You pasted several lines. Each can be a task of its own.',
+              yes: `Add ${lines.length} tasks`,
+              no: 'Keep as one',
+            }).then((yes) => {
+              if (yes) return paste(lines);
+              setText(value.slice(0, selectionStart ?? 0) + lines.join(' ') + value.slice(selectionEnd ?? 0));
+            });
           }}
         />
         <button

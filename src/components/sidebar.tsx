@@ -24,7 +24,7 @@ import { SMART, type SmartId, useData } from '@/data';
 import { build } from '@/lib/db';
 import { type Change, commit, update } from '@/lib/store';
 import type { Folder, List, Tag, Task } from '@/lib/types';
-import { ColorPick, Menu, Modal, type Point, Seg, toast } from '@/ui';
+import { ask, ColorPick, Menu, Modal, type Point, Seg, toast } from '@/ui';
 import { displayName, iconFor } from '@/lib/list-icons';
 import { Select } from './fields';
 import { IconPick, ListIcon, TagIcon } from './item-icon';
@@ -254,13 +254,32 @@ async function removeRow(e: NonNullable<Editing>, tasks: Task[], lists: List[]) 
   const row = e.row!;
   const deleted_at = new Date().toISOString();
   const mine = e.kind === 'list' ? tasks.filter((t) => t.list_id === row.id) : [];
-  const text =
+  const name = displayName(row.name);
+  const sure = await ask(
     e.kind === 'list'
-      ? `Delete "${displayName(row.name)}"?${mine.length ? ` Its ${mine.length} open tasks go to Trash.` : ''}`
+      ? {
+          title: `Delete “${name}”?`,
+          text: mine.length
+            ? `Its ${mine.length === 1 ? 'open task goes' : `${mine.length} open tasks go`} to Trash.`
+            : 'It has no open tasks.',
+          yes: 'Delete list',
+          bad: true,
+        }
       : e.kind === 'folder'
-        ? `Remove the folder "${row.name}"? Its lists stay.`
-        : `Delete the tag "${displayName(row.name)}"? Tasks keep everything else.`;
-  if (!confirm(text)) return;
+        ? {
+            title: `Remove the folder “${row.name}”?`,
+            text: 'Its lists stay.',
+            yes: 'Remove folder',
+            bad: true,
+          }
+        : {
+            title: `Delete the tag “${name}”?`,
+            text: 'Tasks with this tag stay, without it.',
+            yes: 'Delete tag',
+            bad: true,
+          },
+  );
+  if (!sure) return;
   const changes: Change[] = [
     { table: `${e.kind}s`, id: row.id, patch: { deleted_at } } as Change,
     ...mine.map((t): Change => ({ table: 'tasks', id: t.id, patch: { deleted_at } })),

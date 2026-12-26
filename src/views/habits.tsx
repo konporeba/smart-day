@@ -22,7 +22,7 @@ import { describeRule, habitDue, ruleParts, ruleText } from '@/lib/recurrence';
 import { type Change, commit, create, remove, update } from '@/lib/store';
 import type { Checkin, Habit } from '@/lib/types';
 import { clockText } from '@/lib/when';
-import { at, ColorPick, Empty, Menu, Modal, type Point, Seg, Stepper, Title, toast } from '@/ui';
+import { ask, at, ColorPick, Empty, Menu, Modal, type Point, Seg, Stepper, Title, toast } from '@/ui';
 import { DateField, NameModal, Select } from '@/components/fields';
 import { MonthGrid } from '@/components/month-grid';
 import { TimeField } from '@/components/time-field';
@@ -526,12 +526,17 @@ function HabitDetail({
               label: 'Delete',
               bad: true,
               icon: <Trash2 size={16} />,
-              onPick: () => {
-                if (confirm(`Delete "${h.name}" and its history?`)) {
-                  void remove('habits', h.id);
-                  toast('Habit deleted', true);
-                  onClose();
-                }
+              onPick: async () => {
+                const sure = await ask({
+                  title: `Delete “${h.name}”?`,
+                  text: 'Its history goes with it.',
+                  yes: 'Delete habit',
+                  bad: true,
+                });
+                if (!sure) return;
+                void remove('habits', h.id);
+                toast('Habit deleted', true);
+                onClose();
               },
             },
           ]}

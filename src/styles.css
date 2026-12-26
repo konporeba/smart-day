@@ -23,8 +23,6 @@
   --brand: #0f766e;
   --brand-ink: #ffffff;
   --tint: #ddf6f0;
-  /* Like --tint, but see-through: for areas with lines behind them. */
-  --wash: #a8f0de4d;
   --marker: #a8f0de;
   --on-ink-link: #a8f0de;
   --sun: #9a5b0a;
@@ -76,7 +74,6 @@
   --brand: #5ee0c8;
   --brand-ink: #06201c;
   --tint: #12302e;
-  --wash: #5ee0c814;
   --marker: #1f5a52;
   --on-ink-link: #0f766e;
   --sun: #f5c470;
@@ -263,7 +260,7 @@ mark {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 5px;
   padding: 14px 0 12px;
   border-right: 1px solid var(--line);
   overflow-y: auto;
@@ -396,6 +393,14 @@ mark {
 }
 .btn.bad {
   color: var(--late);
+}
+.btn.main.bad {
+  background: var(--late);
+  border-color: var(--late);
+  color: var(--card);
+}
+.btn.main.bad:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--late) 88%, var(--ink));
 }
 .btn:disabled {
   opacity: 0.5;
@@ -811,9 +816,28 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   border-radius: 20px;
   box-shadow: var(--rest);
   overflow: hidden;
+  /* Beside the blocks of a day, to add another task at the same time. */
+  --room: clamp(5px, 8%, 26px);
+}
+@media (pointer: coarse) {
+  .sheet {
+    --room: clamp(6px, 15%, 30px);
+  }
 }
 .sheet.month {
   overflow-y: auto;
+}
+/* Today's number. In no list's colour. */
+.today-no {
+  display: inline-block;
+  min-width: 24px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
 }
 /* lists */
 .tasks {
@@ -843,6 +867,10 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   border-radius: 10px;
   text-decoration: none;
   color: inherit;
+}
+.side :is(a, .item) {
+  /* A chosen list and the one under the pointer stay apart. */
+  margin-block: 4px;
 }
 .side a:hover {
   background: var(--sunk);
@@ -915,7 +943,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--r);
-  margin-bottom: 6px;
+  margin-bottom: 9px;
   cursor: pointer;
   transition:
     border-color 0.14s,
@@ -1024,7 +1052,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   flex-direction: column;
 }
 .detail .body {
-  padding: 6px 22px 30px;
+  padding: 16px 22px 30px;
   flex: 1;
 }
 .detail textarea {
@@ -1295,6 +1323,17 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 }
 .modal.wide {
   width: min(760px, 100%);
+}
+.veil:has(> .modal.small) {
+  /* Over a menu or a pop-up that asks. */
+  z-index: 70;
+}
+.modal.small {
+  width: min(390px, 100%);
+}
+.answers {
+  justify-content: flex-end;
+  margin-top: 20px;
 }
 .pop {
   position: fixed;
@@ -2013,6 +2052,9 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   z-index: 40;
   box-shadow: var(--shadow);
 }
+.peek.left {
+  inset: 0 auto 0 var(--rail);
+}
 .peek .detail {
   height: 100%;
 }
@@ -2213,6 +2255,7 @@ details > summary {
 }
 .settings nav a {
   display: block;
+  margin-block: 4px;
   padding: 8px 12px;
   border-radius: 10px;
   color: inherit;
@@ -2267,6 +2310,7 @@ kbd {
   }
   .settings nav {
     display: flex;
+    gap: 4px;
     overflow-x: auto;
     border: 0;
     padding: 4px 10px;

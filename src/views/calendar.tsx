@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Repeat, SlidersHorizontal } from 'lucide-react';
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Select } from '@/components/fields';
 import { Peek, usePeek } from '@/components/peek';
 import { QuickAdd, presetDay } from '@/components/quick-add';
@@ -52,10 +52,12 @@ export function CalendarPage() {
   const phone = useMedia('(max-width: 760px)');
   const [view, setLocal] = useState(phone ? 'three' : prefs.calendar.view);
   const [day, setDay] = useState(today);
-  const [, open] = usePeek();
+  const [peeked, peek] = usePeek();
+  /** Which of a repeating task's days was opened. */
+  const [spot, setSpot] = useState<string | null>(null);
   const [adding, setAdding] = useState<Partial<Task> | null>(null);
   const [opts, setOpts] = useState<Point | null>(null);
-  const [menu, setMenu] = useState<{ task: Task; point: Point } | null>(null);
+  const [menu, setMenu] = useState<{ task: Task; point: Point; key: string } | null>(null);
   const [hide, setHide] = useState<string[]>([]);
   useEffect(() => {
     document.title = 'Calendar · SmartDay';
@@ -120,7 +122,31 @@ export function CalendarPage() {
           'en-GB',
           phone ? { month: 'short' } : { month: 'long', year: 'numeric' },
         );
-  const act = { open, onMenu: (task: Task, point: Point) => setMenu({ task, point }), onAdd: setAdding };
+  const open = (id: string | null, key?: string) => {
+    setSpot(key ?? null);
+    peek(id);
+  };
+  const shown = [...blocks, ...bars].filter((b) => b.task.id === peeked);
+  const chosen = (shown.find((b) => b.key === spot) ?? shown.find((b) => !b.ghost))?.key;
+  // The panel takes the other side when it would cover the task it shows.
+  const [left, setLeft] = useState(false);
+  const placed = useRef('');
+  useLayoutEffect(() => {
+    const now = peeked ? `${peeked} ${spot}` : '';
+    if (!now) setLeft(false);
+    if (placed.current === now || (now && !chosen)) return;
+    placed.current = now;
+    const r = chosen && document.querySelector(`[data-key="${CSS.escape(chosen)}"]`)?.getBoundingClientRect();
+    if (!r) return;
+    const mid = r.left + r.width / 2;
+    setLeft((was) => mid > (was ? 560 : innerWidth - 480));
+  }, [peeked, spot, chosen]);
+  const act: Act = {
+    open,
+    onMenu: (b, point) => setMenu({ task: b.task, point, key: b.key }),
+    onAdd: setAdding,
+    lit: menu?.key ?? chosen,
+  };
   return (
     <>
       <header className="head">
@@ -164,7 +190,7 @@ export function CalendarPage() {
           }}
         />
       ) : (
-        <Agenda days={days} blocks={blocks} bars={bars} open={open} />
+        <Agenda days={days} blocks={blocks} bars={bars} open={open} lit={act.lit} />
       )}
       {adding && (
         <Modal title="New task" onClose={() => setAdding(null)}>
@@ -173,7 +199,7 @@ export function CalendarPage() {
             preset={adding}
             onAdded={(t) => {
               setAdding(null);
-              open(t.id, true);
+              peek(t.id, true);
               toast('Added', true);
             }}
           />
@@ -218,7 +244,7 @@ export function CalendarPage() {
           ]}
         />
       )}
-      <Peek />
+      <Peek onPick={open} left={left} />
     </>
   );
 }
@@ -269,9 +295,11 @@ function useExtras(from: string, to: string): Extra[] {
   );
 }
 type Act = {
-  open: (id: string) => void;
-  onMenu: (t: Task, p: Point) => void;
+  open: (id: string, key: string) => void;
+  onMenu: (b: Block | Bar, p: Point) => void;
   onAdd: (p: Partial<Task>) => void;
+  /** The key of the block whose task is open. */
+  lit: string | undefined;
 };
 
 function BarStrip({
@@ -279,12 +307,10 @@ function BarStrip({
   bars,
   open,
   onMenu,
+  lit,
   max = 99,
   onMore,
-}: { days: string[]; bars: Bar[]; max?: number; onMore?: (day: string) => void } & Pick<
-  Act,
-  'open' | 'onMenu'
->) {
+}: { days: string[]; bars: Bar[]; max?: number; onMore?: (day: string) => void } & Omit<Act, 'onAdd'>) {
   const { look } = useData();
   const first = days[0]!;
   const last = days.at(-1)!;
@@ -306,19 +332,21 @@ function BarStrip({
         return (
           <button
             key={b.key}
+            data-task={b.task.id}
+            data-key={b.key}
             draggable={!b.ghost}
             onDragStart={(e) => e.dataTransfer.setData('text/task', b.task.id)}
             onClick={(e) => {
               e.stopPropagation();
-              open(b.task.id);
+              open(b.task.id, b.key);
             }}
             onContextMenu={(e) => {
               e.preventDefault();
-              onMenu(b.task, { x: e.clientX, y: e.clientY });
+              onMenu(b, { x: e.clientX, y: e.clientY });
             }}
             title={b.task.title}
             style={{
-              ...tint(b.task, look.lists),
+              ...tint(b.task, look.lists, b.key === lit),
               gridColumn: `${daysBetween(first, a) + 1} / span ${daysBetween(a, z) + 1}`,
               gridRow: rows.get(b.key)! + 1,
               borderRadius: 7,
@@ -329,7 +357,7 @@ function BarStrip({
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
-              opacity: b.task.status || b.ghost ? 0.6 : 1,
+              opacity: (b.task.status || b.ghost) && b.key !== lit ? 0.6 : 1,
               textDecoration: b.task.status ? 'line-through' : undefined,
             }}
           >
@@ -364,6 +392,7 @@ function Grid({
   open,
   onMenu,
   onAdd,
+  lit,
 }: { days: string[]; blocks: Block[]; bars: Bar[]; extras: Extra[] } & Act) {
   const { today, now, prefs, look } = useData();
   const { from: h0, to: h1 } = prefs.calendar;
@@ -373,6 +402,9 @@ function Grid({
   const box = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const live = useRef<Drag | null>(null);
+  const from = useRef({ clientX: 0, clientY: 0 });
+  /** Not every browser says so on the click itself. */
+  const touch = useRef(false);
   useEffect(() => {
     box.current?.scrollTo({ top: Math.max(0, (new Date().getHours() - 2 - h0) * hour) });
   }, []);
@@ -405,8 +437,11 @@ function Grid({
   };
   const snap = (m: number) => Math.round(m / SNAP) * SNAP;
   const down = (e: PointerEvent, block?: Block, mode: Drag['mode'] = 'move') => {
-    if (e.button || e.pointerType === 'touch' || block?.ghost || block?.task.status) return;
+    touch.current = e.pointerType === 'touch';
+    from.current = { clientX: e.clientX, clientY: e.clientY };
+    // Also for a block that stays put: the time under it is not for a new task.
     e.stopPropagation();
+    if (e.button || touch.current || block?.ghost || block?.task.status) return;
     e.preventDefault();
     grid.current!.setPointerCapture(e.pointerId);
     const s = spot(e);
@@ -433,7 +468,12 @@ function Grid({
   };
   const move = (e: PointerEvent) => {
     const g = live.current;
-    if (!g) return;
+    // A hand that shakes a little still clicks.
+    if (
+      !g ||
+      (!g.moved && Math.hypot(e.clientX - from.current.clientX, e.clientY - from.current.clientY) < 5)
+    )
+      return;
     const s = spot(e);
     if (g.mode === 'move') {
       const f = Math.max(0, Math.min(1440 - (g.to - g.from), snap(s.m - g.grab)));
@@ -443,6 +483,16 @@ function Grid({
       const t = Math.max(g.from + SNAP, snap(s.m));
       if (t !== g.to) put({ ...g, to: t, moved: true });
     }
+  };
+  /** A tap on free time. */
+  const tap = () => {
+    const s = spot(from.current);
+    const m = Math.floor(s.m / 30) * 30;
+    onAdd({
+      all_day: false,
+      start_at: atMinute(s.day, m).toISOString(),
+      due_at: atMinute(s.day, m + 30).toISOString(),
+    });
   };
   const up = () => {
     const g = live.current;
@@ -458,7 +508,7 @@ function Grid({
     }
     const t = g.block!.task;
     if (!g.moved) {
-      open(t.id);
+      open(t.id, g.block!.key);
       return;
     }
     const point = t.start_at === t.due_at && g.mode === 'move';
@@ -505,9 +555,10 @@ function Grid({
                 onClick={() => onAdd(presetDay(day))}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => dropAll(day, e.dataTransfer.getData('text/task'))}
-                style={{ padding: 6, fontWeight: 700, color: day === today ? 'var(--brand)' : undefined }}
+                style={{ padding: 6, fontWeight: 700 }}
               >
-                {fromDay(day).toLocaleDateString('en-GB', { weekday: 'short' })} {Number(day.slice(8))}
+                {fromDay(day).toLocaleDateString('en-GB', { weekday: 'short' })}{' '}
+                <span className={day === today ? 'today-no' : undefined}>{Number(day.slice(8))}</span>
               </button>
             ))}
           </div>
@@ -517,6 +568,7 @@ function Grid({
               bars={bars}
               open={open}
               onMenu={onMenu}
+              lit={lit}
               max={all ? 99 : 4}
               onMore={() => setAll(true)}
             />
@@ -549,16 +601,7 @@ function Grid({
             onPointerMove={move}
             onPointerUp={up}
             onPointerCancel={() => put(null)}
-            onClick={(e) => {
-              if ((e.nativeEvent as globalThis.PointerEvent).pointerType !== 'touch') return;
-              const s = spot(e);
-              const m = Math.floor(s.m / 30) * 30;
-              onAdd({
-                all_day: false,
-                start_at: atMinute(s.day, m).toISOString(),
-                due_at: atMinute(s.day, m + 30).toISOString(),
-              });
-            }}
+            onClick={() => touch.current && tap()}
             style={{
               position: 'relative',
               height: (h1 - h0) * hour,
@@ -576,7 +619,6 @@ function Grid({
                   style={{
                     position: 'relative',
                     borderLeft: '1px solid var(--line)',
-                    background: day === today ? 'var(--wash)' : undefined,
                   }}
                 >
                   {extras
@@ -610,27 +652,28 @@ function Grid({
                         role="button"
                         tabIndex={0}
                         aria-label={b.task.title}
-                        onKeyDown={(e) => e.key === 'Enter' && open(b.task.id)}
+                        data-task={b.task.id}
+                        data-key={b.key}
+                        onKeyDown={(e) => e.key === 'Enter' && open(b.task.id, b.key)}
                         onPointerDown={(e) => down(e, b)}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (
-                            (e.nativeEvent as globalThis.PointerEvent).pointerType === 'touch' ||
-                            b.ghost ||
-                            b.task.status
-                          )
-                            open(b.task.id);
+                          // Phones hand a tap beside a block to the block.
+                          const beside =
+                            from.current.clientX > e.currentTarget.getBoundingClientRect().right + 2;
+                          if (touch.current && beside) tap();
+                          else if (touch.current || b.ghost || b.task.status) open(b.task.id, b.key);
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault();
                           put(null);
-                          onMenu(b.task, { x: e.clientX, y: e.clientY });
+                          onMenu(b, { x: e.clientX, y: e.clientY });
                         }}
                         style={{
-                          ...tint(b.task, look.lists),
+                          ...tint(b.task, look.lists, b.key === lit),
                           position: 'absolute',
-                          left: `calc(${(100 * c.col) / c.of}% + 2px)`,
-                          width: `calc(${100 / c.of}% - 4px)`,
+                          left: `calc((100% - var(--room)) * ${c.col / c.of} + 2px)`,
+                          width: `calc((100% - var(--room)) / ${c.of} - 3px)`,
                           top: top(b.from),
                           height: Math.max(20, ((b.to - b.from) / 60) * hour - 2),
                           borderRadius: 8,
@@ -642,7 +685,7 @@ function Grid({
                             textOverflow: 'ellipsis',
                           }),
                           cursor: 'pointer',
-                          opacity: b.ghost || b.task.status ? 0.55 : 1,
+                          opacity: (b.ghost || b.task.status) && b.key !== lit ? 0.55 : 1,
                           userSelect: 'none',
                         }}
                       >
@@ -677,7 +720,11 @@ function Grid({
                     <div
                       style={{
                         position: 'absolute',
-                        left: 2,
+                        // A new task beside others leaves them in view.
+                        left:
+                          drag.mode === 'new' && mine.some((b) => b.from < drag.to && b.to > drag.from)
+                            ? '50%'
+                            : 2,
                         right: 2,
                         top: top(drag.from),
                         height: ((drag.to - drag.from) / 60) * hour,
@@ -724,6 +771,7 @@ function Month({
   open,
   onMenu,
   onAdd,
+  lit,
 }: { days: string[]; month: string; blocks: Block[]; bars: Bar[] } & Act) {
   const { today, prefs } = useData();
   const [more, setMore] = useState<string | null>(null);
@@ -771,12 +819,11 @@ function Month({
                 style={{
                   borderLeft: day === week[0] ? undefined : '1px solid var(--line)',
                   padding: '3px 8px',
-                  background: day === today ? 'var(--wash)' : undefined,
                   color: day.slice(0, 7) !== month.slice(0, 7) ? 'var(--faint)' : undefined,
-                  fontWeight: day === today ? 800 : 500,
+                  fontWeight: 500,
                 }}
               >
-                {Number(day.slice(8))}
+                <span className={day === today ? 'today-no' : undefined}>{Number(day.slice(8))}</span>
                 {prefs.weekNumbers && day === week[0] && (
                   <span className="muted" style={{ fontSize: '.66rem', fontWeight: 400 }}>
                     {' '}
@@ -788,7 +835,15 @@ function Month({
           </div>
           <div style={{ position: 'relative', paddingTop: 26, pointerEvents: 'none' }}>
             <div style={{ pointerEvents: 'none' }} className="bars">
-              <BarStrip days={week} bars={all} open={open} onMenu={onMenu} max={3} onMore={setMore} />
+              <BarStrip
+                days={week}
+                bars={all}
+                open={open}
+                onMenu={onMenu}
+                lit={lit}
+                max={3}
+                onMore={setMore}
+              />
             </div>
           </div>
         </div>
@@ -803,7 +858,7 @@ function Month({
                 className="item"
                 onClick={() => {
                   setMore(null);
-                  open(b.task.id);
+                  open(b.task.id, b.key);
                 }}
               >
                 <span className="swatch" style={{ background: pColor(b.task.priority) }} />
@@ -820,12 +875,8 @@ function Agenda({
   blocks,
   bars,
   open,
-}: {
-  days: string[];
-  blocks: Block[];
-  bars: Bar[];
-  open: (id: string) => void;
-}) {
+  lit,
+}: { days: string[]; blocks: Block[]; bars: Bar[] } & Pick<Act, 'open' | 'lit'>) {
   const { today } = useData();
   return (
     <div className="scroll">
@@ -850,12 +901,14 @@ function Agenda({
               {rows.map((b) => (
                 <div
                   key={b.key}
-                  className={`task${b.task.status ? ' done' : ''}`}
-                  style={{ opacity: b.ghost ? 0.65 : 1 }}
+                  className={`task${b.task.status ? ' done' : ''}${b.key === lit ? ' open' : ''}`}
+                  data-task={b.task.id}
+                  data-key={b.key}
+                  style={{ opacity: b.ghost && b.key !== lit ? 0.65 : 1 }}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => e.key === 'Enter' && open(b.task.id)}
-                  onClick={() => open(b.task.id)}
+                  onKeyDown={(e) => e.key === 'Enter' && open(b.task.id, b.key)}
+                  onClick={() => open(b.task.id, b.key)}
                 >
                   {!b.ghost && <Tick task={b.task} />}
                   <div className="grow">
