@@ -280,8 +280,13 @@ export async function demoReply(
     const to = addDays(now, 4);
     if (!step)
       return ask(call('look_at_days', { from: now, to }), call('find_tasks', { postponed: true, limit: 3 }));
+    type Day = { day: string; work: { percent: number } | 'day off' };
+    const share = (d: Day) => (d.work === 'day off' ? 0 : Number(d.work.percent) || 0);
+    const top = (result(0).days as Day[]).reduce((a, b) => (share(b) > share(a) ? b : a));
+    const name = fromDay(top.day.slice(4)).toLocaleDateString('en-GB', { weekday: 'long' });
+    const more = share(top) > 100 ? 'More work is planned than fits.' : 'Leave it some air.';
     return say(
-      `**The first workday is the fullest,** so leave it some air. Your evenings are mostly free.\n\n[[days ${now} ${to}]]\n\nThree tasks keep slipping:\n\n${rows(result(1).tasks)}`,
+      `**${name} is the fullest day,** at ${share(top)}% of your work time. ${more}\n\n[[days ${now} ${to}]]\n\nThree tasks keep slipping:\n\n${rows(result(1).tasks)}`,
     );
   }
   if (/slip|postpon/.test(question)) {
