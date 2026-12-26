@@ -844,7 +844,8 @@ function Month({
   return (
     <div
       className="sheet month"
-      style={{ display: 'grid', gridTemplateRows: 'auto repeat(6, minmax(112px, 1fr))' }}
+      // A week has room for the day's number, three tasks and "+n"; what stands out lies under the next week.
+      style={{ display: 'grid', gridTemplateRows: 'auto repeat(6, minmax(128px, 1fr))' }}
     >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
         {days.slice(0, 7).map((d) => (
