@@ -107,6 +107,13 @@ export async function seedDemo() {
     meet('Quarterly review', 1, 14, 60),
     meet('Supplier workshop', 1, 10, 90),
     meet('Budget talk', 2, 11, 60),
+    // An overlap after the days that Plan shows.
+    meet('Supplier visit', 6, 10, 60),
+    t('Review the contract', work.id, now, 1, {
+      all_day: false,
+      start_at: at(workday(6), 10, 30),
+      due_at: at(workday(6), 11, 30),
+    }),
     t('Budget draft', work.id, workday(0), 3, { estimate_minutes: 120 }),
     t('Answer the tender', work.id, workday(1), 5, { estimate_minutes: 180 }),
     t('Expense report', work.id, workday(1), 0, { estimate_minutes: 90 }),

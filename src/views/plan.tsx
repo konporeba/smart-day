@@ -1,5 +1,6 @@
 import {
   CalendarCheck2,
+  CalendarClock,
   Check,
   ChevronLeft,
   CircleCheck,
@@ -8,11 +9,13 @@ import {
   Info,
   Lock,
   Repeat,
+  RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
 import {
   type CSSProperties,
   Fragment,
+  type PointerEvent,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -25,30 +28,36 @@ import { Meters } from '@/components/meters';
 import { OutlookModal, picturesIn } from '@/components/outlook';
 import { Peek, usePeek } from '@/components/peek';
 import { AREAS, PlanRulesForm, setRules, useAreas } from '@/components/plan-rules';
+import { PlanTime } from '@/components/plan-time';
 import { GuessedMark, PlanWords, useGuesses, useWords } from '@/components/plan-words';
 import { PutOffBit } from '@/components/task-bits';
 import { TaskCard } from '@/components/task-card';
 import { useData } from '@/data';
-import { columns } from '@/lib/calendar';
-import { fromDay } from '@/lib/dates';
+import { colorOf, columns } from '@/lib/calendar';
+import { addDays, dateText, fromDay } from '@/lib/dates';
 import { displayName } from '@/lib/list-icons';
 import {
   type Answers,
   areaBy,
+  BEYOND,
   type DayPlan,
   type Decision,
   type Hours,
   hoursFor,
   type Kind,
   makePlan,
+  type Option,
+  overlap,
   type Placed,
+  placeId,
   planDays,
+  quietId,
   type Rest,
 } from '@/lib/planner';
 import { answersOf, type Request, stillHolds, wishesOf } from '@/lib/requests';
 import { applyPlan } from '@/lib/tasks';
 import type { Task } from '@/lib/types';
-import { clockText, lengthText } from '@/lib/when';
+import { clockText, lengthOf, lengthText, SNAP, spanOf } from '@/lib/when';
 import { at, Menu, Modal, type Point, Seg, Title, toast, useMedia } from '@/ui';
 
 const COUNTS: [string, string][] = [
@@ -72,7 +81,14 @@ const TAGS: Record<Kind, string> = {
 const LENGTHS = [10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
 
 /** What was chosen today and asked for, kept on this device so that leaving the page loses nothing. */
-type Said = { answers: Answers; requests: Request[] };
+type Said = {
+  answers: Answers;
+  requests: Request[];
+  /** What may stay as it is, as quietId writes it, and the day that was said; '' for a time that was applied. */
+  left: Record<string, string>;
+};
+const keep = <T,>(all: Record<string, T>, good: (key: string, value: T) => boolean) =>
+  Object.fromEntries(Object.entries(all).filter(([key, value]) => good(key, value)));
 function useSaid(today: string): [Said, (change: (s: Said) => Partial<Said>) => void] {
   const [kept, setKept] = useState<Partial<Said> & { day?: string }>(() => {
     try {
@@ -86,6 +102,8 @@ function useSaid(today: string): [Said, (change: (s: Said) => Partial<Said>) => 
     () => ({
       answers: (kept.day === today && kept.answers) || {},
       requests: stillHolds(kept.requests ?? [], today),
+      // Until the time has gone by, which is the second word.
+      left: keep(kept.left ?? {}, (about) => (about.split(' ')[1] ?? '') >= today),
     }),
     [kept, today],
   );
@@ -104,6 +122,10 @@ function useSaid(today: string): [Said, (change: (s: Said) => Partial<Said>) => 
 type Act = {
   open: (id: string) => void;
   answer: (key: string, value: string) => void;
+  /** Gives a task the owner's own time, or takes that back. */
+  place: (task: Task, to: { day: string; from: number } | null) => void;
+  /** Lets the owner choose that time. */
+  pick: (task: Task, point: Point, then?: () => void) => void;
   /** Whether the length to plan with is a guess of Claude's, and whether one is on its way. */
   guessed: (id: string) => boolean;
   guessing: (id: string) => boolean;
@@ -114,8 +136,9 @@ export function PlanPage() {
   const { prefs, look, putOffs, today } = d;
   const phone = useMedia('(max-width: 760px)');
   const [count, setCount] = useState(() => localStorage.getItem('sd-plan-days') ?? '3');
-  const [{ answers, requests }, say] = useSaid(today);
-  const setAnswers = (change: (a: Answers) => Answers) => say((s) => ({ answers: change(s.answers) }));
+  const [{ answers, requests, left }, say] = useSaid(today);
+  /** Back to the suggestions, also for what was left today. */
+  const clear = () => say((s) => ({ answers: {}, left: keep(s.left, (_, day) => day < today) }));
   const { guesses, busy: guessing, trouble, ask: askLengths } = useGuesses(prefs.plan.guess);
   const [rules, setOpenRules] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -124,6 +147,8 @@ export function PlanPage() {
   const addShots = (more: File[]) => setShots((s) => [...(s ?? []), ...more]);
   const [peeked, peek] = usePeek();
   const [point, setPoint] = useState<Point>({ x: 0, y: 0 });
+  /** The task that gets a time of the owner's own. */
+  const [timing, setTiming] = useState<{ task: Task; point: Point; then?: () => void } | null>(null);
   const press = useRef({ x: innerWidth / 2 - 240, y: 120 });
   useEffect(() => {
     document.title = 'Plan · SmartDay';
@@ -157,10 +182,24 @@ export function PlanPage() {
       // A choice made by hand goes before what was typed.
       answers: { ...answersOf(requests), ...answers },
       wishes: wishesOf(requests),
+      // What was left today is still shown, so that it can be changed.
+      quiet: new Set(Object.keys(left).filter((about) => left[about]! < today)),
       usual: prefs.defaultMinutes || 30,
       guesses,
     });
-  }, [d.tasks, beat, count, prefs.plan, look.lists, putOffs, answers, requests, sizes, prefs.defaultMinutes]);
+  }, [
+    d.tasks,
+    beat,
+    count,
+    prefs.plan,
+    look.lists,
+    putOffs,
+    answers,
+    requests,
+    left,
+    sizes,
+    prefs.defaultMinutes,
+  ]);
   useEffect(() => askLengths(made.unsized), [made.unsized]);
   const usual = lengthText(prefs.defaultMinutes || 30);
   const plan = trouble
@@ -174,7 +213,7 @@ export function PlanPage() {
       const typed = request ? answersOf([request]) : {};
       return {
         // What was typed last counts, also over what was chosen by hand before.
-        answers: Object.fromEntries(Object.entries(s.answers).filter(([key]) => !(key in typed))),
+        answers: keep(s.answers, (key) => !(key.replace(/^at:/, '') in typed)),
         requests: [...s.requests.filter((r) => !replaced.includes(r.id)), ...(request ? [request] : [])],
       };
     }),
@@ -193,9 +232,53 @@ export function PlanPage() {
     peek(id);
   };
   const typed = answersOf(requests);
+  /** Where the plan puts a task. */
+  const spanIn = (t: Task) => {
+    const to = plan.actions.find((a) => a.kind === 'move' && a.task.id === t.id);
+    return to?.kind === 'move' ? to.span : spanOf(t);
+  };
+  const sizeOf = (t: Task) => {
+    const [block] = plan.days
+      .flatMap((d) => d.blocks)
+      .filter((b) => b.task.id === t.id && b.mark !== 'focus');
+    if (block) return block.to - block.from;
+    const span = spanIn(t);
+    return (
+      (span?.clock && lengthOf(span)) ||
+      t.estimate_minutes ||
+      guesses?.get(t.id) ||
+      prefs.defaultMinutes ||
+      30
+    );
+  };
   const act: Act = {
     open,
-    answer: (key, value) => setAnswers((a) => ({ ...a, [key]: value })),
+    answer: (key, value) =>
+      say((s) => {
+        const about = plan.decisions.find((x) => x.key === key)?.about ?? '';
+        return {
+          answers: { ...keep(s.answers, (k) => k !== `at:${key}`), [key]: value },
+          left: {
+            ...keep(s.left, (k) => k !== about),
+            ...(about && value === 'leave' && { [about]: today }),
+          },
+        };
+      }),
+    place: (task, to) =>
+      say((s) => {
+        const { id } = task;
+        const own = [id, `at:${id}`, `time:${id}`, `end:${id}`];
+        // A small start stays small at another time.
+        const small = plan.decisions.some((x) => x.key === id && x.choice === 'short');
+        return {
+          answers: {
+            ...keep(s.answers, (k) => !own.includes(k)),
+            ...(to && { [`at:${id}`]: placeId(to.day, to.from) }),
+            ...(to && small && { [`length:${id}`]: String(sizeOf(task)) }),
+          },
+        };
+      }),
+    pick: (task, point, then) => setTiming({ task, point, then }),
     guessed: (id) => !!guesses?.has(id) && !(answers[`length:${id}`] ?? typed[`length:${id}`]),
     guessing: (id) => guessing && !guesses?.has(id) && !(answers[`length:${id}`] ?? typed[`length:${id}`]),
   };
@@ -203,6 +286,21 @@ export function PlanPage() {
     setSaving(true);
     try {
       await applyPlan(plan.actions, prefs);
+      // The owner's own times are theirs now: what is unusual about them was seen.
+      const seen = plan.days.flatMap((d) =>
+        d.blocks
+          .filter((b) => answers[`at:${b.task.id}`])
+          .flatMap((b) => {
+            const over = d.blocks.filter((o) => o !== b && overlap([o.from, o.to], [b.from, b.to]) > 0);
+            const what = ['hours', 'away', ...over.map((o) => o.task.id)];
+            return what.map((x) => [quietId(b.task.id, d.day, b.from, x), '']);
+          }),
+      );
+      say((s) => ({
+        // Where something else was typed as well, the last word still counts.
+        answers: keep(s.answers, (key) => !key.startsWith('at:') || key.slice(3) in typed),
+        left: { ...s.left, ...Object.fromEntries(seen) },
+      }));
       toast('Plan applied', true);
     } finally {
       setSaving(false);
@@ -271,14 +369,7 @@ export function PlanPage() {
         {!phone && applyButton}
       </header>
       {phone ? (
-        <Steps
-          {...parts}
-          key={count}
-          span={span}
-          words={typing}
-          apply={applyButton}
-          onAll={() => setAnswers(() => ({}))}
-        />
+        <Steps {...parts} key={count} span={span} words={typing} apply={applyButton} onAll={clear} />
       ) : (
         <div className="planner">
           <section className="asks" aria-label="Decisions">
@@ -286,15 +377,18 @@ export function PlanPage() {
               <header className="row">
                 <h2 className="grow">{summary(plan.decisions.length, n)}</h2>
                 {Object.keys(answers).length > 0 && n > 0 && (
-                  <button className="link" onClick={() => setAnswers(() => ({}))}>
+                  <button className="link" onClick={clear}>
                     Use all suggestions
                   </button>
                 )}
               </header>
               {!prefs.plan.seen && <FirstRules onChange={parts.onRules} />}
               {!plan.decisions.length && !plan.rest.length && <AllSet />}
-              {plan.decisions.map((x) => (
-                <Ask key={x.key} decision={x} act={act} />
+              {plan.decisions.map((x, i) => (
+                <Fragment key={x.key}>
+                  {x.later && !plan.decisions[i - 1]?.later && <Later last={last} />}
+                  <Ask decision={x} act={act} />
+                </Fragment>
               ))}
               {plan.rest.length > 0 && <RestCard rest={plan.rest} act={act} />}
               {plan.notes.length > 0 && <Notes notes={plan.notes} />}
@@ -319,6 +413,20 @@ export function PlanPage() {
             </button>
           </div>
         </Modal>
+      )}
+      {timing && (
+        <PlanTime
+          {...timing}
+          plan={plan}
+          length={sizeOf(timing.task)}
+          day={[spanIn(timing.task)?.from ?? first, today].sort().at(-1)!}
+          at={answers[`at:${timing.task.id}`] ? (spanIn(timing.task)?.clock?.[0] ?? null) : null}
+          onPick={(day, from) => {
+            act.place(timing.task, { day, from });
+            timing.then?.();
+          }}
+          onClose={() => setTiming(null)}
+        />
       )}
       {shots && <OutlookModal files={shots} onFiles={addShots} onClose={() => setShots(null)} />}
       {phone ? (
@@ -346,6 +454,15 @@ const summary = (decisions: number, changes: number) =>
       ? 'Nothing to decide'
       : 'Your days are planned';
 
+/** Above the overlaps that come after the planned days. */
+function Later({ last }: { last: string }) {
+  const { today } = useData();
+  return (
+    <h3 className="further">
+      Further ahead <span>overlaps until {dateText(addDays(last, BEYOND), today)}</span>
+    </h3>
+  );
+}
 function AllSet() {
   return (
     <div className="ask row">
@@ -422,11 +539,12 @@ function Name({ task, act }: { task: Task; act: Act }) {
 }
 /** Where a task is, how long it takes and why it is asked about. */
 function Why({ decision: x, act }: { decision: Decision; act: Act }) {
-  const { listOf } = useData();
+  const { listOf, look } = useData();
   const list = listOf(x.task);
   return (
     <div className="why">
       <span>
+        <i className="swatch" style={{ background: colorOf(x.task, look.lists) }} />
         {displayName(list?.name ?? 'Inbox')} · {x.why}
       </span>
       {/* The others say it in their reason. */}
@@ -452,6 +570,14 @@ function Ask({
     act.answer(x.key, id);
     onPick?.();
   };
+  const shown = [...x.options, ...(other ? [other] : [])];
+  /** The owner's own time comes after the one suggested. */
+  const times = shown.findIndex((o) => o.id === 'move') + 1 || shown.length;
+  const choice = (o: Option) => (
+    <button key={o.id} className="choice" aria-pressed={o.id === x.choice} onClick={() => pick(o.id)}>
+      {o.label}
+    </button>
+  );
   return (
     <article className={`ask${tall ? ' tall' : ''}`} data-kind={x.kind}>
       <header>
@@ -460,11 +586,21 @@ function Ask({
       </header>
       <Why decision={x} act={act} />
       <div className="choices" role="group" aria-label={`What to do with ${x.task.title}`}>
-        {[...x.options, ...(other ? [other] : [])].map((o) => (
-          <button key={o.id} className="choice" aria-pressed={o.id === x.choice} onClick={() => pick(o.id)}>
-            {o.label}
+        {shown.slice(0, times).map(choice)}
+        {x.own !== undefined && (
+          <button
+            className="choice own"
+            aria-pressed={x.choice === 'own'}
+            aria-haspopup="dialog"
+            aria-label={x.own ? `${x.own}, your own time. Change it` : `Pick a time for ${x.task.title}`}
+            title={x.own ? 'Your own time. Press to change it' : 'Choose any day and time yourself'}
+            onClick={(e) => act.pick(x.task, at(e), onPick)}
+          >
+            <CalendarClock size={15} />
+            {x.own ?? 'Pick a time'}
           </button>
-        ))}
+        )}
+        {shown.slice(times).map(choice)}
         {x.more.length > 0 && (
           <button
             className="choice more"
@@ -506,7 +642,25 @@ function RestCard({ rest, act }: { rest: Rest[]; act: Act }) {
           <Name task={r.task} act={act} />
           <PutOffBit task={r.task} />
           {r.guess !== null && <Length task={r.task} guess={r.guess} act={act} />}
-          <time className={r.on ? '' : 'off'}>{r.when}</time>
+          {r.own && (
+            <button
+              className="icon-btn undo"
+              aria-label={`Undo your time for ${r.task.title}`}
+              title="Undo your own time"
+              onClick={() => act.place(r.task, null)}
+            >
+              <RotateCcw size={14} />
+            </button>
+          )}
+          <button
+            className={`time${r.on ? '' : ' off'}${r.own ? ' own' : ''}`}
+            aria-haspopup="dialog"
+            aria-label={`${r.when}. Another time for ${r.task.title}`}
+            title="Choose another time"
+            onClick={(e) => act.pick(r.task, at(e))}
+          >
+            {r.when}
+          </button>
         </div>
       ))}
     </article>
@@ -531,12 +685,25 @@ function Notes({ notes }: { notes: string[] }) {
 const dayText = (day: string, today: string) =>
   day === today ? 'Today' : fromDay(day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
 
-const HOUR = 44;
+const HOUR = 64;
+/** The column with the hours. */
+const SIDE = 48;
+type Drag = { block: Placed; x: number; y: number; grab: number; day: string; from: number; moved: boolean };
+/** The colours of a task's list and priority, for the styles of its block. */
+const inks = (t: Task, lists: Parameters<typeof colorOf>[1]): CSSProperties => ({
+  ['--own' as string]: colorOf(t, lists),
+  ['--pri' as string]: `var(--p${t.priority})`,
+});
 /** The days as the plan would leave them. */
 function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | null }) {
-  const { prefs, today, now } = useData();
+  const { prefs, today, now, look } = useData();
   const rules = prefs.plan;
   const box = useRef<HTMLDivElement>(null);
+  const lanes = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const live = useRef<Drag | null>(null);
+  /** A block that was dragged is not opened as well. */
+  const dragged = useRef(false);
   const all = days.flatMap((d) => d.blocks);
   const begins = [...all.map((b) => b.from), rules.sport?.[0] ?? rules.work[0], rules.weekend[0]];
   const ends = [...all.map((b) => b.to), rules.evening[1], rules.weekend[1]];
@@ -548,10 +715,51 @@ function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | nul
     box.current?.scrollTo({ top: Math.max(0, top(rules.work[0]) - HOUR * 1.4) });
   }, [h0]);
   const minute = new Date(now).getHours() * 60 + new Date(now).getMinutes();
-  const grid: CSSProperties = { gridTemplateColumns: `48px repeat(${days.length}, minmax(0, 1fr))` };
+  const grid: CSSProperties = { gridTemplateColumns: `${SIDE}px repeat(${days.length}, minmax(0, 1fr))` };
+  const put = (g: Drag | null) => {
+    live.current = g;
+    setDrag(g);
+  };
+  const minuteAt = (y: number) => h0 * 60 + ((y - lanes.current!.getBoundingClientRect().top) / HOUR) * 60;
+  const down = (e: PointerEvent, block: Placed) => {
+    dragged.current = false;
+    // A finger scrolls; there is "Pick a time" for it.
+    if (e.button || e.pointerType === 'touch' || !canMove(block)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { day, from } = block;
+    live.current = {
+      ...{ block, day, from, moved: false },
+      ...{ x: e.clientX, y: e.clientY, grab: minuteAt(e.clientY) - from },
+    };
+  };
+  const move = (e: PointerEvent) => {
+    const g = live.current;
+    // A hand that shakes a little still clicks.
+    if (!g || (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5)) return;
+    const [r, sheet] = [lanes.current!.getBoundingClientRect(), box.current!.getBoundingClientRect()];
+    if (e.clientY < sheet.top + 24) box.current!.scrollTop -= 12;
+    if (e.clientY > sheet.bottom - 24) box.current!.scrollTop += 12;
+    const col = Math.floor(((e.clientX - r.left - SIDE) / (r.width - SIDE)) * days.length);
+    const { day } = days[Math.max(0, Math.min(days.length - 1, col))]!;
+    const first = day === today ? Math.ceil(minute / SNAP) * SNAP : h0 * 60;
+    const snapped = Math.round((minuteAt(e.clientY) - g.grab) / SNAP) * SNAP;
+    const from = Math.max(first, Math.min(h1 * 60 - (g.block.to - g.block.from), snapped));
+    dragged.current = true;
+    if (!g.moved || day !== g.day || from !== g.from) put({ ...g, day, from, moved: true });
+  };
+  const up = () => {
+    const g = live.current;
+    put(null);
+    if (g?.moved && (g.day !== g.block.day || g.from !== g.block.from)) act.place(g.block.task, g);
+  };
+  const names = new Map(
+    days
+      .flatMap((d) => [...d.blocks.map((b) => b.task), ...d.loose, ...d.bars])
+      .map((t) => [displayName(look.lists.get(t.list_id ?? '')?.name ?? 'Inbox'), t] as const),
+  );
   return (
     <section className="sheet days" aria-label="Days" style={{ ['--hour' as string]: `${HOUR}px` }}>
-      <div className="over-days" style={{ minWidth: 48 + days.length * 112 }}>
+      <div className="over-days" style={{ minWidth: SIDE + days.length * 112 }}>
         <div className="tops" style={grid}>
           <span />
           {days.map((d) => (
@@ -563,6 +771,7 @@ function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | nul
                   key={t.id}
                   className="loose"
                   data-task={t.id}
+                  style={inks(t, look.lists)}
                   title={d.loose.includes(t) ? `${t.title}: no time yet` : `${t.title}: all day`}
                   onClick={() => act.open(t.id)}
                 >
@@ -573,7 +782,7 @@ function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | nul
           ))}
         </div>
         <div ref={box} className="hours">
-          <div className="lanes" style={{ ...grid, height: (h1 - h0) * HOUR }}>
+          <div ref={lanes} className="lanes" style={{ ...grid, height: (h1 - h0) * HOUR }}>
             <div className="lane">
               {Array.from({ length: h1 - h0 - 1 }, (_, i) => (
                 <span key={i} className="hour" style={{ top: (i + 1) * HOUR }}>
@@ -603,47 +812,90 @@ function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | nul
                   {d.day === today && <i className="now" style={{ top: top(minute) }} />}
                   {d.blocks.map((b) => {
                     const c = place.get(b.key)!;
-                    const height = Math.max(19, top(b.to) - top(b.from) - 2);
+                    const height = Math.max(20, top(b.to) - top(b.from) - 2);
+                    const tall = height >= 44;
                     return (
                       <button
                         key={b.key}
                         className="spot"
                         data-task={b.task.id}
-                        data-area={b.area}
                         data-mark={b.mark}
                         data-clash={b.clash || undefined}
                         data-lit={b.task.id === lit || undefined}
+                        data-held={drag?.block.key === b.key || undefined}
+                        data-loose={canMove(b) || undefined}
                         title={`${clockText(b.from)}–${clockText(b.to)} ${b.title}`}
-                        onClick={() => act.open(b.task.id)}
+                        onPointerDown={(e) => down(e, b)}
+                        onPointerMove={move}
+                        onPointerUp={up}
+                        onPointerCancel={() => put(null)}
+                        onClick={() => !dragged.current && act.open(b.task.id)}
                         style={{
+                          ...inks(b.task, look.lists),
                           top: top(b.from) + 1,
                           height,
                           left: `calc(${(100 * c.col) / c.of}% + 3px)`,
                           width: `calc(${100 / c.of}% - 6px)`,
                         }}
                       >
-                        <span style={{ WebkitLineClamp: Math.max(1, Math.floor((height - 4) / 17)) }}>
+                        <span
+                          style={{
+                            WebkitLineClamp: Math.max(1, Math.floor((height - (tall ? 22 : 4)) / 17)),
+                          }}
+                        >
                           <BlockIcon block={b} />
-                          <b>{b.title}</b> <small>{clockText(b.from)}</small>
+                          <b>{b.title}</b> {!tall && <small>{clockText(b.from)}</small>}
                         </span>
+                        {tall && (
+                          <small>
+                            {clockText(b.from)}–{clockText(b.to)}
+                          </small>
+                        )}
                       </button>
                     );
                   })}
+                  {drag?.moved && drag.day === d.day && (
+                    <div
+                      className="spot held"
+                      style={{
+                        ...inks(drag.block.task, look.lists),
+                        top: top(drag.from) + 1,
+                        height: Math.max(20, ((drag.block.to - drag.block.from) / 60) * HOUR - 2),
+                      }}
+                    >
+                      <span>
+                        <b>
+                          {clockText(drag.from)}–{clockText(drag.from + drag.block.to - drag.block.from)}
+                        </b>{' '}
+                        {drag.block.title}
+                      </span>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
         </div>
         <footer className="legend">
-          <span data-area="meeting">Meetings and repeats, never moved</span>
-          <span data-area="work">Work</span>
-          <span data-area="private">Private</span>
-          <span data-mark="placed">Placed by this plan</span>
+          {[...names]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([name, t]) => (
+              <span key={name} className="of-list" style={inks(t, look.lists)}>
+                {name}
+              </span>
+            ))}
+          <span className="set">Placed by this plan</span>
+          <span>
+            <Lock size={13} /> Never moved
+          </span>
+          <span className="hand">Drag a task to move it</span>
         </footer>
       </div>
     </section>
   );
 }
+/** Meetings and repeats stay where they are. */
+const canMove = (b: Placed) => b.mark === 'kept' || b.mark === 'placed';
 function BlockIcon({ block: b }: { block: Placed }) {
   if (b.mark !== 'fixed') return null;
   return b.task.repeat_rule ? (
@@ -752,6 +1004,7 @@ function Steps({
 }
 /** A day as a list, for narrow screens. */
 function DayList({ day: d, title, mine, act }: { day: DayPlan; title: string; mine?: string; act: Act }) {
+  const { look } = useData();
   return (
     <article className="ask day-list">
       <header>
@@ -763,9 +1016,9 @@ function DayList({ day: d, title, mine, act }: { day: DayPlan; title: string; mi
           <button
             key={b.key}
             data-task={b.task.id}
-            data-area={b.area}
             data-mark={b.mark}
             data-lit={b.task.id === mine || undefined}
+            style={inks(b.task, look.lists)}
             onClick={() => act.open(b.task.id)}
           >
             <time>
@@ -779,7 +1032,7 @@ function DayList({ day: d, title, mine, act }: { day: DayPlan; title: string; mi
           </button>
         ))}
         {[...d.bars, ...d.loose].map((t) => (
-          <button key={t.id} data-task={t.id} onClick={() => act.open(t.id)}>
+          <button key={t.id} data-task={t.id} style={inks(t, look.lists)} onClick={() => act.open(t.id)}>
             <time>{d.loose.includes(t) ? 'No time' : 'All day'}</time>
             <span>{t.title}</span>
           </button>

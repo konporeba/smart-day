@@ -9,10 +9,11 @@ import {
   isFixed,
   loadsOf,
   overlap,
+  type Plan,
   type PlanRules,
 } from './planner';
 import type { Task } from './types';
-import { beginAt, SNAP, type Span } from './when';
+import { beginAt, lengthOf, SNAP, type Span } from './when';
 
 export type Ground = {
   /** Open tasks. */
@@ -98,6 +99,40 @@ export function openings(area: Area, length: number, from: string, ground: Groun
     if (out.length >= most) break;
   }
   return out.slice(0, most);
+}
+/** Times to choose from for a task on a day, with the other tasks where the plan puts them. */
+export function timesOn(
+  day: string,
+  task: Task,
+  length: number,
+  { days, actions }: Pick<Plan, 'days' | 'actions'>,
+  ground: Ground,
+  most = 8,
+): number[] {
+  const { rules, now } = ground;
+  const area = ground.areaOf(task);
+  const planned = days.find((d) => d.day === day);
+  const taken: Hours[] = [];
+  if (planned) {
+    for (const b of planned.blocks) if (b.task.id !== task.id) taken.push([b.from, b.to]);
+    taken.push(...planned.free);
+  } else {
+    const gone = new Set([task.id, ...actions.filter((a) => a.kind !== 'focus').map((a) => a.task.id)]);
+    const tasks = ground.tasks.filter((t) => !gone.has(t.id));
+    for (const b of daysNow(day, day, { ...ground, tasks })[0]!.timed) taken.push([b.from, b.to]);
+    for (const a of actions)
+      if (a.kind === 'move' && a.task.id !== task.id && a.span.clock && a.span.from === day)
+        taken.push([a.span.clock[0], a.span.clock[0] + lengthOf(a.span)]);
+  }
+  if (area === 'work' && rules.lunch) taken.push(rules.lunch);
+  const all = gaps(hoursFor(rules, area, day), taken, day, now, length).flatMap(([from, to]) => {
+    const starts = [from];
+    // The whole hours after it.
+    for (let m = Math.floor(from / 60) * 60 + 60; m + length <= to; m += 60) starts.push(m);
+    return starts;
+  });
+  const step = (all.length - 1) / (most - 1);
+  return all.length <= most ? all : Array.from({ length: most }, (_, i) => all[Math.round(i * step)]!);
 }
 /** Why a time does not suit what it is for; null when it does. */
 export function misplaced(

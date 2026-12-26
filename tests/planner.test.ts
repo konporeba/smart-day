@@ -10,11 +10,13 @@ import {
   guessArea,
   makePlan,
   percent,
+  placeId,
   planDays,
   type PlanRules,
   type Wish,
 } from '@/lib/planner';
 import type { PutOff } from '@/lib/postpone';
+import { timesOn } from '@/lib/schedule';
 import { undo, write } from '@/lib/store';
 import { applyPlan } from '@/lib/tasks';
 import type { Priority, Task } from '@/lib/types';
@@ -67,6 +69,7 @@ const plan = (
     putOffs?: Map<string, PutOff>;
     wishes?: Wish[];
     guesses?: Map<string, number>;
+    quiet?: Set<string>;
   } = {},
 ) =>
   makePlan({
@@ -80,6 +83,7 @@ const plan = (
     usual: 30,
     wishes: more.wishes,
     guesses: more.guesses,
+    quiet: more.quiet,
   });
 const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 /** What ends up where, as "Mon 9:00 Title". */
@@ -358,6 +362,121 @@ describe('worth knowing', () => {
     const p = plan([timed('A', 'meeting', MON, 12, 60), timed('B', 'meeting', MON, 12.5, 60)]);
     expect(p.notes).toEqual(['Mon 12:30: A and B overlap', 'Mon: A runs into lunch']);
     expect(p.days[0]!.blocks.every((b) => b.clash)).toBe(true);
+  });
+});
+describe('a time the owner chooses', () => {
+  const own = (t: Task, day: string, h: number) => ({ [`at:${t.id}`]: placeId(day, h * 60) });
+  it('stands beside the suggestion, and the rest makes way', () => {
+    const tasks = [
+      on('Books', 'private', '2026-12-24', 30),
+      on('Tap', 'private', '2026-12-25', 30),
+      on('Bill', 'private', MON, 60),
+    ];
+    const before = plan(tasks);
+    expect(pick(before)).toEqual([
+      'Books: late move [Mon 17:00 | Already done | Drop it]',
+      'Tap: late move [Mon 17:30 | Already done | Drop it]',
+    ]);
+    const p = plan(tasks, own(tasks[1]!, MON, 17));
+    // In its old place, with the way back.
+    expect(p.decisions.map((d) => [d.task.title, d.choice, d.own, d.options[0]!.label])).toEqual([
+      ['Books', 'move', null, 'Mon 17:30'],
+      ['Tap', 'own', 'Mon 17:00', 'Mon 17:30'],
+    ]);
+    expect(table(p)).toEqual(['28 17:00-17:30 Tap', '28 17:30-18:00 Books', '28 18:00-19:00 Bill']);
+  });
+  it('goes before every other answer, also for an overlap', () => {
+    const t = timed('Draft', 'work', MON, 14, 60);
+    const all = [t, timed('Review', 'meeting', MON, 14, 60)];
+    const p = plan(all, { [t.id]: 'leave', ...own(t, WED, 9) });
+    expect(pick(p)).toEqual(['Draft: clash own [Mon 08:00 | Leave it]']);
+    expect(p.actions).toMatchObject([{ kind: 'move', span: { from: WED, clock: [540, 600] } }]);
+    expect(p.rest).toEqual([]);
+  });
+  it('moves what nothing was asked about, and can be switched off', () => {
+    const [a, b] = [timed('Draft', 'work', MON, 14, 60), on('Bill', 'private', MON, 30)];
+    const answers = { ...own(a, TUE, 11), ...own(b, TUE, 19) };
+    const p = plan([a, b], answers);
+    expect(p.rest.map((r) => [r.task.title, r.when, r.own])).toEqual([
+      ['Draft', 'Tue 11:00', true],
+      ['Bill', 'Tue 19:00', true],
+    ]);
+    expect(table(plan([a, b], { ...answers, [`time:${a.id}`]: 'no' }))).toEqual([
+      '28 14:00-15:00 Draft',
+      '29 19:00-19:30 Bill',
+    ]);
+    // Where it already is, nothing changes.
+    expect(plan([a], own(a, MON, 14))).toMatchObject({ actions: [], rest: [], decisions: [] });
+  });
+  it('is forgotten once it has gone by', () => {
+    const t = on('Bill', 'private', MON, 30);
+    const at19 = plan([t], own(t, MON, 18), { now: at(MON, 19), days: [MON, TUE] });
+    expect(at19.rest.map((r) => [r.when, r.own])).toEqual([['Today 19:00', undefined]]);
+  });
+  it('is offered from what is free, with the others where the plan puts them', () => {
+    const t = on('Report', 'work', MON, 60);
+    const all = [t, on('A', 'work', MON, 60, { priority: 5 }), timed('Review', 'meeting', MON, 14, 120)];
+    const ground = {
+      tasks: all,
+      rules: { ...DEFAULT_RULES, focus: 0 },
+      areaOf: (x: Pick<Task, 'list_id'>) => x.list_id as Area,
+      usual: 30,
+      now: at(SUN),
+    };
+    const times = (day: string, minutes = 60) => timesOn(day, t, minutes, plan(all), ground).map(clock);
+    // Without the hour of A, lunch and the meeting; its own hour is free for it.
+    expect(times(MON)).toEqual(['9:00', '10:00', '11:00', '13:00', '16:00']);
+    expect(times(MON, 240)).toEqual([]);
+    expect(times('2027-01-02')).toEqual([]);
+    expect(times('2027-01-04', 30)).toHaveLength(8);
+  });
+});
+describe('overlaps after the planned days', () => {
+  const FAR = '2027-01-07';
+  const draft = timed('Draft', 'work', FAR, 14, 60);
+  const review = timed('Review', 'meeting', FAR, 14.5, 60);
+  it('are asked about after everything else', () => {
+    const late = on('Books', 'private', '2026-12-24', 30);
+    const p = plan([draft, review, late]);
+    expect(pick(p)).toEqual([
+      'Books: late move [Mon 17:00 | Already done | Drop it]',
+      'Draft: clash move [Thu 7 Jan 08:00 | Leave it]',
+    ]);
+    expect([p.decisions.map((d) => d.later), p.decisions[1]!.why]).toEqual([
+      [undefined, true],
+      'Thu 7 Jan 14:00, at the same time as Review',
+    ]);
+    expect(p.actions).toContainEqual({ kind: 'move', task: draft, span: beginAt(FAR, 480, 60) });
+    expect(plan([draft, review], { [draft.id]: 'leave' }).actions).toEqual([]);
+  });
+  it('are not asked about again once they may stay, until something else overlaps', () => {
+    const quiet = new Set([plan([draft, review]).decisions[0]!.about!]);
+    expect(plan([draft, review], {}, { quiet })).toMatchObject({ decisions: [], actions: [] });
+    const other = timed('Audit', 'meeting', FAR, 14.5, 60);
+    expect(plan([draft, other], {}, { quiet }).decisions).toHaveLength(1);
+    expect(pick(plan([draft, review, other], {}, { quiet }))).toEqual([
+      'Draft: clash move [Thu 7 Jan 08:00 | Leave it]',
+    ]);
+    // An answer of today can still be changed.
+    expect(plan([draft, review], { [draft.id]: 'leave' }, { quiet }).decisions).toHaveLength(1);
+  });
+  it('leaves a time outside the usual hours alone once it may stay', () => {
+    const dentist = timed('Dentist', 'private', MON, 10, 30);
+    const quiet = new Set([plan([dentist]).decisions[0]!.about!]);
+    expect(plan([dentist], {}, { quiet })).toMatchObject({ decisions: [], actions: [] });
+    // Time that is to stay free is another matter.
+    const free: Wish = { kind: 'free', day: MON, hours: [540, 720] };
+    expect(plan([dentist], {}, { quiet, wishes: [free] }).decisions[0]!.kind).toBe('away');
+  });
+  it('asks about nothing else there, and only tells of meetings', () => {
+    const [early, visit] = [timed('Early', 'work', FAR, 6, 60), timed('Visit', 'meeting', FAR, 15, 60)];
+    expect(plan([early])).toMatchObject({ decisions: [], notes: [], unsized: [] });
+    expect(plan([review, visit]).notes).toEqual(['Thu 7 Jan 15:00: Review and Visit overlap']);
+    // Every week the same two: that is known.
+    const weekly = { repeat_rule: 'FREQ=WEEKLY' };
+    expect(
+      plan([timed('A', 'meeting', MON, 9, 60, weekly), timed('B', 'meeting', MON, 9, 60, weekly)]).notes,
+    ).toEqual(['Mon 09:00: A and B overlap']);
   });
 });
 describe('applying a plan', () => {
