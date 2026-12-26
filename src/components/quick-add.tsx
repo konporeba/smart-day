@@ -196,6 +196,8 @@ export function QuickAdd({
       </form>
       {open?.kind === 'date' && (
         <DatePicker
+          point={open.point}
+          title={parsed.title}
           value={{
             start_at: null,
             due_at: null,

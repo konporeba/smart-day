@@ -6,7 +6,7 @@ import {
   addDays,
   allDayIso,
   daysBetween,
-  dueDay,
+  lastDay,
   fromDay,
   moveToDay,
   startDay,
@@ -40,7 +40,7 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
     }
     if (d.mode === 'move') void update('tasks', t.id, moveToDay(t, addDays(startDay(t)!, d.days)), 'Moved');
     else {
-      const last = addDays(dueDay(t)!, d.days);
+      const last = addDays(lastDay(t)!, d.days);
       const day = last < startDay(t)! ? startDay(t)! : last;
       void update(
         'tasks',
@@ -51,7 +51,7 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
               due_at: new Date(
                 Math.max(
                   Date.parse(t.start_at!),
-                  Date.parse(t.due_at!) + daysBetween(dueDay(t)!, day) * 86_400_000,
+                  Date.parse(t.due_at!) + daysBetween(lastDay(t)!, day) * 86_400_000,
                 ),
               ).toISOString(),
             },
@@ -128,7 +128,7 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
         />
         {lists.map((g) => {
           const rows = g.tasks
-            .filter((t) => startDay(t)! <= end && dueDay(t)! >= start)
+            .filter((t) => startDay(t)! <= end && lastDay(t)! >= start)
             .sort((a, b) => a.start_at!.localeCompare(b.start_at!));
           return (
             rows.length > 0 && (
@@ -141,7 +141,7 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
                   const a = daysBetween(start, startDay(t)!) + (move?.mode === 'move' ? move.days : 0);
                   const len = Math.max(
                     1,
-                    daysBetween(startDay(t)!, dueDay(t)!) + 1 + (move?.mode === 'end' ? move.days : 0),
+                    daysBetween(startDay(t)!, lastDay(t)!) + 1 + (move?.mode === 'end' ? move.days : 0),
                   );
                   return (
                     <div key={t.id} style={{ height: 34 }}>

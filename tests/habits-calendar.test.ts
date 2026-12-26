@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { columns, spread, stack } from '@/lib/calendar';
-import { addDays, allDayIso } from '@/lib/dates';
+import { addDays, allDayIso, touches } from '@/lib/dates';
 import { build } from '@/lib/db';
 import { habitStats, nextCheckin } from '@/lib/habits';
 
@@ -50,6 +50,14 @@ describe('calendar layout', () => {
       { col: 1, of: 2 },
       { col: 0, of: 1 },
     ]);
+  });
+  it('keeps a task that ends at midnight in its own day', () => {
+    const late = timed(22, 0, 120);
+    const { blocks, bars } = spread([late], today, addDays(today, 1));
+    expect(bars).toEqual([]);
+    expect(blocks).toMatchObject([{ day: today, from: 1320, to: 1440 }]);
+    expect(touches(late, addDays(today, 1), addDays(today, 1))).toBe(false);
+    expect(spread([timed(22, 0, 180)], today, today).bars).toMatchObject([{ to: addDays(today, 1) }]);
   });
   it('shows repeats as ghosts and finished tasks once', () => {
     const rule = { repeat_rule: 'FREQ=DAILY;INTERVAL=1' };

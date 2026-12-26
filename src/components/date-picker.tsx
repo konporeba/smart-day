@@ -1,566 +1,394 @@
-import { Bell, CalendarDays, ChevronLeft, ChevronRight, Repeat, Sun, Sunrise, X } from 'lucide-react';
-import { useState } from 'react';
+import { AlarmClock, CalendarSync, ChevronRight, Clock, Repeat, Sun, Sunrise, X } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useData } from '@/data';
+import { addDays, daysBetween, fromDay, hasDuration } from '@/lib/dates';
 import {
-  addDays,
-  allDayIso,
-  dayKey,
-  dayLabel,
-  dueDay,
-  fromDay,
-  fromLocal,
-  isoWeek,
-  startDay,
-  startOfWeek,
-  time,
-  toLocal,
-  weekday,
-} from '@/lib/dates';
-import { describeReminder, describeRule, reminderText, ruleParts, ruleText } from '@/lib/recurrence';
+  describeEnd,
+  describeReminder,
+  describeRule,
+  ruleParts,
+  splitEnd,
+  usualRule,
+} from '@/lib/recurrence';
 import type { Task } from '@/lib/types';
-import { Modal, Seg } from '@/ui';
+import {
+  beginAt,
+  datesOf,
+  dayLoad,
+  endAt,
+  endOn,
+  freeSlot,
+  lengthOf,
+  moveSpan,
+  type Span,
+  spanOf,
+} from '@/lib/when';
+import { at, beside, type Point, Popover, Seg, Switch, useMedia } from '@/ui';
+import { EndMenu, ReminderMenu, RepeatMenu } from './date-menus';
+import { DayPlan } from './day-plan';
+import { MonthGrid } from './month-grid';
+import { TimeField } from './time-field';
 
 export type When = Pick<
   Task,
   'start_at' | 'due_at' | 'all_day' | 'floating' | 'reminders' | 'repeat_rule' | 'repeat_from'
 >;
-const CODES = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
-const monthStart = (day: string) => `${day.slice(0, 7)}-01`;
-const shiftMonth = (day: string, n: number) => {
-  const d = fromDay(monthStart(day));
-  d.setMonth(d.getMonth() + n);
-  return dayKey(d);
-};
+/** Only the dates of what may be a whole task: saving any more would undo changes made elsewhere meanwhile. */
+const datesIn = (t: When): When => ({
+  start_at: t.start_at,
+  due_at: t.due_at,
+  all_day: t.all_day,
+  floating: t.floating,
+  reminders: t.reminders,
+  repeat_rule: t.repeat_rule,
+  repeat_from: t.repeat_from,
+});
+/** A calendar page that says +7. */
+const WeekAhead = ({ size = 18 }: { size?: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden
+  >
+    <rect x="3" y="4" width="18" height="18" rx="2" />
+    <path d="M3 9h18M8 2v4M16 2v4M6.5 15.5h4M8.5 13.5v4M13.5 13h4l-2.3 5.5" />
+  </svg>
+);
+/** The days picked most, each with its own icon. */
+export const quickDays = (today: string): [name: string, day: string, icon: ReactNode][] => [
+  ['Today', today, <Sun size={19} key="i" />],
+  ['Tomorrow', addDays(today, 1), <Sunrise size={19} key="i" />],
+  ['In a week', addDays(today, 7), <WeekAhead size={19} key="i" />],
+];
+const NONE: string[] = [];
+const FIELDS = 316;
+const PLAN = 292;
 
-export function MonthGrid({
-  from,
-  to,
-  onPick,
-  marks,
-}: {
-  from: string | null;
-  to?: string | null;
-  onPick: (day: string) => void;
-  marks?: Set<string>;
-}) {
-  const { today, prefs } = useData();
-  const [month, setMonth] = useState(monthStart(from ?? today));
-  const first = startOfWeek(month, prefs.weekStart);
-  return (
-    <div>
-      <div className="row" style={{ marginBottom: 6 }}>
-        <h2 className="grow">
-          {fromDay(month).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}
-        </h2>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Previous month"
-          onClick={() => setMonth(shiftMonth(month, -1))}
-        >
-          <ChevronLeft size={18} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Next month"
-          onClick={() => setMonth(shiftMonth(month, 1))}
-        >
-          <ChevronRight size={18} />
-        </button>
-      </div>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: `${prefs.weekNumbers ? '26px ' : ''}repeat(7, 1fr)`,
-          gap: 2,
-          textAlign: 'center',
-        }}
-      >
-        {prefs.weekNumbers && <span />}
-        {Array.from({ length: 7 }, (_, i) => (
-          <span key={i} className="muted small">
-            {fromDay(addDays(first, i)).toLocaleDateString('en-GB', { weekday: 'narrow' })}
-          </span>
-        ))}
-        {Array.from({ length: 6 }, (_, w) => addDays(first, w * 7)).flatMap((week) => [
-          ...(prefs.weekNumbers
-            ? [
-                <span key={`w${week}`} className="muted" style={{ fontSize: '.7rem', alignSelf: 'center' }}>
-                  {isoWeek(addDays(week, 3))}
-                </span>,
-              ]
-            : []),
-          ...Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((day) => {
-            const edge = day === from || day === to;
-            const inside = from && to && day > from && day < to;
-            return (
-              <button
-                type="button"
-                key={day}
-                aria-label={fromDay(day).toDateString()}
-                aria-pressed={edge}
-                onClick={() => onPick(day)}
-                style={{
-                  height: 36,
-                  borderRadius: 10,
-                  background: edge ? 'var(--brand)' : inside ? 'var(--tint)' : undefined,
-                  color: edge
-                    ? 'var(--brand-ink)'
-                    : day.slice(0, 7) !== month.slice(0, 7)
-                      ? 'var(--faint)'
-                      : undefined,
-                  fontWeight: day === today ? 800 : 500,
-                  boxShadow: day === today && !edge ? 'inset 0 -2px var(--sun)' : undefined,
-                }}
-              >
-                {Number(day.slice(8))}
-                {marks?.has(day) && (
-                  <span
-                    style={{
-                      display: 'block',
-                      width: 4,
-                      height: 4,
-                      borderRadius: 9,
-                      background: 'var(--sun)',
-                      margin: '-3px auto 0',
-                    }}
-                  />
-                )}
-              </button>
-            );
-          }),
-        ])}
-      </div>
-    </div>
-  );
-}
-
+/** Sets when a task happens: a date, or a duration planned against the rest of the day. */
 export function DatePicker({
+  point,
   value,
+  title = '',
+  skip = NONE,
   onSave,
   onClose,
 }: {
+  point: Point;
   value: When;
+  /** Shown on its block in the day plan. */
+  title?: string;
+  /** The tasks being changed, left out of the day plan. */
+  skip?: string[];
   onSave: (w: When) => void;
   onClose: () => void;
 }) {
-  const { today, prefs } = useData();
-  const [w, setW] = useState<When>(value);
-  const [span, setSpan] = useState(startDay(value) !== dueDay(value));
-  const [ending, setEnding] = useState(false);
-  const [custom, setCustom] = useState(false);
-  const a = startDay(w);
-  const b = dueDay(w);
-  const clock = (iso: string | null) => (iso && !w.all_day ? time(toLocal(iso, w)) : '');
-  const build = (sd: string, ed: string, st: string, et: string, base: When = w): When => {
-    const allDay = !st;
-    const mk = (day: string, hm: string) => {
-      if (allDay) return allDayIso(day);
-      const d = fromDay(day);
-      const [h, m] = hm.split(':').map(Number);
-      d.setHours(h!, m!);
-      return fromLocal(d, { all_day: false, floating: base.floating });
-    };
-    const start_at = mk(sd, st);
-    let due_at = mk(ed < sd ? sd : ed, et || st);
-    if (due_at < start_at) due_at = start_at;
-    const flipped = allDay !== base.all_day || !base.start_at;
+  const { today, now, prefs, tasks } = useData();
+  const phone = useMedia('(max-width: 760px)');
+  const [w, setW] = useState<When>(() => datesIn(value));
+  const [tab, setTab] = useState<'date' | 'span'>(hasDuration(value) ? 'span' : 'date');
+  const [open, setOpen] = useState<{
+    kind: 'from' | 'to' | 'reminder' | 'repeat' | 'ends';
+    point: Point;
+  } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  /** What the other tab held, and what this one began with. */
+  const other = useRef<{ was: When; now: When } | null>(null);
+  /** The times to go back to when All day is turned off again. */
+  const clock = useRef<Span['clock']>(null);
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    return () => from?.focus?.();
+  }, []);
+
+  const s: Span = spanOf(w) ?? { from: today, to: today, clock: null };
+  const usual = prefs.defaultMinutes || 30;
+  const dated = (next: Span): When => {
+    const allDay = !next.clock;
     return {
-      ...base,
-      start_at,
-      due_at,
-      all_day: allDay,
-      reminders: flipped ? (allDay ? prefs.allDayReminders : prefs.timedReminders) : base.reminders,
+      ...w,
+      ...datesOf(next, w.floating),
+      ...((allDay !== w.all_day || !w.start_at) && {
+        reminders: allDay ? prefs.allDayReminders : prefs.timedReminders,
+      }),
     };
   };
-  const pick = (day: string) => {
-    if (span && ending && a && day >= a) {
-      setW(build(a, day, clock(w.start_at), clock(w.due_at)));
-      setEnding(false);
-    } else {
-      setW(build(day, span ? (b && b > day ? b : day) : day, clock(w.start_at), clock(w.due_at)));
-      setEnding(span);
-    }
+  const put = (next: Span) => setW(dated(next));
+  /** A free time on a day: from now on today, from nine on other days. */
+  const free = (day: string) => {
+    const n = new Date(now);
+    const soon = Math.min(1410, Math.ceil((n.getHours() * 60 + n.getMinutes()) / 30) * 30);
+    return freeSlot(dayLoad(tasks, day, skip).blocks, usual, day === today ? soon : 540);
   };
-  const day = a ?? today;
-  const dd = fromDay(day);
-  const wd = weekday(day);
-  const nth = Math.ceil(dd.getDate() / 7);
-  const repeats: [string, string | null][] = [
-    ['Never', null],
-    ['Every day', 'FREQ=DAILY;INTERVAL=1'],
-    [
-      `Every week on ${dd.toLocaleDateString('en-GB', { weekday: 'long' })}`,
-      `FREQ=WEEKLY;INTERVAL=1;BYDAY=${CODES[wd]}`,
-    ],
-    ['Every weekday', 'FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR'],
-    [`Every month on day ${dd.getDate()}`, `FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=${dd.getDate()}`],
-    [
-      `Every month on ${dd.toLocaleDateString('en-GB', { weekday: 'long' })} no. ${nth}`,
-      `FREQ=MONTHLY;INTERVAL=1;BYDAY=${nth > 4 ? -1 : nth}${CODES[wd]}`,
-    ],
-    ['Every year', `FREQ=YEARLY;INTERVAL=1;BYMONTH=${dd.getMonth() + 1};BYMONTHDAY=${dd.getDate()}`],
-  ];
-  const timed = [0, -5, -15, -30, -60, -1440];
-  const allDay = [540, -900, -2340, -9540];
-  const options = [...new Set([...(w.all_day ? allDay : timed).map(reminderText), ...w.reminders])];
-  return (
-    <Modal title="When" onClose={onClose}>
-      <div className="stack">
-        <div className="row wrap">
-          {(
-            [
-              ['Today', today, <Sun size={16} key="i" />],
-              ['Tomorrow', addDays(today, 1), <Sunrise size={16} key="i" />],
-              ['Next Monday', addDays(today, 7 - weekday(today)), <CalendarDays size={16} key="i" />],
-            ] as const
-          ).map(([name, d, icon]) => (
-            <button
-              key={name}
-              className={`btn small${a === d && a === b ? ' main' : ''}`}
-              onClick={() => setW(build(d, d, clock(w.start_at), clock(w.due_at)))}
-            >
-              {icon}
-              {name}
-            </button>
-          ))}
-          <span className="grow" />
-          <label className="row small">
-            <input
-              type="checkbox"
-              checked={span}
-              onChange={(e) => {
-                setSpan(e.target.checked);
-                setEnding(e.target.checked && !!a);
-                if (!e.target.checked && a) setW(build(a, a, clock(w.start_at), clock(w.due_at)));
-              }}
-            />
-            Several days
-          </label>
-        </div>
-        <MonthGrid from={a} to={b} onPick={pick} />
-        {span && (
-          <p className="small muted">
-            {ending ? 'Now pick the last day.' : a && `${dayLabel(a, today)} to ${dayLabel(b!, today)}`}
-          </p>
-        )}
-        <div className="row wrap">
-          <label className="row small">
-            From
-            <input
-              className="field"
-              style={{ width: 118 }}
-              type="time"
-              value={clock(w.start_at)}
-              onChange={(e) => {
-                const st = e.target.value;
-                const d = fromDay(a ?? today);
-                const [h, m] = st.split(':').map(Number);
-                d.setHours(
-                  h ?? 0,
-                  (m ?? 0) +
-                    (w.all_day
-                      ? prefs.defaultMinutes
-                      : Math.max(
-                          0,
-                          (Date.parse(w.due_at ?? '') - Date.parse(w.start_at ?? '')) / 60000 || 0,
-                        )),
-                );
-                setW(build(a ?? today, st && !span ? dayKey(d) : (b ?? today), st, st ? time(d) : ''));
-              }}
-            />
-          </label>
-          <label className="row small">
-            to
-            <input
-              className="field"
-              style={{ width: 118 }}
-              type="time"
-              disabled={w.all_day}
-              value={clock(w.due_at)}
-              onChange={(e) =>
-                a && e.target.value && setW(build(a, b! > a ? b! : a, clock(w.start_at), e.target.value))
-              }
-            />
-          </label>
-          {!w.all_day && (
-            <>
-              <button
-                className="icon-btn"
-                aria-label="Remove time"
-                onClick={() => a && setW(build(a, b!, '', ''))}
-              >
-                <X size={16} />
-              </button>
-              <label className="row small">
-                <input
-                  type="checkbox"
-                  checked={w.floating}
-                  onChange={(e) => {
-                    const next = { ...w, floating: e.target.checked };
-                    setW({
-                      ...next,
-                      start_at: fromLocal(toLocal(w.start_at!, w), next),
-                      due_at: fromLocal(toLocal(w.due_at!, w), next),
-                    });
-                  }}
-                />
-                Same clock time everywhere
-              </label>
-            </>
-          )}
-        </div>
-        <div className="row wrap">
-          <Bell size={16} />
-          {options.map((r) => (
-            <button
-              key={r}
-              className={`chip${w.reminders.includes(r) ? ' on' : ''}`}
-              aria-pressed={w.reminders.includes(r)}
-              disabled={!a}
-              onClick={() =>
-                setW({
-                  ...w,
-                  reminders: w.reminders.includes(r)
-                    ? w.reminders.filter((x) => x !== r)
-                    : [...w.reminders, r].slice(0, 5),
-                })
-              }
-            >
-              {describeReminder(r, w.all_day)}
-            </button>
-          ))}
-          {!w.all_day && (
-            <input
-              className="field small"
-              style={{ width: 128 }}
-              type="number"
-              min={1}
-              placeholder="min before"
-              aria-label="Custom reminder, minutes before"
-              onKeyDown={(e) => {
-                const n = Number(e.currentTarget.value);
-                if (e.key === 'Enter' && n > 0) {
-                  setW({ ...w, reminders: [...new Set([...w.reminders, reminderText(-n)])].slice(0, 5) });
-                  e.currentTarget.value = '';
-                }
-              }}
-            />
-          )}
-        </div>
-        <div className="row wrap">
-          <Repeat size={16} />
-          <select
-            className="field grow"
-            aria-label="Repeat"
-            disabled={!a}
-            value={
-              custom
-                ? 'custom'
-                : repeats.some(([, r]) => r === w.repeat_rule)
-                  ? (w.repeat_rule ?? '')
-                  : 'custom'
-            }
-            onChange={(e) => {
-              const v = e.target.value;
-              setCustom(v === 'custom');
-              if (v !== 'custom') setW({ ...w, repeat_rule: v || null });
-              else if (!w.repeat_rule) setW({ ...w, repeat_rule: 'FREQ=WEEKLY;INTERVAL=1' });
-            }}
-          >
-            {repeats.map(([name, r]) => (
-              <option key={name} value={r ?? ''}>
-                {name}
-              </option>
-            ))}
-            <option value="custom">
-              {w.repeat_rule && !repeats.some(([, r]) => r === w.repeat_rule)
-                ? describeRule(w.repeat_rule)
-                : 'Custom…'}
-            </option>
-          </select>
-        </div>
-        {w.repeat_rule && (custom || !repeats.some(([, r]) => r === w.repeat_rule)) && (
-          <CustomRepeat rule={w.repeat_rule} onChange={(repeat_rule) => setW({ ...w, repeat_rule })} />
-        )}
-        {w.repeat_rule && (
-          <Seg
-            label="Repeat from"
-            value={w.repeat_from}
-            options={[
-              ['due', 'From the due date'],
-              ['completion', 'From the day it is done'],
-            ]}
-            onChange={(repeat_from) => setW({ ...w, repeat_from })}
-          />
-        )}
-        <div className="row">
-          <button
-            className="btn bad"
-            onClick={() => {
-              onSave({ ...w, start_at: null, due_at: null, all_day: true, reminders: [], repeat_rule: null });
-              onClose();
-            }}
-          >
-            Clear
-          </button>
-          <span className="grow" />
-          <button
-            className="btn main"
-            onClick={() => {
-              onSave(w);
-              onClose();
-            }}
-          >
-            Save
-          </button>
-        </div>
-      </div>
-    </Modal>
+  const swap = (next: typeof tab) => {
+    if (next === tab) return;
+    setOpen(null);
+    const before = other.current;
+    let to = w;
+    // Only looking at the other tab changes nothing.
+    if (before?.now === w) to = before.was;
+    else if (next === 'date') {
+      if (w.start_at) to = dated({ from: s.from, to: s.from, clock: s.clock && [s.clock[0], s.clock[0]] });
+    } else {
+      const old = before && spanOf(before.was);
+      if (old && !old.clock && !s.clock) to = dated(moveSpan(old, s.from));
+      else
+        to = dated(
+          beginAt(s.from, s.clock ? s.clock[0] : free(s.from), (old?.clock && lengthOf(old)) || usual),
+        );
+    }
+    other.current = { was: w, now: to };
+    setW(to);
+    setTab(next);
+  };
+  const allDay = (on: boolean) => {
+    if (on) {
+      clock.current = s.clock;
+      put({ ...s, clock: null });
+      return;
+    }
+    const [a, b] = clock.current ?? [free(s.from), null];
+    const end = b ?? Math.min(1439, a + usual);
+    // Times past midnight were chosen for two days; on one day they would run backwards.
+    put(s.from === s.to && end < a ? beginAt(s.from, a, usual) : { ...s, clock: [a, end] });
+  };
+  /** A reminder or a repeat needs a date to count from. */
+  const base = () => (w.start_at ? w : dated(s));
+  const show =
+    (kind: NonNullable<typeof open>['kind'], where = beside) =>
+    (e: { currentTarget: Element }) =>
+      setOpen(open?.kind === kind ? null : { kind, point: where(e) });
+  const close = () => setOpen(null);
+  const save = (next: When) => {
+    onSave(next);
+    onClose();
+  };
+
+  const planned = tab === 'span' && !!s.clock;
+  const beforeFields = point.x + FIELDS + PLAN > innerWidth - 8 && point.x - PLAN >= 8;
+  const plan = planned && (
+    <DayPlan span={{ ...s, clock: s.clock! }} title={title || 'This task'} skip={skip} onChange={put} />
   );
-}
-function CustomRepeat({ rule, onChange }: { rule: string; onChange: (r: string) => void }) {
-  const p = ruleParts(rule);
-  if (p.BYDATE)
-    return (
-      <p className="small muted">
-        Repeats on chosen dates:{' '}
-        {p.BYDATE.split(',')
-          .map((d) => `${d.slice(6)}.${d.slice(4, 6)}.${d.slice(0, 4)}`)
-          .join(', ')}
-      </p>
-    );
-  const set = (next: Record<string, string | undefined>) =>
-    onChange(
-      ruleText(
-        Object.fromEntries(Object.entries({ ...p, ...next }).filter(([, v]) => v)) as Record<string, string>,
-      ),
-    );
-  const days = p.BYDAY?.split(',') ?? [];
-  const end = p.UNTIL ? 'until' : p.COUNT ? 'count' : 'never';
+  const rule = w.repeat_rule;
+  const ruleName =
+    rule &&
+    ((w.repeat_from === 'due' && usualRule(rule, s.from)?.[0]) ||
+      `${describeRule(splitEnd(rule).rule)}${w.repeat_from === 'completion' ? ', from the day it is done' : ''}`);
+  const line = (
+    kind: 'reminder' | 'repeat' | 'ends',
+    icon: ReactNode,
+    name: string,
+    text: string | null,
+    plain?: boolean,
+  ) => (
+    <button
+      type="button"
+      className={`item${text && !plain ? ' set' : ''}${open?.kind === kind ? ' shown' : ''}`}
+      aria-haspopup="menu"
+      aria-expanded={open?.kind === kind}
+      aria-label={`${name}: ${text ?? 'none'}`}
+      title={text ?? undefined}
+      onClick={show(kind, phone ? at : beside)}
+    >
+      {icon}
+      <span className={`grow clip${text ? '' : ' muted'}`}>{text ?? name}</span>
+      <ChevronRight size={16} />
+    </button>
+  );
+  const dayField = (kind: 'from' | 'to', day: string, name: string) => (
+    <button
+      type="button"
+      className={`field date${open?.kind === kind ? ' shown' : ''}`}
+      aria-haspopup="dialog"
+      aria-expanded={open?.kind === kind}
+      aria-label={`${name}: ${fromDay(day).toDateString()}`}
+      onClick={show(kind, at)}
+    >
+      {fromDay(day).toLocaleDateString('en-GB')}
+    </button>
+  );
   return (
-    <div className="stack" style={{ background: 'var(--sunk)', padding: 12, borderRadius: 12 }}>
-      <div className="row">
-        Every
-        <input
-          className="field"
-          style={{ width: 74 }}
-          type="number"
-          min={1}
-          max={365}
-          aria-label="Interval"
-          value={p.INTERVAL ?? 1}
-          onChange={(e) => set({ INTERVAL: String(Math.max(1, Number(e.target.value) || 1)) })}
-        />
-        <select
-          className="field"
-          aria-label="Unit"
-          value={p.FREQ}
-          onChange={(e) => onChange(ruleText({ FREQ: e.target.value, INTERVAL: p.INTERVAL ?? '1' }))}
+    <>
+      <Popover
+        point={planned && !phone && beforeFields ? { ...point, x: point.x - PLAN } : point}
+        onClose={onClose}
+      >
+        <div
+          ref={box}
+          tabIndex={-1}
+          role="dialog"
+          aria-label="When"
+          className={`when${planned && !phone ? ' wide' : ''}`}
+          style={{ ['--fields' as string]: `${FIELDS}px`, ['--plan' as string]: `${PLAN}px` }}
+          // Anything but the rows that open a menu closes the open one.
+          onMouseDown={(e) => !(e.target as Element).closest('[aria-haspopup]') && close()}
+          onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && save(w)}
         >
-          <option value="DAILY">days</option>
-          <option value="WEEKLY">weeks</option>
-          <option value="MONTHLY">months</option>
-          <option value="YEARLY">years</option>
-        </select>
-      </div>
-      {p.FREQ === 'WEEKLY' && (
-        <div className="row wrap">
-          {CODES.map((c, i) => (
-            <button
-              key={c}
-              className={`chip${days.includes(c) ? ' on' : ''}`}
-              aria-pressed={days.includes(c)}
-              onClick={() =>
-                set({
-                  BYDAY:
-                    CODES.filter((x) => (x === c ? !days.includes(c) : days.includes(x))).join() || undefined,
-                })
-              }
-            >
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}
-            </button>
-          ))}
-        </div>
-      )}
-      {p.FREQ === 'MONTHLY' && (
-        <select
-          className="field"
-          aria-label="Day of the month"
-          value={p.TT_WORKDAY ? `w${p.TT_WORKDAY}` : (p.BYMONTHDAY ?? '')}
-          onChange={(e) => {
-            const v = e.target.value;
-            set({
-              BYDAY: undefined,
-              BYMONTHDAY: v.startsWith('w') ? undefined : v || undefined,
-              TT_WORKDAY: v.startsWith('w') ? v.slice(1) : undefined,
-            });
-          }}
-        >
-          <option value="">Same day as the date</option>
-          {Array.from({ length: 31 }, (_, i) => (
-            <option key={i} value={i + 1}>
-              Day {i + 1}
-            </option>
-          ))}
-          <option value="-1">Last day</option>
-          <option value="w1">First workday</option>
-          <option value="w-1">Last workday</option>
-        </select>
-      )}
-      <label className="row small">
-        <input
-          type="checkbox"
-          checked={!!p.TT_SKIP?.includes('WEEKEND')}
-          onChange={(e) => set({ TT_SKIP: e.target.checked ? 'WEEKEND' : undefined })}
-        />
-        Skip weekends
-      </label>
-      <div className="row wrap">
-        Ends
-        <select
-          className="field"
-          style={{ width: 130 }}
-          aria-label="Ends"
-          value={end}
-          onChange={(e) =>
-            set({
-              UNTIL:
-                e.target.value === 'until' ? addDays(dayKey(new Date()), 90).replaceAll('-', '') : undefined,
-              COUNT: e.target.value === 'count' ? '10' : undefined,
-            })
-          }
-        >
-          <option value="never">never</option>
-          <option value="until">on a date</option>
-          <option value="count">after</option>
-        </select>
-        {end === 'until' && (
-          <input
-            className="field"
-            style={{ width: 150 }}
-            type="date"
-            aria-label="End date"
-            value={`${p.UNTIL!.slice(0, 4)}-${p.UNTIL!.slice(4, 6)}-${p.UNTIL!.slice(6, 8)}`}
-            onChange={(e) => e.target.value && set({ UNTIL: e.target.value.replaceAll('-', '') })}
-          />
-        )}
-        {end === 'count' && (
-          <>
-            <input
-              className="field"
-              style={{ width: 74 }}
-              type="number"
-              min={1}
-              aria-label="Times"
-              value={p.COUNT}
-              onChange={(e) => set({ COUNT: String(Math.max(1, Number(e.target.value) || 1)) })}
+          {!phone && beforeFields && plan}
+          <div className="fields">
+            <Seg
+              fill
+              label="Kind of date"
+              value={tab}
+              onChange={swap}
+              options={[
+                ['date', 'Date'],
+                ['span', 'Duration'],
+              ]}
             />
-            times
-          </>
-        )}
-      </div>
-    </div>
+            {tab === 'date' ? (
+              <>
+                <div className="quick-days">
+                  {quickDays(today).map(([name, day, icon]) => {
+                    const on = !!w.start_at && s.from === day;
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        className={`icon-btn${on ? ' on' : ''}`}
+                        aria-label={name}
+                        aria-pressed={on}
+                        title={name}
+                        onClick={() => put(moveSpan(s, day))}
+                      >
+                        {icon}
+                      </button>
+                    );
+                  })}
+                </div>
+                <MonthGrid from={w.start_at ? s.from : null} onPick={(day) => put(moveSpan(s, day))} />
+              </>
+            ) : (
+              <div className="ends">
+                <span>Start</span>
+                {dayField('from', s.from, 'Start date')}
+                {s.clock && (
+                  <TimeField
+                    label="Start time"
+                    value={s.clock[0]}
+                    onChange={(m) => put(beginAt(s.from, m, lengthOf(s)))}
+                  />
+                )}
+                <span>End</span>
+                {dayField('to', s.to, 'End date')}
+                {s.clock && (
+                  <TimeField
+                    label="End time"
+                    value={s.clock[1]}
+                    after={daysBetween(s.from, s.to) < 2 && lengthOf(s) < 1440 ? s.clock[0] : undefined}
+                    onChange={(m) => put(endAt(s, m))}
+                  />
+                )}
+                <span className="wide-label">All day</span>
+                <Switch label="All day" on={!s.clock} onChange={allDay} />
+              </div>
+            )}
+            {phone && plan}
+            <div className="lines">
+              {tab === 'date' && (
+                <div className={`item flat${s.clock ? ' set' : ''}`}>
+                  <Clock size={17} />
+                  <span className={`grow${s.clock ? '' : ' muted'}`}>Time</span>
+                  {s.clock && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Remove time"
+                      onClick={() => put({ ...s, clock: null })}
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
+                  <TimeField
+                    label="Time"
+                    value={s.clock?.[0] ?? null}
+                    onChange={(m) => put({ ...s, clock: [m, m] })}
+                  />
+                </div>
+              )}
+              {line(
+                'reminder',
+                <AlarmClock size={17} />,
+                'Reminder',
+                w.reminders.map((r) => describeReminder(r, w.all_day)).join(', ') || null,
+              )}
+              {line('repeat', <Repeat size={17} />, 'Repeat', ruleName)}
+              {rule &&
+                !ruleParts(rule).BYDATE &&
+                line('ends', <CalendarSync size={17} />, 'Ends', describeEnd(rule), true)}
+            </div>
+            <footer>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  save({
+                    ...w,
+                    start_at: null,
+                    due_at: null,
+                    all_day: true,
+                    reminders: [],
+                    repeat_rule: null,
+                  })
+                }
+              >
+                Clear
+              </button>
+              <button type="button" className="btn main" onClick={() => save(w)}>
+                OK
+              </button>
+            </footer>
+          </div>
+          {!phone && !beforeFields && plan}
+        </div>
+      </Popover>
+      {(open?.kind === 'from' || open?.kind === 'to') && (
+        <Popover point={open.point} onClose={close}>
+          <div className="fly own">
+            <MonthGrid
+              from={open.kind === 'from' ? s.from : s.to}
+              onPick={(day) => {
+                put(open.kind === 'from' ? moveSpan(s, day) : endOn(s, day, usual));
+                close();
+              }}
+            />
+          </div>
+        </Popover>
+      )}
+      {open?.kind === 'reminder' && (
+        <ReminderMenu
+          point={open.point}
+          value={w.reminders}
+          allDay={w.all_day}
+          onClose={close}
+          onChange={(reminders) => setW({ ...base(), reminders })}
+        />
+      )}
+      {open?.kind === 'repeat' && (
+        <RepeatMenu
+          point={open.point}
+          rule={rule}
+          from={w.repeat_from}
+          day={s.from}
+          onClose={close}
+          onChange={(repeat_rule, repeat_from) => setW({ ...base(), repeat_rule, repeat_from })}
+        />
+      )}
+      {open?.kind === 'ends' && rule && (
+        <EndMenu
+          point={open.point}
+          rule={rule}
+          day={s.from}
+          onClose={close}
+          onChange={(repeat_rule) => setW({ ...w, repeat_rule })}
+        />
+      )}
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import type { Data } from '@/data';
-import { addDays, dueDay, startDay } from '@/lib/dates';
+import { addDays, lastDay, startDay } from '@/lib/dates';
 import type { Task } from '@/lib/types';
 
 /** Whether an open task belongs in the list named by the address, e.g. today, list-<id>, tag-<id>. */
@@ -13,7 +13,7 @@ export function inScope(t: Task, scope: string, d: Pick<Data, 'today' | 'look' |
   if (d.look.lists.get(t.list_id ?? '')?.hidden_from_smart) return false;
   if (scope === 'all') return true;
   const a = startDay(t);
-  const b = dueDay(t);
+  const b = lastDay(t);
   if (!a || !b) return false;
   if (scope === 'today') return a <= d.today && (t.kind !== 'note' || b >= d.today);
   if (scope === 'tomorrow') {

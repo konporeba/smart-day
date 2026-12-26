@@ -1,4 +1,4 @@
-import { addDays, dayLabel, dueDay, isOverdue, startDay, touches } from './dates';
+import { addDays, dayLabel, lastDay, isOverdue, startDay, touches } from './dates';
 import { displayName } from './list-icons';
 import type { TaskRule, List, Priority, Section, Tag, Task } from './types';
 
@@ -165,7 +165,7 @@ export function groupTasks(
     const place = (t: Task): [string, string, Partial<Group>] => {
       if (t.kind === 'note' && !t.due_at) return ['9note', 'Notes', {}];
       if (!t.due_at) return ['8none', 'No date', {}];
-      const due = dueDay(t)!;
+      const due = lastDay(t)!;
       if (due < today) return ['0late', 'Overdue', { tone: 'late' }];
       const day = startDay(t)! < today ? today : startDay(t)!;
       if (day > addDays(today, 6)) return ['7later', 'Later', {}];

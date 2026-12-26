@@ -1,4 +1,4 @@
-import { addDays, dayKey, dueDay, fromDay, hasDuration, startDay, toLocal } from './dates';
+import { addDays, dayKey, daysBetween, fromDay, hasDuration, lastDay, startDay, toLocal } from './dates';
 import { daysWithin } from './recurrence';
 import type { Task } from './types';
 
@@ -13,7 +13,7 @@ export function spread(tasks: Task[], from: string, to: string): { blocks: Block
   for (const t of tasks) {
     if (!t.start_at || !t.due_at) continue;
     const a = startDay(t)!;
-    const length = Math.round((Date.parse(`${dueDay(t)}T00:00Z`) - Date.parse(`${a}T00:00Z`)) / 86_400_000);
+    const length = daysBetween(a, lastDay(t)!);
     const starts: [string, boolean][] = [[a, false]];
     if (t.repeat_rule && t.status === 0)
       for (const d of daysWithin(t.repeat_rule, a, addDays(from, -length), to, 100)) starts.push([d, true]);
@@ -24,7 +24,8 @@ export function spread(tasks: Task[], from: string, to: string): { blocks: Block
       if (t.all_day || length > 0) bars.push({ key, task: t, from: day, to: last, ghost });
       else {
         const s = minutes(toLocal(t.start_at, t));
-        const e = hasDuration(t) ? minutes(toLocal(t.due_at, t)) : s;
+        // Within one day, an end at 0 is the midnight that closes it.
+        const e = hasDuration(t) ? minutes(toLocal(t.due_at, t)) || 1440 : s;
         blocks.push({ key, task: t, day, from: s, to: Math.max(e, s + 20), ghost });
       }
     }
@@ -74,4 +75,9 @@ export const atMinute = (day: string, m: number) => {
   d.setHours(0, m);
   return d;
 };
+/** A task's block: its list's colour as the paper, its priority as the left edge. */
+export const tint = (t: Task, lists: Map<string, { color: string | null }>) => ({
+  background: `color-mix(in srgb, ${lists.get(t.list_id ?? '')?.color ?? 'var(--brand)'} 26%, var(--card))`,
+  borderLeft: `4px solid var(--p${t.priority})`,
+});
 export const dayOfDate = dayKey;
