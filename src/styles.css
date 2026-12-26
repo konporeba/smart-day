@@ -3585,6 +3585,206 @@ kbd {
   background: var(--card);
 }
 
+/* Meetings from a picture of the work calendar: the picture on the left, what was found on the right. */
+@media (max-width: 1240px) {
+  .from-outlook span {
+    display: none;
+  }
+}
+.modal:has(.outlook) {
+  width: min(1080px, 100%);
+  display: flex;
+  flex-direction: column;
+}
+.outlook-start {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 34px 24px;
+  border: 2px dashed var(--line);
+  border-radius: 18px;
+  text-align: center;
+  color: var(--soft);
+}
+.outlook-start b {
+  color: var(--ink);
+  font-size: 1.05rem;
+}
+.outlook-start p {
+  max-width: 52ch;
+  margin-bottom: 10px;
+}
+.outlook {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.outlook > section {
+  overflow-y: auto;
+  min-height: 240px;
+  /* Room for the pins at the edge, and for the focus ring. */
+  padding: 9px 9px 9px 3px;
+}
+.outlook figure {
+  margin: 0 0 12px;
+}
+.outlook figure a {
+  position: relative;
+  display: block;
+}
+.outlook img {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.outlook .busy img {
+  opacity: 0.55;
+}
+.outlook figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--late-soft);
+  font-size: 0.9rem;
+}
+.outlook .pin {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 99px;
+  background: var(--soft);
+  color: var(--card);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.outlook .pin[data-on] {
+  background: var(--brand);
+}
+.outlook figure .pin {
+  position: absolute;
+  translate: -85% -15%;
+  box-shadow: 0 0 0 2px var(--card);
+  transition: scale 0.14s;
+}
+.outlook figure .pin[data-lit] {
+  scale: 1.45;
+}
+.ask.found {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+/* A larger place to press than the box itself. */
+.found > .box {
+  flex: none;
+  display: flex;
+  margin: -12px;
+  padding: 14px 12px 14px 8px;
+  cursor: pointer;
+}
+.found > .pin {
+  margin-top: 2px;
+}
+.found > .icon-btn {
+  margin: -5px -4px;
+}
+.found b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.found .note {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--soft);
+}
+.found:is([data-state='new'], [data-state='moved']) .note {
+  color: var(--brand);
+}
+.found[data-doubt] .note {
+  color: var(--sun);
+}
+.found .when {
+  gap: 6px;
+  margin: 7px 0;
+}
+.found .when > * {
+  margin-inline: 0;
+}
+.found .when .field.time {
+  width: 76px;
+}
+.reading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px;
+}
+.reading i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2.5px solid var(--line);
+  border-top-color: var(--brand);
+  border-radius: 99px;
+  animation: turn 0.9s linear infinite;
+}
+@keyframes turn {
+  to {
+    rotate: 360deg;
+  }
+}
+.outlook-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.outlook-foot p {
+  flex-basis: 260px;
+}
+@media (max-width: 760px) {
+  .outlook {
+    display: block;
+  }
+  .modal:has(.outlook) {
+    display: block;
+    /* What gets the focus stays clear of the bar at the bottom. */
+    scroll-padding-bottom: 130px;
+  }
+  .outlook > section {
+    overflow: visible;
+    min-height: 0;
+    padding: 4px 0;
+  }
+  .outlook-foot {
+    position: sticky;
+    bottom: calc(-20px - env(safe-area-inset-bottom));
+    margin: 10px -20px -20px;
+    padding: 10px 20px calc(14px + env(safe-area-inset-bottom));
+    background: var(--card);
+    border-top: 1px solid var(--line);
+  }
+  .outlook-foot p {
+    flex-basis: 100%;
+  }
+  .outlook-foot .btn.main {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
 hr {
   border: 0;
   border-top: 1px solid var(--line);

@@ -12,6 +12,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 - **Calendar:** day, 3 days, week, month, year and agenda. Drag to move or resize. Click a free time to write a new task right there, or a task to open it in a card beside it.
 - **Planning a time:** a task's date opens right below it. Under Duration, the rest of that day is shown beside the fields: drag the task to a free time, or pull its ends to change the length.
 - **Plan:** a proposal for tomorrow, 3 days or 7 days. It goes through what is overdue, missed, overlapping or too much, suggests an answer to each, gives the other tasks a time, and shows the days as they would become, with how full work and private time are in percent. Work stays in work hours and private tasks outside them. Meetings and repeating tasks are never moved. Nothing changes before "Apply", and one Undo takes it all back. The hours, and which lists are work, meetings, private or workouts, are under Settings, Planning.
+- **Meetings from Outlook:** "Add Outlook screenshot" on the Plan page reads a picture of the work calendar, without a connection to Outlook. Each meeting gets a number in the picture and a line beside it: new, already in SmartDay (also when ticked off), moved, or hard to read. One that might be there under another title is not added unless you tick it. It asks about meetings that are cancelled or missing from the picture. Events that take the whole day are left out. Nothing is saved before you agree, and one Undo takes it back. The picture is read by Claude, a paid service of Anthropic, and is not kept in SmartDay.
 - **Matrix:** four boxes by urgency and importance, each with its tasks on one line under Overdue, Today, Tomorrow, Next 7 days and Later. Groups fold, and a task dragged to another box takes on what that box asks for. The boxes only sort; new tasks are written elsewhere, or anywhere with N.
 - **Habits, focus, progress, recap:** habits as a list of the week or as cards with their last months, and charts of what was done, by priority, list, tag and day of the year.
 - **Light and dark:** light from 07:00 and dark from 19:00 by default. Change the times, or choose always light, always dark or the device's own setting, under Settings, Look. The sun and moon button switches until the next scheduled change. Each device keeps its own choice.
@@ -26,12 +27,13 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 | Sync with Supabase | `src/lib/sync.ts` |
 | Offline cache and notifications | `src/sw.ts` |
 | Reminder logic shared by app and server | `src/lib/reminders.ts` |
-| Server that sends push notifications | `server/`, built into `supabase/functions/remind/` |
+| Server that sends push notifications | `server/remind.ts`, built into `supabase/functions/remind/` |
 | Database tables and access rules | `supabase/migrations/` |
 | Fields: lists to pick from, dates, times, numbers, colours | `src/components/fields.tsx`, `time-field.tsx`, `month-grid.tsx`; `Stepper`, `Switch` and `ColorPick` in `src/ui.tsx`. Use these rather than the browser's own |
 | Date pop-up, its menus and the day plan | `src/components/date-picker.tsx`, `date-menus.tsx`, `day-plan.tsx`; the logic is in `src/lib/when.ts` |
 | How often a task was postponed, read from its activity (`task_events`) | `src/lib/postpone.ts`. Change dates through `setMany` or `setDay` in `src/lib/tasks.ts`, which note the change |
 | Plan: the proposal, worked out without touching any task, and its page | `src/lib/planner.ts`, `src/views/plan.tsx`; the rules form is `src/components/plan-rules.tsx`. `applyPlan` in `src/lib/tasks.ts` saves it as one change |
+| Meetings from a screenshot | `src/components/outlook.tsx` is the window, `src/lib/meetings.ts` compares the picture with the tasks, `src/lib/screenshot.ts` checks what was read. `server/outlook.ts` and `server/read-calendar.ts` have the picture read, built into `supabase/functions/outlook/` |
 | Rich text notes, stored as Markdown | `src/components/notes.tsx`, `src/lib/richtext.ts` |
 | TickTick import | `src/lib/ticktick.ts`, `src/views/import.tsx` |
 | Colours, type and shapes (the Daylight design system, shared with Kairos) | `src/styles.css` |
@@ -78,7 +80,9 @@ To publish by hand from a computer that is signed in to Cloudflare:
 npm run deploy
 ```
 
-After changing `server/` or `src/lib/reminders.ts`, run `npm run build:remind` and deploy the `remind` function to Supabase.
+After changing `server/remind.ts`, `server/push.ts` or `src/lib/reminders.ts`, run `npm run build:remind` and deploy the `remind` function to Supabase.
+
+After changing `server/outlook.ts`, `server/read-calendar.ts` or `src/lib/screenshot.ts`, run `npm run build:outlook` and deploy the `outlook` function, which only answers signed-in users. It needs an Anthropic API key, saved in Supabase under Edge Functions, Secrets as `ANTHROPIC_API_KEY`. By estimate, a picture costs 5 to 10 US cents.
 
 ## Letting someone sign up
 

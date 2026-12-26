@@ -1,6 +1,7 @@
 // Development only: made-up data for trying the interface without an account (open /?demo).
 import { addDays, allDayIso, fromDay, today, weekday } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
+import type { Reading } from '@/lib/screenshot';
 import type { Priority, Task } from '@/lib/types';
 
 export const DEMO_ID = '00000000-0000-4000-a000-000000000001';
@@ -200,4 +201,38 @@ export async function seedDemo() {
       ),
     ]);
   });
+}
+
+/** What any picture "shows" here: a work week that differs a little from the demo's meetings. */
+export async function demoReading(from: string): Promise<Reading> {
+  await new Promise((done) => setTimeout(done, 1200));
+  let day = from;
+  while (weekday(day) > 4) day = addDays(day, 1);
+  const days: string[] = [];
+  for (; days.length < 3; day = addDays(day, 1)) if (weekday(day) < 5) days.push(day);
+  const seen = (
+    title: string,
+    on: number,
+    start: number,
+    end: number,
+    more: Partial<Reading['meetings'][number]> = {},
+  ) => ({
+    ...{ title, place: null, day: days[on]!, from: start * 60, to: end * 60, cancelled: false, unclear: [] },
+    at: [0.05 + (0.95 * (on + 1)) / 3, 0.18 + (0.82 * (start - 8)) / 9] as [number, number],
+    ...more,
+  });
+  return {
+    days,
+    dated: true,
+    hours: [480, 1020],
+    meetings: [
+      seen('Team stand-up', 0, 9, 9.5),
+      seen('Safety briefing', 0, 13, 13.5, { place: 'Room 4' }),
+      seen('Quarterly review', 1, 15, 16),
+      seen('1:1 with Ewa', 1, 16, 16.75, { unclear: ['time'], place: 'Microsoft Teams' }),
+      seen('Budget talk', 2, 11, 12, { cancelled: true }),
+      seen('Project kick-off', 2, 13, 14.5),
+    ],
+    folded: [days[2]!],
+  };
 }

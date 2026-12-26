@@ -5,7 +5,7 @@ import { type Action, focusTitle } from './planner';
 import { advance } from './recurrence';
 import { type Change, commit } from './store';
 import type { Task } from './types';
-import { datesOf } from './when';
+import { datesOf, type Span } from './when';
 
 const T = (id: string, patch: Partial<Task>): Change => ({ table: 'tasks', id, patch });
 const event = (task_id: string, action: string, detail: Record<string, unknown> = {}): Change => {
@@ -68,10 +68,10 @@ export const reopen = (t: Task) =>
 /** For the first hour a new task is still being planned, and a note is never put off. */
 const planning = (t: Task) => t.kind === 'note' || Date.now() - Date.parse(t.created_at) < 3_600_000;
 /** Notes a change of the day a task is due. How often it was postponed is read from these. */
-function dateEvent(t: Task, patch: Partial<Task>): Change[] {
+function dateEvent(t: Task, patch: Partial<Task>, plan = planning(t)): Change[] {
   const from = lastDay(t);
   const to = lastDay({ ...t, ...patch });
-  return from === to ? [] : [event(t.id, 'date', { from, to, ...(planning(t) && { plan: true }) })];
+  return from === to ? [] : [event(t.id, 'date', { from, to, ...(plan && { plan: true }) })];
 }
 /** What changing a task takes. Every change of a date goes through here, so that none is missing from the activity. */
 export const changing = (t: Task, patch: Partial<Task>): Change[] => [T(t.id, patch), ...dateEvent(t, patch)];
@@ -173,6 +173,44 @@ const skipping = (t: Task, to: Partial<Task> | null): Change[] =>
   to ? [T(t.id, to), event(t.id, 'skipped', { day: startDay(t) })] : [];
 export const skip = (t: Task) =>
   commit('Skipped', skipping(t, advance({ ...t, repeat_from: 'due' }, new Date())));
+/** Changes from a picture of the work calendar, as one step to undo. */
+export async function saveMeetings(
+  w: {
+    add: { title: string; place: string | null; span: Span }[];
+    move: { task: Task; span: Span }[];
+    remove: Task[];
+    skip: Task[];
+    /** Where new ones go; without one, a list for meetings is made. */
+    list: string | null;
+  },
+  timedReminders: string[],
+  now = new Date(),
+) {
+  const list = w.list ?? newId();
+  const made: Change[] =
+    w.list || !w.add.length
+      ? []
+      : [{ table: 'lists', id: list, patch: { name: 'Meetings', icon: '👥', color: '#5b9bf0' } }];
+  await commit('Meetings updated', [
+    ...made,
+    ...w.add.map(({ title, place, span }) => {
+      const row = build('tasks', {
+        ...datesOf(span, false),
+        ...{ title, content: place ?? '', list_id: list, reminders: timedReminders },
+        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      return T(row.id, row);
+    }),
+    // Someone else moved the meeting, so it does not count as postponed.
+    ...w.move.flatMap(({ task, span }) => {
+      const dates = datesOf(span, task.floating);
+      const patch = { ...dates, ...(task.all_day && { reminders: timedReminders }) };
+      return [T(task.id, patch), ...dateEvent(task, patch, true)];
+    }),
+    ...(await trashing(w.remove)),
+    ...w.skip.flatMap((t) => skipping(t, advance({ ...t, repeat_from: 'due' }, now))),
+  ]);
+}
 export const nextWeekDay = (today: string) => addDays(today, 7);
 export const spansDays = (t: Task) => hasDuration(t) && startDay(t) !== null;
 

@@ -51,7 +51,7 @@ export class SmartDayDB extends Dexie {
   }
 }
 /** The made-up demo data keeps to its own database, so it can never reach a real account. */
-const demo =
+export const demo =
   import.meta.env?.DEV &&
   typeof sessionStorage !== 'undefined' &&
   (location.search.includes('demo') || sessionStorage.getItem('demo') === '1');

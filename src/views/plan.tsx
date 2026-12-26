@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   CircleCheck,
   Ellipsis,
+  ImagePlus,
   Info,
   Lock,
   Repeat,
@@ -19,6 +20,7 @@ import {
   useState,
 } from 'react';
 import { Select } from '@/components/fields';
+import { OutlookModal, picturesIn } from '@/components/outlook';
 import { Peek, usePeek } from '@/components/peek';
 import { AREAS, PlanRulesForm, setRules, useAreas } from '@/components/plan-rules';
 import { TaskCard } from '@/components/task-card';
@@ -101,6 +103,9 @@ export function PlanPage() {
   const [answers, setAnswers] = useAnswers(today);
   const [rules, setOpenRules] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Pictures of the work calendar; null while their window is closed. */
+  const [shots, setShots] = useState<File[] | null>(null);
+  const addShots = (more: File[]) => setShots((s) => [...(s ?? []), ...more]);
   const [peeked, peek] = usePeek();
   const [point, setPoint] = useState<Point>({ x: 0, y: 0 });
   const press = useRef({ x: innerWidth / 2 - 240, y: 120 });
@@ -109,6 +114,17 @@ export function PlanPage() {
     const down = (e: globalThis.PointerEvent) => (press.current = { x: e.clientX, y: e.clientY });
     addEventListener('pointerdown', down, true);
     return () => removeEventListener('pointerdown', down, true);
+  }, []);
+  // A screenshot can be pasted anywhere on this page.
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const more = picturesIn(e.clipboardData);
+      if (!more.length) return;
+      e.preventDefault();
+      addShots(more);
+    };
+    addEventListener('paste', paste);
+    return () => removeEventListener('paste', paste);
   }, []);
   // Suggestions for today move on every five minutes, not every time the clock ticks.
   const beat = Math.floor(d.now / 300_000);
@@ -176,6 +192,17 @@ export function PlanPage() {
       <SlidersHorizontal size={18} />
     </button>
   );
+  const outlook = (
+    <button
+      className={phone ? 'icon-btn' : 'btn from-outlook'}
+      aria-label="Add Outlook screenshot"
+      title="Add Outlook screenshot"
+      onClick={() => setShots([])}
+    >
+      <ImagePlus size={phone ? 18 : 16} />
+      {!phone && <span>Add Outlook screenshot</span>}
+    </button>
+  );
   const applyButton = (
     <button className="btn main" disabled={!n || saving} onClick={() => void apply()}>
       <Check size={16} />
@@ -188,6 +215,7 @@ export function PlanPage() {
       <header className="head planner-head">
         <Title {...head} />
         {!phone && span}
+        {outlook}
         {options}
         {!phone && applyButton}
       </header>
@@ -231,6 +259,7 @@ export function PlanPage() {
           </div>
         </Modal>
       )}
+      {shots && <OutlookModal files={shots} onFiles={addShots} onClose={() => setShots(null)} />}
       {phone ? (
         <Peek />
       ) : (
