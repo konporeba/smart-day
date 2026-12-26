@@ -570,6 +570,8 @@ function Grid({
   const n = new Date(now);
   const nowM = n.getHours() * 60 + n.getMinutes();
   const top = (m: number) => ((m - h0 * 60) / 60) * hour;
+  /** A task stays where it is while it is only pressed: that may be a click. */
+  const held = drag?.moved ? drag.block : undefined;
   const dropAll = (day: string, id: string) => {
     const t = [...bars, ...blocks].find((b) => b.task.id === id)?.task;
     if (t) void confirmDate(setMany([t], moveToDay(t, day), 'Moved'), [t], 'Moved');
@@ -654,7 +656,7 @@ function Grid({
             }}
           >
             {days.map((day) => {
-              const mine = blocks.filter((b) => b.day === day && b.key !== drag?.block?.key);
+              const mine = blocks.filter((b) => b.day === day && b.key !== held?.key);
               const place = columns(mine);
               return (
                 <div
@@ -689,6 +691,7 @@ function Grid({
                     ))}
                   {mine.map((b) => {
                     const c = place.get(b.key)!;
+                    const on = b.key === lit || b.key === drag?.block?.key;
                     return (
                       <div
                         key={b.key}
@@ -713,7 +716,7 @@ function Grid({
                           onMenu(b, { x: e.clientX, y: e.clientY });
                         }}
                         style={{
-                          ...tint(b.task, look.lists, b.key === lit),
+                          ...tint(b.task, look.lists, on),
                           position: 'absolute',
                           left: `calc((100% - var(--room)) * ${c.col / c.of} + 2px)`,
                           width: `calc((100% - var(--room)) / ${c.of} - 3px)`,
@@ -728,7 +731,7 @@ function Grid({
                             textOverflow: 'ellipsis',
                           }),
                           cursor: 'pointer',
-                          opacity: (b.ghost || b.task.status) && b.key !== lit ? 0.55 : 1,
+                          opacity: (b.ghost || b.task.status) && !on ? 0.55 : 1,
                           userSelect: 'none',
                         }}
                       >
@@ -759,7 +762,7 @@ function Grid({
                       </div>
                     );
                   })}
-                  {drag?.day === day && (
+                  {drag?.day === day && (drag.mode === 'new' || held) && (
                     <div
                       style={{
                         position: 'absolute',
@@ -771,17 +774,20 @@ function Grid({
                         right: 2,
                         top: top(drag.from),
                         height: ((drag.to - drag.from) / 60) * hour,
-                        background: 'var(--brand)',
-                        color: 'var(--brand-ink)',
+                        // Green is for a new task; one that is moved keeps its own colours.
+                        ...(held
+                          ? { ...tint(held.task, look.lists, true), boxShadow: 'var(--shadow)' }
+                          : { background: 'var(--brand)', color: 'var(--brand-ink)' }),
                         borderRadius: 8,
                         padding: '2px 8px',
                         fontSize: '.8rem',
                         opacity: 0.9,
+                        overflow: 'hidden',
                         zIndex: 3,
                       }}
                     >
                       {time(atMinute(day, drag.from))}–{time(atMinute(day, drag.to))}
-                      {drag.block && ` ${drag.block.task.title}`}
+                      {held && ` ${held.task.title}`}
                     </div>
                   )}
                   {day === today && nowM >= h0 * 60 && nowM <= h1 * 60 && (
