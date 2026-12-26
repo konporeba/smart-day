@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { allDayIso } from '@/lib/dates';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { allDayIso, startDay } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { undo } from '@/lib/store';
 import { close, duplicate, moveToList, setParent, trash } from '@/lib/tasks';
@@ -9,11 +9,13 @@ import { batches } from '@/lib/sync';
 import {
   daysAway,
   DEFAULT_QUADRANTS,
+  fit,
   groupTasks,
   horizons,
   leader,
   matchesRule,
   nest,
+  type Quadrant,
   quadrantOf,
   sortTasks,
 } from '@/lib/views';
@@ -25,9 +27,13 @@ const on = (day: string | null, more: Partial<Task> = {}) =>
 const look = { lists: new Map(), tags: new Map(), sections: [], today };
 const get = async (id: string) => (await db.rows('tasks').get(id))!;
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(now);
   await db.rows('tasks').clear();
   await db.outbox.clear();
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe('views', () => {
   it('groups by date, with overdue first and undated last', () => {
@@ -114,6 +120,52 @@ describe('views', () => {
         expect(quadrantOf(on(day, { priority }), DEFAULT_QUADRANTS, today)).toBe(
           (priority >= 3 ? 0 : 2) + (day && day <= today ? 0 : 1),
         );
+  });
+  describe('a drop on a box of the matrix', () => {
+    /** The task after the drop, or null when nothing can bring it there. */
+    const drop = (t: Task, to: number, boxes: Quadrant[] = DEFAULT_QUADRANTS) => {
+      const patch = fit(t, boxes[to]!.rule, today, (x) => quadrantOf(x, boxes, today) === to);
+      return patch && { ...t, ...patch };
+    };
+    it('brings every task to every default box', () => {
+      for (const priority of [0, 1, 3, 5] as const)
+        for (const day of [null, '2026-12-20', today, '2026-12-26', '2027-05-01'])
+          for (const to of [0, 1, 2, 3])
+            expect(quadrantOf(drop(on(day, { priority }), to)!, DEFAULT_QUADRANTS, today)).toBe(to);
+    });
+    it('moves what is due today or overdue to tomorrow, and keeps its priority when it can', () => {
+      for (const day of [today, '2026-12-20']) {
+        const plan = drop(on(day, { priority: 3 }), 1)!;
+        expect([startDay(plan), plan.priority]).toEqual(['2026-12-26', 3]);
+        const later = drop(on(day, { priority: 1 }), 3)!;
+        expect([startDay(later), later.priority]).toEqual(['2026-12-26', 1]);
+      }
+      const both = drop(on(today, { priority: 5 }), 3)!;
+      expect([startDay(both), both.priority]).toEqual(['2026-12-26', 1]);
+    });
+    it('changes no more than it has to', () => {
+      const boxes = DEFAULT_QUADRANTS;
+      const change = (t: Task, to: number) =>
+        fit(t, boxes[to]!.rule, today, (x) => quadrantOf(x, boxes, today) === to);
+      expect(change(on(today, { priority: 5 }), 0)).toEqual({});
+      expect(change(on('2026-12-28', { priority: 0 }), 1)).toEqual({ priority: 5 });
+      expect(change(on(null, { priority: 5 }), 3)).toEqual({ priority: 1 });
+    });
+    it('follows rules of your own', () => {
+      const boxes: Quadrant[] = [
+        { name: 'Soon', rule: { dates: ['week'] } },
+        { name: 'Month', rule: { dates: ['month'] } },
+        { name: 'Someday', rule: { dates: ['none'] } },
+        { name: 'Errands', rule: { tags: ['errand'] } },
+      ];
+      const t = on(today, { repeat_rule: 'FREQ=DAILY;INTERVAL=1' });
+      expect(startDay(drop(t, 1, boxes)!)).toBe('2027-01-01');
+      expect(drop(t, 2, boxes)).toMatchObject({ start_at: null, repeat_rule: null });
+      expect(drop(t, 3, boxes)).toBeNull();
+      // The date goes only when nothing else brings the task there.
+      const mixed = [boxes[0]!, { name: 'Not yet', rule: { dates: ['none', 'later'] } }];
+      expect(startDay(drop(t, 1, mixed)!)).toBe('2027-01-01');
+    });
   });
   it('matches rules with all or any', () => {
     const t = on(today, { title: 'Łódź trip', priority: 5, list_id: 'a' });
