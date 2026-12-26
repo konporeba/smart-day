@@ -185,12 +185,15 @@ export function Bars({
   format = (n) => n.toLocaleString('en-GB'),
   limit = 8,
   full,
+  onPick,
 }: {
   rows: BarRow[];
   format?: (n: number) => string;
   limit?: number;
   /** The value of a whole bar, for shares of a limit. Otherwise the longest bar is whole. */
   full?: number;
+  /** Makes the names buttons. */
+  onPick?: (key: string) => void;
 }) {
   if (!rows.length) return <Nothing />;
   const rest = rows.slice(limit);
@@ -210,10 +213,17 @@ export function Bars({
     <div className="ranks">
       {shown.map((r) => (
         <div key={r.key} title={`${r.name}: ${format(r.value)}`}>
-          <span className="small name">
-            {r.icon}
-            <span className="clip">{r.name}</span>
-          </span>
+          {onPick ? (
+            <button className="small name" onClick={() => onPick(r.key)}>
+              {r.icon}
+              <span className="clip">{r.name}</span>
+            </button>
+          ) : (
+            <span className="small name">
+              {r.icon}
+              <span className="clip">{r.name}</span>
+            </span>
+          )}
           <span
             className={full ? 'track' : undefined}
             style={{ ['--c' as string]: r.color ?? 'var(--chart)' }}

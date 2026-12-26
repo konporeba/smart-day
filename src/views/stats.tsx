@@ -3,12 +3,14 @@ import { ChevronLeft, ChevronRight, Flag } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { type BarRow, Bars, Columns, Panel, Split, YearMap } from '@/components/charts';
 import { HabitIcon, ListIcon, TagIcon } from '@/components/item-icon';
+import { Peek, usePeek } from '@/components/peek';
 import { useData } from '@/data';
 import { addDays, dayKey, dayLabel, fromDay } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { hours, sessionMinutes } from '@/lib/focus';
 import { habitStats } from '@/lib/habits';
 import { displayName } from '@/lib/list-icons';
+import { OFTEN, putOffLevel, RETHINK } from '@/lib/postpone';
 import { averagePerDay, buckets, period, type Period, shiftPeriod, tally, timing } from '@/lib/stats';
 import { PRIORITIES } from '@/lib/views';
 import { Seg, Title } from '@/ui';
@@ -26,7 +28,8 @@ const hourTop = (max: number) => {
 };
 
 export function StatsPage() {
-  const { today, prefs, look } = useData();
+  const { today, prefs, look, putOffs, tasks: openTasks } = useData();
+  const [, peek] = usePeek();
   const [p, setP] = useState<Period>('week');
   const [day, setDay] = useState(today);
   useEffect(() => {
@@ -93,19 +96,32 @@ export function StatsPage() {
   const kept = (all: typeof dated) =>
     all.length ? Math.round((100 * all.filter((t) => t === 'on time').length) / all.length) : null;
   const onTime = kept(dated);
-  const diff = tasks.then === null ? null : done.length - tasks.then;
+  const moves = [...putOffs.values()].flatMap((x) => x.all);
+  const postponed = moves.filter((m) => inside(m.on));
+  const putOffMost = openTasks
+    .filter((t) => putOffs.get(t.id)?.now.length)
+    .map((t) => ({ t, n: putOffs.get(t.id)!.now.length }))
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 8);
   const word = { week: 'week', month: 'month', year: 'year', all: '' }[p];
+  /** Against the period before, or per day when there is none. */
+  const compared = (n: number, then: number | null) =>
+    then === null
+      ? `${averagePerDay(n, span, today).toFixed(1)} a day`
+      : n === then
+        ? `same as the ${word} before`
+        : `${Math.abs(n - then).toLocaleString('en-GB')} ${n > then ? 'more' : 'fewer'} than the ${word} before`;
   const tiles: [string, string, string][] = [
-    [
-      'Tasks done',
-      done.length.toLocaleString('en-GB'),
-      diff === null
-        ? `${averagePerDay(done.length, span, today).toFixed(1)} a day`
-        : diff === 0
-          ? `same as the ${word} before`
-          : `${Math.abs(diff).toLocaleString('en-GB')} ${diff > 0 ? 'more' : 'fewer'} than the ${word} before`,
-    ],
+    ['Tasks done', done.length.toLocaleString('en-GB'), compared(done.length, tasks.then)],
     ['On time', onTime === null ? '–' : `${onTime}%`, `${dated.length.toLocaleString('en-GB')} had a date`],
+    [
+      'Postponed',
+      postponed.length.toLocaleString('en-GB'),
+      compared(
+        postponed.length,
+        before && moves.filter((m) => m.on >= before.from && m.on <= before.to).length,
+      ),
+    ],
     ['Focus', hours(minutes), `${sessions.length} record${sessions.length === 1 ? '' : 's'}`],
     [
       'Habit check-ins',
@@ -229,6 +245,37 @@ export function StatsPage() {
           <Panel title={`Every day of ${year}`} span={12}>
             {map && <YearMap year={year} counts={map} today={today} weekStart={prefs.weekStart} />}
           </Panel>
+          <Panel title="Postponed" span={7}>
+            <Columns
+              name="Postponed"
+              data={buckets(
+                p,
+                span,
+                postponed.map((m) => ({ day: m.on, value: 1 })),
+              )}
+            />
+          </Panel>
+          <Panel title="Most postponed, still open" span={5}>
+            {putOffMost.length ? (
+              <>
+                <Bars
+                  format={(n) => `${n}×`}
+                  onPick={peek}
+                  rows={putOffMost.map(({ t, n }) => ({
+                    key: t.id,
+                    name: t.title || 'Untitled',
+                    value: n,
+                    color: `var(--put${putOffLevel(n)})`,
+                  }))}
+                />
+                <p className="muted small" style={{ marginTop: 10 }}>
+                  Amber from {OFTEN} times. Violet from {RETHINK}: time to rethink the task.
+                </p>
+              </>
+            ) : (
+              <p className="muted small nothing">No open task has been postponed.</p>
+            )}
+          </Panel>
           <Panel title="Done by list" span={4}>
             <Bars
               rows={named(
@@ -306,6 +353,7 @@ export function StatsPage() {
           </Panel>
         </div>
       </div>
+      <Peek />
     </>
   );
 }

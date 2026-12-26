@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { pColor } from '@/components/task-bits';
+import { confirmDate, pColor } from '@/components/task-bits';
 import { useData } from '@/data';
 import {
   addDays,
@@ -13,7 +13,7 @@ import {
   startOfWeek,
   weekday,
 } from '@/lib/dates';
-import { update } from '@/lib/store';
+import { setMany } from '@/lib/tasks';
 import type { Task } from '@/lib/types';
 import { groupTasks } from '@/lib/views';
 
@@ -38,25 +38,22 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
       onOpen(t.id);
       return;
     }
-    if (d.mode === 'move') void update('tasks', t.id, moveToDay(t, addDays(startDay(t)!, d.days)), 'Moved');
+    if (d.mode === 'move')
+      void confirmDate(setMany([t], moveToDay(t, addDays(startDay(t)!, d.days)), 'Moved'), [t], 'Moved');
     else {
       const last = addDays(lastDay(t)!, d.days);
       const day = last < startDay(t)! ? startDay(t)! : last;
-      void update(
-        'tasks',
-        t.id,
-        t.all_day
-          ? { due_at: allDayIso(day) }
-          : {
-              due_at: new Date(
-                Math.max(
-                  Date.parse(t.start_at!),
-                  Date.parse(t.due_at!) + daysBetween(lastDay(t)!, day) * 86_400_000,
-                ),
-              ).toISOString(),
-            },
-        'Length changed',
-      );
+      const patch = t.all_day
+        ? { due_at: allDayIso(day) }
+        : {
+            due_at: new Date(
+              Math.max(
+                Date.parse(t.start_at!),
+                Date.parse(t.due_at!) + daysBetween(lastDay(t)!, day) * 86_400_000,
+              ),
+            ).toISOString(),
+          };
+      void confirmDate(setMany([t], patch, 'Length changed'), [t], 'Length changed');
     }
   };
   return (

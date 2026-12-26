@@ -24,7 +24,7 @@ import {
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { ListIcon } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
-import { TagChip, TaskMenu, Tick, whenText } from '@/components/task-bits';
+import { confirmDate, PutOffBit, TagChip, TaskMenu, Tick, whenText } from '@/components/task-bits';
 import { useData } from '@/data';
 import { addDays, isOverdue, moveToDay } from '@/lib/dates';
 import { db } from '@/lib/db';
@@ -44,7 +44,7 @@ import {
   quadrantOf,
   sortTasks,
 } from '@/lib/views';
-import { Modal, type Point, Seg, Title, toast } from '@/ui';
+import { Modal, type Point, Seg, Title } from '@/ui';
 
 const TONES = ['q1', 'q2', 'q3', 'q4'];
 /** The smallest change that makes a task fit a quadrant's rule. */
@@ -186,6 +186,7 @@ function Line({ t, kids, hasFile }: { t: Task } & Pick<RowProps, 'kids' | 'hasFi
           />
         )}
       </span>
+      <PutOffBit task={t} />
       <span className={`due${isOverdue(t, new Date(now)) ? ' late' : ''}`} title={whenText(t, today, true)}>
         {daysAway(t, today)}
       </span>
@@ -298,10 +299,12 @@ export function MatrixPage() {
         const t = active.data.current?.task as Task;
         if (!over || !t) return;
         const patch = fit(t, prefs.quadrants[Number(over.id)]!, today);
-        if (Object.keys(patch).length) {
-          void setMany([t], patch, 'Moved');
-          toast(`Moved to ${prefs.quadrants[Number(over.id)]!.name}`, true);
-        }
+        if (Object.keys(patch).length)
+          void confirmDate(
+            setMany([t], patch, 'Moved'),
+            [t],
+            `Moved to ${prefs.quadrants[Number(over.id)]!.name}`,
+          );
       }}
     >
       <header className="head">

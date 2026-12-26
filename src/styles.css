@@ -40,6 +40,9 @@
   --p3: var(--q2);
   --p1: var(--q4);
   --p0: var(--faint);
+  --put1: var(--soft);
+  --put2: var(--sun);
+  --put3: var(--q2);
   --chart: #14857b;
   --glow-a: #9ff0dd80;
   --glow-b: #d8ccff66;
@@ -983,6 +986,60 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   color: var(--soft);
   align-items: center;
 }
+/* How often a task was postponed. Red is left to what is overdue. */
+.put-off {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--put1);
+  font-variant-numeric: tabular-nums;
+}
+.put-off[data-level='2'] {
+  color: var(--put2);
+  font-weight: 650;
+}
+.put-off[data-level='3'] {
+  /* Filled, so that the last level does not depend on telling two colours apart. */
+  padding: 1px 8px 1px 5px;
+  border-radius: 99px;
+  background: var(--put3);
+  color: var(--card);
+  font-weight: 650;
+}
+.line .put-off {
+  font-size: 0.76rem;
+}
+.put-offs .put-off {
+  gap: 6px;
+  text-align: left;
+}
+.put-offs .fold-mark {
+  transition: rotate 0.15s;
+}
+.put-offs [aria-expanded='true'] .fold-mark {
+  rotate: 180deg;
+}
+.put-offs [data-level='3'] {
+  padding: 3px 10px 3px 8px;
+}
+.put-offs p {
+  margin: 8px 0 0;
+}
+.put-offs ol {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0 0 0 21px;
+  display: grid;
+  gap: 4px;
+}
+.put-offs li {
+  display: flex;
+  gap: 12px;
+}
+.put-offs li .muted {
+  min-width: 6.5em;
+}
 .task .parent {
   gap: 4px;
   min-width: 0;
@@ -1832,6 +1889,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   /* Over windows, under pop-ups: it must not cover their buttons. */
   z-index: 58;
   box-shadow: var(--shadow);
+  width: max-content;
   max-width: 92vw;
 }
 .toast button {
@@ -2704,6 +2762,9 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 }
 .ranks .name svg {
   flex: none;
+}
+.ranks button.name:hover {
+  color: var(--brand);
 }
 .ranks .value {
   text-align: right;
