@@ -710,6 +710,20 @@ mark {
   color: var(--soft);
   align-items: center;
 }
+.task .parent {
+  gap: 4px;
+  min-width: 0;
+  max-width: min(100%, 17em);
+}
+.task .parent svg {
+  flex: none;
+  color: var(--brand);
+}
+.task .parent span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tick {
   width: 21px;
   height: 21px;

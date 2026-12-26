@@ -63,7 +63,6 @@ const SORTS: [SortBy, string][] = [
 type RowProps = {
   task: Task;
   kids: Map<string, Task[]>;
-  depth?: number;
   hideList?: boolean;
   picked: Set<string>;
   openId: string | null;
@@ -71,7 +70,7 @@ type RowProps = {
   onMenu: (t: Task, p: Point) => void;
 };
 
-function Row({ task: t, kids, depth = 0, ...p }: RowProps) {
+function Row({ task: t, kids, ...p }: RowProps) {
   const [fold, setFold] = useState(false);
   const mine = kids.get(t.id) ?? [];
   const drag = useDraggable({ id: t.id, data: { task: t }, disabled: t.status !== 0 });
@@ -90,7 +89,6 @@ function Row({ task: t, kids, depth = 0, ...p }: RowProps) {
         tabIndex={0}
         data-task={t.id}
         style={{
-          marginLeft: depth * 24,
           opacity: drag.isDragging ? 0.35 : 1,
           boxShadow: drop.isOver && !drag.isDragging ? '0 -3px 0 var(--brand)' : undefined,
           touchAction: 'pan-y',
@@ -128,8 +126,7 @@ function Row({ task: t, kids, depth = 0, ...p }: RowProps) {
           </button>
         )}
       </div>
-      {!fold &&
-        mine.map((k) => <Row key={k.id} task={k} kids={kids} depth={Math.min(depth + 1, 4)} {...p} />)}
+      {!fold && mine.map((k) => <Row key={k.id} task={k} kids={kids} {...p} />)}
     </>
   );
 }

@@ -128,6 +128,7 @@ export type Data = {
   tags: Tag[];
   filters: Filter[];
   tasks: Task[];
+  taskById: Map<string, Task>;
   look: Lookup;
   childTags: (id: string) => string[];
   listOf: (t: Pick<Task, 'list_id'>) => List | undefined;
@@ -177,6 +178,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       calendar: { ...D.calendar, ...saved.calendar },
     };
     const byId = new Map(allLists.map((l) => [l.id, l]));
+    const taskById = new Map(open.map((t) => [t.id, t]));
     const shut = new Set(allLists.filter((l) => l.archived_at).map((l) => l.id));
     const kids = new Map<string, string[]>();
     for (const t of rest.tags)
@@ -186,6 +188,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       allLists,
       lists: allLists.filter((l) => !l.archived_at),
       tasks: open.filter((t) => !shut.has(t.list_id ?? '')),
+      taskById,
       userId,
       today,
       now,

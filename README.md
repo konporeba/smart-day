@@ -59,6 +59,8 @@ The address and key in `.env` are the public ones that every browser receives. E
 
 Every merge to `main` is built and published by Cloudflare. The connection is set in the Cloudflare dashboard, on the `smartday` Worker under Settings, Builds: repository `konporeba/SmartDay`, branch `main`, build command `npm run build`, deploy command `npx wrangler deploy`. The build's log is there too.
 
+Other branches get a preview at an address of their own through `npx wrangler preview`, which needs the `previews` block in `wrangler.jsonc`. A preview works with the same Supabase project as the live app, so changes made there after signing in are real.
+
 Apply new files in `supabase/migrations/` to the database before merging: an app that sends a column the database does not have cannot sync.
 
 To publish by hand from a computer that is signed in to Cloudflare:

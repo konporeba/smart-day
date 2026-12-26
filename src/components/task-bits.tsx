@@ -1,3 +1,4 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlarmClock,
   AlignLeft,
@@ -10,6 +11,7 @@ import {
   Flag,
   Hash,
   ListChecks,
+  ListTree,
   MoveRight,
   Pin,
   Play,
@@ -23,7 +25,7 @@ import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { type Data, useData } from '@/data';
 import { addDays, dayLabel, dueDay, hasDuration, isOverdue, startDay, time, toLocal } from '@/lib/dates';
-import { build } from '@/lib/db';
+import { build, db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { commit } from '@/lib/store';
 import { close, duplicate, moveToList, reopen, setDay, setMany, skip, trash } from '@/lib/tasks';
@@ -111,10 +113,25 @@ export function TagChip({ tag, children }: { tag: Tag; children?: ReactNode }) {
     </span>
   );
 }
+/** Marks a subtask by the task it belongs to. Rows are never indented, so this is the only sign. */
+function ParentBit({ id }: { id: string }) {
+  const open = useData().taskById.get(id);
+  // Finished and deleted parents are not among the open tasks.
+  const stored = useLiveQuery(async () => (open ? undefined : db.rows('tasks').get(id)), [id, !open]);
+  const parent = open ?? stored;
+  if (!parent || parent.deleted_at) return null;
+  return (
+    <span className="row parent" title={`Subtask of ${parent.title}`}>
+      <CornerDownRight size={14} strokeWidth={2.5} aria-label="Subtask of" />
+      <span>{parent.title || 'Untitled'}</span>
+    </span>
+  );
+}
 export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boolean; kids?: Task[] }) {
   const { look, today, now, listOf, prefs } = useData();
   const list = listOf(t);
   const bits: ReactNode[] = [];
+  if (t.parent_id) bits.push(<ParentBit key="u" id={t.parent_id} />);
   if (t.start_at)
     bits.push(
       <span key="w" className={`row${isOverdue(t, new Date(now)) ? ' late' : ''}`} style={{ gap: 4 }}>
@@ -134,7 +151,7 @@ export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boole
   if (kids?.length)
     bits.push(
       <span key="k" className="row" style={{ gap: 4 }}>
-        <CornerDownRight size={13} />
+        <ListTree size={13} aria-label="Subtasks" />
         {kids.length}
       </span>,
     );
