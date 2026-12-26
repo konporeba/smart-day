@@ -3,16 +3,19 @@ import { useEscape } from '@/ui';
 import { TaskDetail } from './task-detail';
 
 /** A task opened over any page; the address keeps it, so Back closes it. */
-export function usePeek(): [string | null, (id: string | null) => void] {
+export function usePeek(): [string | null, (id: string | null, fresh?: boolean) => void] {
   const [params, setParams] = useSearchParams();
   return [
     params.get('task'),
-    (id) =>
-      setParams((q) => {
-        if (id) q.set('task', id);
-        else q.delete('task');
-        return q;
-      }),
+    (id, fresh) =>
+      setParams(
+        (q) => {
+          if (id) q.set('task', id);
+          else q.delete('task');
+          return q;
+        },
+        { state: fresh && { fresh: id } },
+      ),
   ];
 }
 export function Peek() {

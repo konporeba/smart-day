@@ -45,6 +45,7 @@ const preview = (text: string) =>
     .replace(/^\s*([-*_])\1{2,}\s*$/gm, '')
     .replace(/^\s*[-*+] (\[[ xX]\] )?/gm, '')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\\(?=[^\w\s])/g, '')
     .replace(/[#*_>`\s]+/g, ' ')
     .trim()
     .slice(0, 140);

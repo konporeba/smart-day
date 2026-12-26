@@ -8,7 +8,6 @@ const STORES: Record<TableName, string> = {
   lists: 'id',
   sections: 'id, list_id',
   tags: 'id',
-  filters: 'id',
   tasks: 'id, status, list_id, parent_id, completed_at, due_at, deleted_at, *tag_ids',
   comments: 'id, task_id',
   task_events: 'id, task_id',
@@ -28,7 +27,9 @@ export class SmartDayDB extends Dexie {
   meta!: Table<{ key: string; value: unknown }, string>;
   constructor(name = 'smartday') {
     super(name);
-    this.version(1).stores({ ...STORES, outbox: '++seq, [table+id]', meta: 'key' });
+    this.version(1).stores({ ...STORES, filters: 'id', outbox: '++seq, [table+id]', meta: 'key' });
+    // Saved filters were removed from the app.
+    this.version(2).stores({ filters: null });
   }
   rows<T extends TableName>(name: T): Table<Tables[T], string> {
     return this.table(name);
@@ -78,17 +79,6 @@ const DEFAULTS: { [T in TableName]: () => Omit<Tables[T], 'id'> } = {
       Tables['tags'],
       'id'
     >,
-  filters: () =>
-    ({
-      ...base(),
-      ...view,
-      name: '',
-      icon: null,
-      color: null,
-      rule: {},
-      pinned: false,
-      sort_order: 0,
-    }) as Omit<Tables['filters'], 'id'>,
   tasks: () => ({
     ...base(),
     list_id: null,

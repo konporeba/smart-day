@@ -1,6 +1,6 @@
 import { addDays, dayLabel, dueDay, isOverdue, startDay, touches } from './dates';
 import { displayName } from './list-icons';
-import type { FilterRule, List, Priority, Section, Tag, Task } from './types';
+import type { TaskRule, List, Priority, Section, Tag, Task } from './types';
 
 export type Group = { key: string; title: string; tasks: Task[]; tone?: 'late'; drop?: Partial<Task> };
 export type GroupBy = 'date' | 'priority' | 'list' | 'tag' | 'section' | 'none';
@@ -14,7 +14,7 @@ export const PRIORITIES: { value: Priority; name: string }[] = [
   { value: 0, name: 'None' },
 ];
 
-/** Date choices a filter can hold, besides "in:N" (due within N days) and "from..to". */
+/** Date choices a rule can hold, besides "in:N" (due within N days) and "from..to". */
 export const DATE_CHOICES: [string, string][] = [
   ['overdue', 'Overdue'],
   ['today', 'Today'],
@@ -43,7 +43,7 @@ export function matchesDate(t: Task, choice: string, today: string, now = new Da
 export const fold = (s: string) => s.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '');
 export function matchesRule(
   t: Task,
-  r: FilterRule,
+  r: TaskRule,
   today: string,
   childTags: (id: string) => string[] = () => [],
   now = new Date(),
@@ -67,7 +67,7 @@ export function matchesRule(
   return r.match === 'any' ? tests.some(Boolean) : tests.every(Boolean);
 }
 
-export type Quadrant = { name: string; rule: FilterRule };
+export type Quadrant = { name: string; rule: TaskRule };
 export const DEFAULT_QUADRANTS: Quadrant[] = [
   { name: 'Do now', rule: { priorities: [5, 3], dates: ['overdue', 'today'] } },
   { name: 'Plan', rule: { priorities: [5, 3], dates: ['tomorrow', 'later', 'week', 'none'] } },

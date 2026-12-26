@@ -142,45 +142,32 @@ export async function seedDemo() {
       db.rows('habit_sections').add(evening),
       db.rows('habits').bulkAdd(habits),
       db.rows('habit_checkins').bulkAdd(checkins),
-      db
-        .rows('filters')
-        .add(
-          build('filters', {
-            name: 'Important this week',
-            color: '#f06a82',
-            rule: { priorities: [5, 3], dates: ['week'] },
+      db.rows('focus_sessions').bulkAdd(
+        Array.from({ length: 12 }, (_, i) =>
+          build('focus_sessions', {
+            start_at: at(addDays(now, -i), 10),
+            end_at: at(addDays(now, -i), 10, 25),
+            title: 'Sketch the poster',
           }),
         ),
-      db
-        .rows('focus_sessions')
-        .bulkAdd(
-          Array.from({ length: 12 }, (_, i) =>
-            build('focus_sessions', {
-              start_at: at(addDays(now, -i), 10),
-              end_at: at(addDays(now, -i), 10, 25),
-              title: 'Sketch the poster',
-            }),
-          ),
-        ),
-      db
-        .rows('countdowns')
-        .bulkAdd([
-          build('countdowns', {
-            name: "Mum's birthday",
-            kind: 'birthday',
-            day: '1961-02-14',
-            show_age: true,
-            repeat_rule: 'FREQ=YEARLY;INTERVAL=1',
-            icon: '🎂',
-            color: '#ec7fb4',
-          }),
-          build('countdowns', {
-            name: 'Summer holiday',
-            day: addDays(now, 190),
-            icon: '⛵',
-            color: '#2bb8a6',
-          }),
-        ]),
+      ),
+      db.rows('countdowns').bulkAdd([
+        build('countdowns', {
+          name: "Mum's birthday",
+          kind: 'birthday',
+          day: '1961-02-14',
+          show_age: true,
+          repeat_rule: 'FREQ=YEARLY;INTERVAL=1',
+          icon: '🎂',
+          color: '#ec7fb4',
+        }),
+        build('countdowns', {
+          name: 'Summer holiday',
+          day: addDays(now, 190),
+          icon: '⛵',
+          color: '#2bb8a6',
+        }),
+      ]),
     ]);
   });
 }

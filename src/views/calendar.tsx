@@ -182,8 +182,9 @@ export function CalendarPage() {
           <QuickAdd
             autoFocus
             preset={adding}
-            onAdded={() => {
+            onAdded={(t) => {
               setAdding(null);
+              open(t.id, true);
               toast('Added', true);
             }}
           />

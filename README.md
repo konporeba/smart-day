@@ -6,7 +6,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 
 ## What it does
 
-- **Tasks:** lists, folders, sections, tags (nested), saved filters, subtasks, checklists, notes, priorities, progress, comments, files, templates, history, Trash and undo. List, board and timeline views. Dates can be typed in English or Polish ("tomorrow 9:15", "jutro o 15").
+- **Tasks:** lists, folders, sections, tags (nested), subtasks, checklists, rich text notes (type / for headings, lists, check items and quotes), priorities, progress, comments, files, templates, history, Trash and undo. List, board and timeline views. Dates can be typed in English or Polish ("tomorrow 9:15", "jutro o 15").
 - **Repeats and reminders:** daily to yearly rules, workdays, chosen dates, repeat after completion, several reminders per task, snooze, push notifications when the app is closed.
 - **Calendar:** day, 3 days, week, month, year and agenda. Drag to move or resize.
 - **Matrix, habits, focus, big days, progress, recap.**
@@ -24,6 +24,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 | Reminder logic shared by app and server | `src/lib/reminders.ts` |
 | Server that sends push notifications | `server/`, built into `supabase/functions/remind/` |
 | Database tables and access rules | `supabase/migrations/` |
+| Rich text notes, stored as Markdown | `src/components/notes.tsx`, `src/lib/richtext.ts` |
 | TickTick import | `src/lib/ticktick.ts`, `src/views/import.tsx` |
 | Colours, type and shapes (the Daylight design system, shared with Kairos) | `src/styles.css` |
 | Light and dark by time of day | `src/lib/appearance.ts`; `public/theme.js` repeats the rule for the first paint |

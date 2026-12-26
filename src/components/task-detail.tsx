@@ -2,40 +2,48 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import DOMPurify from 'dompurify';
 import {
   CalendarDays,
-  Eye,
+  CircleCheck,
   Flag,
   Hash,
   History,
   ListChecks,
+  ListTree,
+  MessageSquare,
   MoreHorizontal,
   Paperclip,
-  Pencil,
   Plus,
+  SlidersHorizontal,
   StickyNote,
   Trash2,
   Type,
   X,
 } from 'lucide-react';
 import { marked } from 'marked';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useData } from '@/data';
-import { build, db, newId } from '@/lib/db';
+import { build, db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { commit, create, remove, update, write } from '@/lib/store';
 import { supabase } from '@/lib/sync';
-import { convertKind, setMany } from '@/lib/tasks';
-import type { ChecklistItem, Priority, Task } from '@/lib/types';
+import { moveToList, setMany } from '@/lib/tasks';
+import type { Priority, Task } from '@/lib/types';
 import { PRIORITIES, sortTasks } from '@/lib/views';
 import { at, Menu, type Point, toast } from '@/ui';
+import { Checklist } from './checklist';
 import { DatePicker } from './date-picker';
 import { ListIcon } from './item-icon';
 import { ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
-import { moveToList } from '@/lib/tasks';
+
+/** Loaded with the first opened task: the editor is a third of the app's code. */
+const Notes = lazy(() => import('./notes'));
 
 type Open = {
-  kind: 'date' | 'list' | 'tags' | 'more' | 'priority' | 'type' | 'progress';
+  kind: 'date' | 'list' | 'tags' | 'more' | 'priority' | 'add' | 'options' | 'progress';
   point: Point;
 } | null;
+/** A part of the task that shows only once it holds something. */
+type Part = 'checklist' | 'subtask' | 'comment';
 
 /** Text saved shortly after typing stops, and always when the field or the task is left. */
 function useDraft(value: string, save: (v: string) => void): [string, (v: string) => void, () => void] {
@@ -75,35 +83,17 @@ function useDraft(value: string, save: (v: string) => void): [string, (v: string
 }
 // A line of dashes is always a divider here, never a sign that the line above is a heading.
 marked.use({ tokenizer: { lheading: () => undefined } });
-export function Markdown({ text, onToggle }: { text: string; onToggle?: (index: number) => void }) {
+function Markdown({ text }: { text: string }) {
   const html = useMemo(
     () =>
-      DOMPurify.sanitize(marked.parse(text, { async: false, breaks: true, gfm: true }))
-        .replaceAll('<a ', '<a target="_blank" rel="noopener noreferrer" ')
-        .replaceAll('disabled=""', ''),
+      DOMPurify.sanitize(marked.parse(text, { async: false, breaks: true, gfm: true })).replaceAll(
+        '<a ',
+        '<a target="_blank" rel="noopener noreferrer" ',
+      ),
     [text],
   );
-  return (
-    <div
-      className="md"
-      dangerouslySetInnerHTML={{ __html: html }}
-      onClick={(e) => {
-        const el = e.target as HTMLElement;
-        if (el instanceof HTMLInputElement && onToggle) {
-          e.stopPropagation();
-          onToggle([...e.currentTarget.querySelectorAll('input[type=checkbox]')].indexOf(el));
-        } else if (el.closest('a')) e.stopPropagation();
-      }}
-    />
-  );
+  return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
 }
-const toggleLine = (text: string, index: number) => {
-  let i = -1;
-  return text.replace(/^(\s*[-*]\s+\[)([ xX])(\])/gm, (all, a, mark, c) => {
-    i += 1;
-    return i === index ? `${a}${mark === ' ' ? 'x' : ' '}${c}` : all;
-  });
-};
 
 export function TaskDetail({
   id,
@@ -139,7 +129,11 @@ function Editor({
 }) {
   const { today, look, listOf } = useData();
   const [open, setOpen] = useState<Open>(null);
-  const [reading, setReading] = useState(t.content.length > 0);
+  const fresh = (useLocation().state as { fresh?: string } | null)?.fresh === t.id;
+  /** The part just chosen under Add: shown while still empty, with the caret in it. */
+  const [adding, setAdding] = useState<Part | null>(null);
+  const formats = useRef<((p: Point) => void) | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const [showLog, setShowLog] = useState(false);
   const save = (patch: Partial<Task>, label = 'Changed') => void update('tasks', t.id, patch, label);
   const [title, setTitle, flushTitle] = useDraft(t.title, (v) => save({ title: v.replace(/\n/g, ' ') }));
@@ -218,39 +212,20 @@ function Editor({
             }
           }}
         />
-        {reading && text ? (
-          <div
-            role="button"
-            tabIndex={0}
-            aria-label="Edit notes"
-            onClick={() => setReading(false)}
-            onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setReading(false)}
-          >
-            <Markdown
-              text={text}
-              onToggle={(i) => {
-                const next = toggleLine(text, i);
-                setText(next);
-              }}
-            />
-          </div>
-        ) : (
-          <textarea
-            className="text"
-            aria-label="Notes"
-            placeholder="Notes, links, **bold**, - lists…"
+        <Suspense fallback={<Markdown text={text} />}>
+          <Notes
             value={text}
-            autoFocus={!!text && !reading}
-            onChange={(e) => setText(e.target.value)}
-            onBlur={() => {
-              flushText();
-              if (text) setReading(true);
-            }}
+            onChange={setText}
+            onLeave={flushText}
+            autoFocus={fresh}
+            openFormats={formats}
           />
-        )}
-        {t.kind === 'checklist' && (
+        </Suspense>
+        {(t.items.length > 0 || adding === 'checklist') && (
           <Checklist
             items={t.items}
+            start={adding === 'checklist'}
+            onLeave={() => setAdding(null)}
             onChange={(items) =>
               save(
                 {
@@ -258,13 +233,14 @@ function Editor({
                   progress: items.length
                     ? Math.round((100 * items.filter((i) => i.done).length) / items.length)
                     : 0,
+                  ...(t.kind !== 'note' && { kind: items.length ? 'checklist' : 'text' }),
                 },
                 'Checklist changed',
               )
             }
           />
         )}
-        {t.kind !== 'note' && (
+        {(kids.length > 0 || adding === 'subtask') && (
           <section>
             <h3>Subtasks</h3>
             {sortTasks(kids, 'manual', look).map((k) => (
@@ -281,7 +257,12 @@ function Editor({
                 <span className="small muted">{whenText(k, today)}</span>
               </div>
             ))}
-            <LineInput placeholder="Add a subtask" onAdd={addKid} />
+            <LineInput
+              placeholder="Add a subtask"
+              onAdd={addKid}
+              start={adding === 'subtask'}
+              onLeave={() => setAdding(null)}
+            />
           </section>
         )}
         <div className="row wrap">
@@ -303,8 +284,8 @@ function Editor({
             Tag
           </button>
         </div>
-        <Files taskId={t.id} />
-        <Comments taskId={t.id} />
+        <Files taskId={t.id} picker={picker} />
+        <Comments taskId={t.id} start={adding === 'comment'} onLeave={() => setAdding(null)} />
         {showLog && <Log task={t} />}
       </div>
       <div
@@ -318,31 +299,30 @@ function Editor({
       >
         <button className="chip" onClick={show('list')}>
           <ListIcon list={list} size={14} />
-          {list ? displayName(list.name) : 'Inbox'}
+          <span className="name">{list ? displayName(list.name) : 'Inbox'}</span>
+        </button>
+        <button className="chip" onClick={show('add')}>
+          <Plus size={14} />
+          Add
         </button>
         <span className="grow" />
         <button
           className="icon-btn"
-          aria-label={reading ? 'Edit notes' : 'Preview notes'}
-          onClick={() => {
-            flushText();
-            setReading(!reading);
-          }}
+          aria-label="Format notes"
+          title="Format notes"
+          // The notes keep their selection.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => formats.current?.(at(e))}
         >
-          {reading ? <Pencil size={17} /> : <Eye size={17} />}
+          <Type size={17} />
         </button>
-        <button className="icon-btn" aria-label="Kind" onClick={show('type')}>
-          {t.kind === 'note' ? (
-            <StickyNote size={17} />
-          ) : t.kind === 'checklist' ? (
-            <ListChecks size={17} />
-          ) : (
-            <Type size={17} />
-          )}
+        <button className="icon-btn" aria-label="Task options" title="Task options" onClick={show('options')}>
+          <SlidersHorizontal size={17} />
         </button>
         <button
           className={`icon-btn${showLog ? ' on' : ''}`}
           aria-label="Activity"
+          title="Activity"
           onClick={() => setShowLog(!showLog)}
         >
           <History size={17} />
@@ -375,30 +355,47 @@ function Editor({
           }))}
         />
       )}
-      {open?.kind === 'type' && (
+      {open?.kind === 'add' && (
         <Menu
           point={open.point}
           onClose={close}
           items={[
             {
-              label: 'Text',
-              icon: <Type size={16} />,
-              on: t.kind === 'text',
-              onPick: () => save(convertKind(t, 'text')),
-            },
-            {
               label: 'Checklist',
               icon: <ListChecks size={16} />,
-              on: t.kind === 'checklist',
-              onPick: () => save(convertKind(t, 'checklist')),
+              onPick: () => setAdding('checklist'),
             },
-            !kids.length &&
-              !t.parent_id && {
-                label: 'Note (no checkbox)',
-                icon: <StickyNote size={16} />,
-                on: t.kind === 'note',
-                onPick: () => save(convertKind(t, 'note')),
-              },
+            t.kind !== 'note' && {
+              label: 'Subtask',
+              icon: <ListTree size={16} />,
+              onPick: () => setAdding('subtask'),
+            },
+            { label: 'File', icon: <Paperclip size={16} />, onPick: () => picker.current?.click() },
+            {
+              label: 'Comment',
+              icon: <MessageSquare size={16} />,
+              onPick: () => setAdding('comment'),
+            },
+          ]}
+        />
+      )}
+      {open?.kind === 'options' && (
+        <Menu
+          point={open.point}
+          onClose={close}
+          items={[
+            t.kind === 'note'
+              ? {
+                  label: 'Turn into a task',
+                  icon: <CircleCheck size={16} />,
+                  onPick: () => save({ kind: t.items.length ? 'checklist' : 'text' }),
+                }
+              : !kids.length &&
+                !t.parent_id && {
+                  label: 'Turn into a note (no checkbox)',
+                  icon: <StickyNote size={16} />,
+                  onPick: () => save({ kind: 'note' }),
+                },
             'line',
             { label: 'Set progress…', onPick: () => setOpen({ kind: 'progress', point: open.point }) },
             {
@@ -433,11 +430,21 @@ function Editor({
 function LineInput({
   placeholder,
   onAdd,
+  start,
+  onLeave,
 }: {
   placeholder: string;
   onAdd: (v: string) => void | Promise<void>;
+  /** Just chosen under Add, so it takes the caret. */
+  start: boolean;
+  /** Left with nothing typed. */
+  onLeave: () => void;
 }) {
   const [v, setV] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (start) input.current?.focus();
+  }, [start]);
   return (
     <form
       className="row"
@@ -451,85 +458,19 @@ function LineInput({
     >
       <Plus size={17} className="muted" />
       <input
+        ref={input}
         className="grow"
         style={{ border: 0, background: 'none', outline: 0, padding: '7px 0' }}
         aria-label={placeholder}
         placeholder={placeholder}
         value={v}
         onChange={(e) => setV(e.target.value)}
+        onBlur={() => !v.trim() && onLeave()}
       />
     </form>
   );
 }
-function Checklist({ items, onChange }: { items: ChecklistItem[]; onChange: (i: ChecklistItem[]) => void }) {
-  const [drag, setDrag] = useState<number | null>(null);
-  const put = (i: number, patch: Partial<ChecklistItem>) =>
-    onChange(items.map((x, n) => (n === i ? { ...x, ...patch } : x)));
-  return (
-    <section>
-      <h3>Checklist {items.length > 0 && `${items.filter((i) => i.done).length}/${items.length}`}</h3>
-      {items.map((it, i) => (
-        <div
-          key={it.id}
-          className="row"
-          draggable
-          onDragStart={() => setDrag(i)}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={() => {
-            if (drag === null || drag === i) return;
-            const next = [...items];
-            next.splice(i, 0, next.splice(drag, 1)[0]!);
-            onChange(next);
-            setDrag(null);
-          }}
-          style={{ padding: '3px 0' }}
-        >
-          <input
-            type="checkbox"
-            checked={it.done}
-            aria-label={it.title}
-            onChange={() => put(i, { done: !it.done })}
-            style={{ width: 18, height: 18, accentColor: 'var(--brand)' }}
-          />
-          <input
-            className="grow"
-            defaultValue={it.title}
-            key={it.title}
-            aria-label="Item"
-            style={{
-              border: 0,
-              background: 'none',
-              outline: 0,
-              padding: '5px 0',
-              textDecoration: it.done ? 'line-through' : undefined,
-              color: it.done ? 'var(--faint)' : undefined,
-            }}
-            onBlur={(e) => {
-              const v = e.target.value.trim();
-              if (!v) onChange(items.filter((_, n) => n !== i));
-              else if (v !== it.title) put(i, { title: v });
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-          <button
-            className="icon-btn"
-            aria-label={`Delete ${it.title}`}
-            onClick={() => onChange(items.filter((_, n) => n !== i))}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      ))}
-      <LineInput
-        placeholder="Add an item"
-        onAdd={(title) => onChange([...items, { id: newId(), title, done: false }])}
-      />
-    </section>
-  );
-}
-function Comments({ taskId }: { taskId: string }) {
+function Comments({ taskId, start, onLeave }: { taskId: string; start: boolean; onLeave: () => void }) {
   const rows =
     useLiveQuery(
       async () =>
@@ -538,6 +479,7 @@ function Comments({ taskId }: { taskId: string }) {
           .sort((a, b) => a.created_at.localeCompare(b.created_at)),
       [taskId],
     ) ?? [];
+  if (!rows.length && !start) return null;
   return (
     <section>
       <h3>Comments</h3>
@@ -563,6 +505,8 @@ function Comments({ taskId }: { taskId: string }) {
       ))}
       <LineInput
         placeholder="Write a comment"
+        start={start}
+        onLeave={onLeave}
         onAdd={async (body) => {
           await create('comments', { task_id: taskId, body });
         }}
@@ -571,7 +515,7 @@ function Comments({ taskId }: { taskId: string }) {
   );
 }
 const MAX_FILE = 20 * 1024 * 1024;
-function Files({ taskId }: { taskId: string }) {
+function Files({ taskId, picker }: { taskId: string; picker: RefObject<HTMLInputElement | null> }) {
   const { userId } = useData();
   const rows =
     useLiveQuery(
@@ -609,23 +553,28 @@ function Files({ taskId }: { taskId: string }) {
       else await write([{ table: 'attachments', id: row.id, patch: row }]);
     }
   };
+  const input = (
+    <input
+      ref={picker}
+      type="file"
+      multiple
+      hidden
+      aria-label="Attach files"
+      onChange={(e) => {
+        void add(e.target.files);
+        e.target.value = '';
+      }}
+    />
+  );
+  if (!rows.length) return input;
   return (
     <section>
       <div className="row">
         <h3 className="grow">Files</h3>
-        <label className="icon-btn" style={{ cursor: 'pointer' }}>
+        <button className="icon-btn" aria-label="Attach files" onClick={() => picker.current?.click()}>
           <Paperclip size={16} />
-          <input
-            type="file"
-            multiple
-            hidden
-            aria-label="Attach files"
-            onChange={(e) => {
-              void add(e.target.files);
-              e.target.value = '';
-            }}
-          />
-        </label>
+        </button>
+        {input}
       </div>
       {rows.map((a) => {
         const url = urls[a.path];

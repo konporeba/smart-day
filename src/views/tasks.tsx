@@ -39,7 +39,7 @@ import { create, remove, update } from '@/lib/store';
 import { moveToList, postpone, setMany, setParent } from '@/lib/tasks';
 import type { Task, ViewMode, ViewOptions } from '@/lib/types';
 import { between, type Group, type GroupBy, groupTasks, nest, type SortBy, sortTasks } from '@/lib/views';
-import { at, Empty, layersOpen, Menu, type Point, Title, toast } from '@/ui';
+import { at, Empty, isTyping, layersOpen, Menu, type Point, Title, toast } from '@/ui';
 import { Recap } from './recap';
 import { Timeline } from './timeline';
 
@@ -203,14 +203,7 @@ export function TasksPage() {
   const [kind, id] = scope.includes('-')
     ? [scope.slice(0, scope.indexOf('-')), scope.slice(scope.indexOf('-') + 1)]
     : ['smart', scope];
-  const row =
-    kind === 'list'
-      ? look.lists.get(id)
-      : kind === 'tag'
-        ? look.tags.get(id)
-        : kind === 'filter'
-          ? d.filters.find((f) => f.id === id)
-          : undefined;
+  const row = kind === 'list' ? look.lists.get(id) : kind === 'tag' ? look.tags.get(id) : undefined;
   const closed = scope === 'completed' || scope === 'wontdo' || scope === 'trash';
   useEffect(() => {
     setSide(false);
@@ -273,14 +266,14 @@ export function TasksPage() {
     }
     return g;
   }, [top, group, look, kind, id, prefs.overdueAt]);
-  const open = (x: string | null) =>
+  const open = (x: string | null, fresh = false) =>
     setParams(
       (q) => {
         if (x) q.set('task', x);
         else q.delete('task');
         return q;
       },
-      { replace: !!openId === !!x },
+      { replace: !!openId === !!x, state: fresh && { fresh: x } },
     );
   const flat = useMemo(() => {
     const out: Task[] = [];
@@ -326,16 +319,7 @@ export function TasksPage() {
             ? presetDay(today)
             : scope === 'tomorrow'
               ? presetDay(addDays(today, 1))
-              : kind === 'filter' && row && 'rule' in row
-                ? {
-                    ...(row.rule.lists?.length === 1 && {
-                      list_id: row.rule.lists[0] === 'inbox' ? null : row.rule.lists[0]!,
-                    }),
-                    ...(row.rule.tags?.length && { tag_ids: row.rule.tags.slice(0, 1) }),
-                    ...(row.rule.priorities?.length && { priority: row.rule.priorities[0]! }),
-                    ...(row.rule.dates?.includes('today') && presetDay(today)),
-                  }
-                : {};
+              : {};
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 7 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 280, tolerance: 8 } }),
@@ -379,13 +363,7 @@ export function TasksPage() {
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (
-        layersOpen() ||
-        e.metaKey ||
-        e.ctrlKey ||
-        (e.target as HTMLElement).closest('input,textarea,select')
-      )
-        return;
+      if (layersOpen() || e.metaKey || e.ctrlKey || isTyping(e)) return;
       if (e.key === 'Escape') {
         if (picked.size) setPicked(new Set());
         else if (openId) open(null);
@@ -448,6 +426,7 @@ export function TasksPage() {
         <div style={{ marginBottom: 8 }}>
           <QuickAdd
             autoFocus
+            onAdded={(t) => open(t.id, true)}
             preset={{
               ...preset,
               ...g.drop,
@@ -514,7 +493,7 @@ export function TasksPage() {
           ) : (
             <>
               <div className="adder">
-                <QuickAdd key={scope} preset={preset} />
+                <QuickAdd key={scope} preset={preset} onAdded={(t) => open(t.id, true)} />
               </div>
               {view === 'timeline' ? (
                 <Timeline tasks={list} onOpen={open} />

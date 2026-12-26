@@ -25,7 +25,7 @@ import { DataProvider, useData } from './data';
 import { toggleScheme, useAppearance } from './lib/appearance-store';
 import { redo, undo } from './lib/store';
 import { getSyncState, onSyncState, sync } from './lib/sync';
-import { layersOpen, Modal, toast, Toaster } from './ui';
+import { isTyping, layersOpen, Modal, toast, Toaster } from './ui';
 import { TasksPage } from './views/tasks';
 
 const CalendarPage = lazy(async () => ({ default: (await import('./views/calendar')).CalendarPage }));
@@ -61,6 +61,7 @@ export function App() {
     </AuthGate>
   );
 }
+const HOLDS_TASKS = /^\/(tasks|calendar|matrix)/;
 function Shell() {
   const { prefs } = useData();
   const go = useNavigate();
@@ -85,7 +86,7 @@ function Shell() {
     let g = 0;
     const key = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      const typing = (e.target as HTMLElement).closest('input,textarea,select');
+      const typing = isTyping(e);
       if (mod && e.key === 'k') {
         e.preventDefault();
         setFind(true);
@@ -212,7 +213,7 @@ function Shell() {
           {s.phase === 'error' && <span className="dot bad" />}More
         </button>
       </nav>
-      {/^\/(tasks|calendar|matrix)/.test(path) && (
+      {HOLDS_TASKS.test(path) && (
         <button className="fab" aria-label="New task" onClick={() => setAdd(true)}>
           <Plus size={26} />
         </button>
@@ -229,8 +230,10 @@ function Shell() {
         <Modal title="New task" onClose={() => setAdd(false)}>
           <QuickAdd
             autoFocus
-            onAdded={() => {
+            onAdded={(t) => {
               setAdd(false);
+              // These pages have a panel for the task; the others stay as they are.
+              if (HOLDS_TASKS.test(path)) go({ search: `?task=${t.id}` }, { state: { fresh: t.id } });
               toast('Added', true);
             }}
           />

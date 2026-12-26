@@ -33,7 +33,8 @@ export type Tag = Base &
     pinned: boolean;
     sort_order: number;
   };
-export type FilterRule = {
+/** Which tasks belong in a box of the matrix. */
+export type TaskRule = {
   match?: 'all' | 'any';
   lists?: string[];
   tags?: string[];
@@ -43,15 +44,6 @@ export type FilterRule = {
   keyword?: string;
   kinds?: ('task' | 'note')[];
 };
-export type Filter = Base &
-  ViewOptions & {
-    name: string;
-    icon: string | null;
-    color: string | null;
-    rule: FilterRule;
-    pinned: boolean;
-    sort_order: number;
-  };
 export type ChecklistItem = { id: string; title: string; done: boolean; at?: string | null };
 
 /**
@@ -165,7 +157,6 @@ export type Tables = {
   lists: List;
   sections: Section;
   tags: Tag;
-  filters: Filter;
   tasks: Task;
   comments: Comment;
   task_events: TaskEvent;

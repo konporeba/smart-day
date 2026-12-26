@@ -47,6 +47,7 @@ const KEYS: [string, string][] = [
   ['⌘Z, ⇧⌘Z', 'Undo, redo'],
   ['⌘S', 'Sync now'],
   ['⌘-click, ⇧-click', 'Select several tasks'],
+  ['/ in notes', 'Headings, lists, check items and quotes'],
   ['Esc', 'Close'],
   ['G then T', 'Tasks'],
   ['G then I', 'Inbox'],
