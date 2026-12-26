@@ -273,6 +273,8 @@ export function CalendarPage() {
     </>
   );
 }
+/** The width of the task card, as in the styles. */
+const CARD = 480;
 /** Next to a task's block, or, when the block is as wide as the page, under it where it was clicked. */
 function besideBlock(key: string | undefined, press: { x: number; y: number }): Point {
   const parts = key ? [...document.querySelectorAll(`[data-key="${CSS.escape(key)}"]`)] : [];
@@ -282,8 +284,9 @@ function besideBlock(key: string | undefined, press: { x: number; y: number }): 
   if (!el) return { x: press.x + 12, y: press.y - 20, flip: press.x - 12 };
   el.scrollIntoView({ block: 'nearest' });
   const r = el.getBoundingClientRect();
-  if (innerWidth - r.right > 420 || r.left > 420) return { x: r.right + 8, y: r.top, flip: r.left - 8 };
-  return { x: Math.max(r.left, (holds(r) ? press.x : 0) - 200), y: r.bottom + 8, above: r.top - 8 };
+  if (innerWidth - r.right > CARD + 20 || r.left > CARD + 20)
+    return { x: r.right + 8, y: r.top, flip: r.left - 8 };
+  return { x: Math.max(r.left, (holds(r) ? press.x : 0) - CARD / 2), y: r.bottom + 8, above: r.top - 8 };
 }
 type Extra = {
   key: string;

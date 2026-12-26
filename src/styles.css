@@ -457,6 +457,10 @@ mark {
   font-weight: 500;
   white-space: nowrap;
 }
+.chip button {
+  /* Its icon in the middle, not on the line of the text. */
+  display: flex;
+}
 .chip.on {
   background: var(--tint);
   color: var(--brand);
@@ -2072,12 +2076,12 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   z-index: 40;
   box-shadow: var(--shadow);
 }
-/* A task on the calendar, beside its place. */
+/* A task on the calendar, beside its place. Wide enough for the longest date on one line. */
 .card {
   position: fixed;
   z-index: 40;
   display: flex;
-  width: min(400px, calc(100vw - 16px));
+  width: min(480px, calc(100vw - 16px));
   max-height: min(620px, calc(100dvh - 16px));
   background: var(--card);
   border: 1px solid var(--line);
@@ -2127,7 +2131,7 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .card .when-text svg {
   flex: none;
 }
-.card .when-text svg + svg,
+.card .when-text svg ~ svg,
 .card .when-text .extra {
   color: var(--soft);
 }

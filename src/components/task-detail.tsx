@@ -185,7 +185,7 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
               onClick={show('date')}
             >
               <CalendarDays size={17} />
-              {whenText(t, today, true) || 'Add a date'}
+              <span className="clip">{whenText(t, today, true) || 'Add a date'}</span>
               {t.repeat_rule && <Repeat size={14} aria-label="Repeats" />}
               {t.reminders.length > 0 && <AlarmClock size={14} aria-label="Has a reminder" />}
             </button>
