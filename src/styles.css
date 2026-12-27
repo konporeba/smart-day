@@ -865,6 +865,37 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .sheet.month {
   overflow-y: auto;
 }
+/* The hours of a day. A finger that rests there takes hold, and must not select the words. */
+.hours {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* The lower end of a task, to make it longer. Of a short one the upper part is left to move it by. */
+.hours .end {
+  position: absolute;
+  inset: auto 0 0;
+  height: min(7px, 40%);
+  cursor: ns-resize;
+}
+@media (pointer: coarse) {
+  .hours .end {
+    height: min(14px, 40%);
+  }
+}
+/* The time a finger drags to, beside it: the finger covers the task itself. */
+.held-at {
+  position: absolute;
+  right: 4px;
+  z-index: 1;
+  translate: 0 -50%;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
 /* Today's number. In no list's colour. */
 .today-no {
   display: inline-block;

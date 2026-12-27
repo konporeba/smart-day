@@ -4,7 +4,7 @@ import { dayKey, dayLabel, lastDay, startDay } from './dates';
 import { build, newId } from './db';
 import { displayName } from './list-icons';
 import { addNew } from './new-task';
-import { type Area, areaBy, hoursFor, overlap, percent } from './planner';
+import { type Area, areaBy, hoursFor, overlap, percent, usualLength } from './planner';
 import { advance } from './recurrence';
 import { daysNow, type Ground, misplaced, openings } from './schedule';
 import { type Change, commit, lastStep, type Step } from './store';
@@ -19,6 +19,7 @@ import {
   lengthText,
   moveSpan,
   parseClock,
+  SNAP,
   type Span,
   spanOf,
 } from './when';
@@ -55,7 +56,7 @@ export const groundOf = ({ tasks, prefs, look, now }: Omit<Desk, 'taskById' | 'l
   tasks,
   rules: prefs.plan,
   areaOf: areaBy(prefs.plan, look.lists),
-  usual: prefs.defaultMinutes || 30,
+  usual: usualLength(prefs.defaultMinutes),
   now: new Date(now),
 });
 
@@ -201,10 +202,11 @@ export function readOffers(
     return desk.lists.find((l) => same(l.name))?.id ?? no(`There is no list called ${String(name)}.`);
   };
   const levelFor = (x: unknown) => LEVELS[String(x)] ?? no('Priority is high, medium, low or none.');
+  /** A shorter length becomes the shortest there is. */
   const minutesFor = (x: unknown) =>
-    Number.isInteger(x) && (x as number) >= 5 && (x as number) <= 720
-      ? (x as number)
-      : no('minutes is a whole number from 5 to 720.');
+    Number.isInteger(x) && (x as number) > 0 && (x as number) <= 720
+      ? Math.max(SNAP, x as number)
+      : no(`minutes is a whole number from ${SNAP} to 720.`);
   /** Refuses a time that breaks a rule, unless the owner asked for exactly that. */
   const place = (span: Span, area: Area, id: string, length: number, chosen: boolean) => {
     if (span.from < today) no('That day is over.');
@@ -279,7 +281,10 @@ export function readOffers(
     if (x.kind !== 'move') no('kind is move, clear_date, complete, drop, edit or add.');
     const now = spanOf(t);
     const on = day ?? now?.from ?? no('Say which day.');
-    const length = minutes ?? ((now?.clock && lengthOf(now)) || t.estimate_minutes || ground.usual);
+    const length = Math.max(
+      SNAP,
+      minutes ?? ((now?.clock && lengthOf(now)) || t.estimate_minutes || ground.usual),
+    );
     let span: Span;
     if (start !== null) span = beginAt(on, start, length);
     else if (now?.clock && minutes) span = beginAt(on, now.clock[0], length);

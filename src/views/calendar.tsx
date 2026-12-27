@@ -55,7 +55,13 @@ type Drag = {
   to: number;
   grab: number;
   moved: boolean;
+  /** Held by a finger, which covers the times on the block itself. */
+  touch: boolean;
 };
+/** A finger that rests this long takes hold; one that moves before that scrolls. */
+const HOLD = 350;
+/** Dragging this close to the upper or lower edge scrolls. */
+const EDGE = 56;
 
 export function CalendarPage() {
   const d = useData();
@@ -519,6 +525,23 @@ function Grid({
   const from = useRef({ clientX: 0, clientY: 0 });
   /** Not every browser says so on the click itself. */
   const touch = useRef(false);
+  const holding = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** A finger took hold of something. Its lifting is no tap, even when nothing moved. */
+  const took = useRef(false);
+  /** Where the finger is, for scrolling while it rests near an edge. */
+  const finger = useRef({ clientX: 0, clientY: 0 });
+  useEffect(() => {
+    const el = grid.current!;
+    // The browser only leaves the scrolling to us when a listener that was there from the start says so.
+    const keep = (e: TouchEvent) => took.current && e.cancelable && e.preventDefault();
+    el.addEventListener('touchmove', keep, { passive: false });
+    el.addEventListener('touchend', keep, { passive: false });
+    return () => {
+      clearTimeout(holding.current);
+      el.removeEventListener('touchmove', keep);
+      el.removeEventListener('touchend', keep);
+    };
+  }, []);
   useEffect(() => {
     box.current?.scrollTo({ top: Math.max(0, (new Date().getHours() - 2 - h0) * hour) });
   }, []);
@@ -550,54 +573,91 @@ function Grid({
     };
   };
   const snap = (m: number) => Math.round(m / SNAP) * SNAP;
+  /** Phones hand a touch beside a block to the block. */
+  const beside = (block: Element) => from.current.clientX > block.getBoundingClientRect().right + 2;
   const down = (e: PointerEvent, block?: Block, mode: Drag['mode'] = 'move') => {
+    // A second finger is for something else.
+    if (!e.isPrimary) return letGo();
     touch.current = e.pointerType === 'touch';
+    took.current = false;
     from.current = { clientX: e.clientX, clientY: e.clientY };
     // Also for a block that stays put: the time under it is not for a new task.
     e.stopPropagation();
-    if (e.button || touch.current || block?.task.status) return;
-    e.preventDefault();
-    grid.current!.setPointerCapture(e.pointerId);
-    const s = spot(e);
-    put(
-      block
+    clearTimeout(holding.current);
+    const own = block && touch.current && beside(e.currentTarget) ? undefined : block;
+    if (e.button || own?.task.status) return;
+    const { pointerId } = e;
+    if (!touch.current) {
+      e.preventDefault();
+      take(pointerId, own, mode);
+      return;
+    }
+    finger.current = from.current;
+    holding.current = setTimeout(() => {
+      took.current = true;
+      navigator.vibrate?.(10);
+      take(pointerId, own, mode);
+    }, HOLD);
+  };
+  const letGo = () => {
+    clearTimeout(holding.current);
+    put(null);
+  };
+  /** Takes hold of a block, or of free time for a new task. */
+  const take = (pointer: number, block: Block | undefined, mode: Drag['mode']) => {
+    grid.current!.setPointerCapture(pointer);
+    const s = spot(from.current);
+    const start = Math.floor(s.m / SNAP) * SNAP;
+    put({
+      ...(block
         ? {
             mode,
             block,
             day: block.day,
             from: block.from,
             to: block.to,
-            grab: s.m - block.from,
-            moved: false,
+            grab: s.m - (mode === 'end' ? block.to : block.from),
           }
-        : {
-            mode: 'new',
-            day: s.day,
-            from: Math.floor(s.m / SNAP) * SNAP,
-            to: Math.floor(s.m / SNAP) * SNAP + 30,
-            grab: 0,
-            moved: false,
-          },
-    );
+        : { mode: 'new', day: s.day, from: start, to: start + 30, grab: 0 }),
+      ...{ moved: false, touch: touch.current },
+    });
   };
   const move = (e: PointerEvent) => {
-    const g = live.current;
+    const far = Math.hypot(e.clientX - from.current.clientX, e.clientY - from.current.clientY);
+    // It scrolls, or swipes.
+    if (touch.current && far > 8 && !took.current) clearTimeout(holding.current);
+    finger.current = { clientX: e.clientX, clientY: e.clientY };
     // A hand that shakes a little still clicks.
-    if (
-      !g ||
-      (!g.moved && Math.hypot(e.clientX - from.current.clientX, e.clientY - from.current.clientY) < 5)
-    )
-      return;
-    const s = spot(e);
+    if (live.current?.moved || far >= 5) follow(finger.current);
+  };
+  const follow = (at: { clientX: number; clientY: number }) => {
+    const g = live.current;
+    if (!g) return;
+    const s = spot(at);
     if (g.mode === 'move') {
       const f = Math.max(0, Math.min(1440 - (g.to - g.from), snap(s.m - g.grab)));
       if (f !== g.from || s.day !== g.day)
         put({ ...g, day: s.day, from: f, to: f + g.to - g.from, moved: true });
     } else {
-      const t = Math.max(g.from + SNAP, snap(s.m));
+      const t = Math.max(g.from + SNAP, snap(s.m - g.grab));
       if (t !== g.to) put({ ...g, to: t, moved: true });
     }
   };
+  const byFinger = !!drag?.touch;
+  useEffect(() => {
+    if (!byFinger) return;
+    const el = box.current!;
+    let frame = requestAnimationFrame(function run() {
+      const { top, bottom } = el.getBoundingClientRect();
+      const y = finger.current.clientY;
+      const past = Math.min(0, y - top - EDGE) || Math.max(0, y - bottom + EDGE);
+      const was = el.scrollTop;
+      if (past && live.current?.moved) el.scrollTop += Math.sign(past) * Math.ceil(Math.abs(past) / 6);
+      if (el.scrollTop !== was) follow(finger.current);
+      frame = requestAnimationFrame(run);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [byFinger]);
   /** A tap on free time. */
   const tap = () => {
     const s = spot(from.current);
@@ -610,7 +670,7 @@ function Grid({
   };
   const up = () => {
     const g = live.current;
-    put(null);
+    letGo();
     if (!g) return;
     if (g.mode === 'new') {
       onAdd({
@@ -622,7 +682,9 @@ function Grid({
     }
     const t = g.block!.task;
     if (!g.moved) {
-      open(t.id, g.block!.key);
+      // Held and let go: what a right click does on a computer.
+      if (g.touch) onMenu(g.block!, { x: from.current.clientX, y: from.current.clientY });
+      else open(t.id, g.block!.key);
       return;
     }
     // Moved, it lasts as long as it did: also when that is too short to be drawn so.
@@ -684,7 +746,12 @@ function Grid({
       </div>
       <div ref={box} style={{ flex: 1, overflowY: 'auto', paddingBottom: 90 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '48px minmax(0, 1fr)', paddingRight: 8 }}>
-          <div>
+          <div style={{ position: 'relative' }}>
+            {drag?.touch && (
+              <b className="held-at" style={{ top: top(drag.mode === 'move' ? drag.from : drag.to) }}>
+                {time(atMinute(drag.day, drag.mode === 'move' ? drag.from : drag.to))}
+              </b>
+            )}
             {Array.from({ length: h1 - h0 }, (_, i) => (
               <div
                 key={i}
@@ -707,8 +774,10 @@ function Grid({
             onPointerDown={(e) => down(e)}
             onPointerMove={move}
             onPointerUp={up}
-            onPointerCancel={() => put(null)}
-            onClick={() => touch.current && tap()}
+            className="hours"
+            onPointerCancel={letGo}
+            onClick={() => touch.current && !took.current && tap()}
+            onContextMenu={(e) => touch.current && e.preventDefault()}
             style={{
               position: 'relative',
               height: (h1 - h0) * hour,
@@ -718,7 +787,8 @@ function Grid({
             }}
           >
             {days.map((day) => {
-              const mine = blocks.filter((b) => b.day === day && b.key !== held?.key);
+              const all = blocks.filter((b) => b.day === day);
+              const mine = all.filter((b) => b.key !== held?.key);
               const place = columns(mine);
               return (
                 <div
@@ -751,8 +821,9 @@ function Grid({
                         {x.habit && <HabitIcon habit={x.habit} size={11} />} {x.title}
                       </div>
                     ))}
-                  {mine.map((b) => {
-                    const c = place.get(b.key)!;
+                  {/* What a finger holds has to stay on the page, or the browser forgets the finger. */}
+                  {(held && drag?.touch ? all : mine).map((b) => {
+                    const c = place.get(b.key) ?? { col: 0, of: 1 };
                     const on = b.key === lit || b.key === drag?.block?.key;
                     return (
                       <div
@@ -766,19 +837,21 @@ function Grid({
                         onPointerDown={(e) => down(e, b)}
                         onClick={(e) => {
                           e.stopPropagation();
-                          // Phones hand a tap beside a block to the block.
-                          const beside =
-                            from.current.clientX > e.currentTarget.getBoundingClientRect().right + 2;
-                          if (touch.current && beside) tap();
+                          if (took.current) return;
+                          if (touch.current && beside(e.currentTarget)) tap();
                           else if (touch.current || b.task.status) open(b.task.id, b.key);
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault();
+                          // A finger that rests on it holds it. The menu comes when it is let go.
+                          if (touch.current) return;
                           put(null);
                           onMenu(b, { x: e.clientX, y: e.clientY });
                         }}
                         style={{
                           ...tint(b.task, look.lists, on),
+                          ...(b.key === drag?.block?.key &&
+                            drag.touch && { boxShadow: 'var(--shadow)', zIndex: 2 }),
                           position: 'absolute',
                           left: `calc((100% - var(--room)) * ${c.col / c.of} + 2px)`,
                           width: `calc((100% - var(--room)) / ${c.of} - 3px)`,
@@ -791,8 +864,7 @@ function Grid({
                             textOverflow: 'ellipsis',
                           }),
                           cursor: 'pointer',
-                          opacity: (b.ghost || b.task.status) && !on ? 0.55 : 1,
-                          userSelect: 'none',
+                          opacity: b.key === held?.key ? 0 : (b.ghost || b.task.status) && !on ? 0.55 : 1,
                         }}
                       >
                         <b
@@ -807,20 +879,7 @@ function Grid({
                         {b.to - b.from >= 45 && (
                           <div className="muted small">{time(atMinute(day, b.from))}</div>
                         )}
-                        {!b.task.status && (
-                          <span
-                            onPointerDown={(e) => down(e, b, 'end')}
-                            style={{
-                              position: 'absolute',
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              // Of a short one the upper part is left to move it by.
-                              height: 'min(7px, 40%)',
-                              cursor: 'ns-resize',
-                            }}
-                          />
-                        )}
+                        {!b.task.status && <span className="end" onPointerDown={(e) => down(e, b, 'end')} />}
                       </div>
                     );
                   })}
