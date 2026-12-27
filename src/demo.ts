@@ -1,5 +1,5 @@
 // Development only: made-up data for trying the interface without an account (open /?demo).
-import type { Ask as Assist, Filed, Improved, Place, Smaller, Tidied } from '@/lib/assist';
+import type { Ask as Assist, Filed, Improved, Noted, Place, Smaller, Tidied } from '@/lib/assist';
 import type { Block, Message, Reply } from '@/lib/chat';
 import { addDays, allDayIso, fromDay, today, weekday } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
@@ -378,6 +378,13 @@ export async function demoReply(
       `**${name} is the fullest day,** at ${share(top)}% of your work time. ${more}\n\n[[days ${now} ${to}]]\n\nThree tasks keep slipping:\n\n${rows(result(1).tasks)}`,
     );
   }
+  if (/wait/.test(question)) {
+    if (!step) return ask(call('find_tasks', { waiting: true, limit: 7 }));
+    const { tasks, total } = result(0);
+    return say(
+      `**${total} tasks wait for others.** Ask ${tasks[0].waiting_for} first: that one is due for a check.\n\n${rows(tasks)}`,
+    );
+  }
   if (/slip|postpon/.test(question)) {
     if (!step) return ask(call('find_tasks', { postponed: true, limit: 3 }));
     const { tasks } = result(0);
@@ -515,8 +522,9 @@ export async function demoHelp(ask: Ask): Promise<Heard | Guessed> {
 }
 
 /** Made-up help with tasks. It knows a few words, in English and in Polish. */
-export async function demoAssist(ask: Assist): Promise<Filed | Improved | Smaller | Tidied> {
+export async function demoAssist(ask: Assist): Promise<Filed | Improved | Smaller | Tidied | Noted> {
   await new Promise((done) => setTimeout(done, 1100));
+  if (ask.kind === 'steps') return demoSteps(ask);
   const text = fold(ask.kind === 'file' || ask.kind === 'tidy' ? ask.tasks[0]!.title : ask.task.title);
   if (/fail/.test(text)) throw new TypeError('demo');
   const emoji = (title: string) => {
@@ -579,5 +587,29 @@ export async function demoAssist(ask: Assist): Promise<Filed | Improved | Smalle
         ? { ...keep, do: 'file' as const, ...to, why: 'Like others in this list' }
         : keep;
     }),
+  };
+}
+/** Takes the lines that name someone in brackets, as meeting recorders write them. */
+function demoSteps(ask: Extract<Assist, { kind: 'steps' }>): Noted {
+  const { notes } = ask.meeting;
+  const known = ask.topics.find((t) => t.title === 'Autumn exhibition');
+  const lines = [...notes.matchAll(/^\s*[-*]\s*\(([^)]+)\)\s*(.+?)\.?\s*$/gm)];
+  const own = (who: string) => fold(who) === fold(ask.me);
+  const alone = (title: string) => /ladder|dentist|holiday/i.test(title);
+  return {
+    topics: [
+      { id: 'n1', title: '🖨️ New catalogue', list: ask.lists.find((l) => l.name === 'Studio')?.id ?? null },
+    ],
+    steps: lines.map(([, who, title]) => ({
+      ...{ who: own(who!) ? 'me' : who!, title: title!, tags: [], due: null, list: null },
+      topic: alone(title!) ? null : /catalogue|print/i.test(title!) ? 'n1' : (known?.task ?? 'n1'),
+      notes: /quote|price/i.test(title!) ? 'Two sizes were discussed: A4 and A5.' : null,
+      checklist: /check/i.test(title!) ? ['The cover', 'The prices'] : [],
+      matters: !/coffee/i.test(title!),
+      same: known?.steps?.find((s) => fold(s.title) === fold(title!))?.task ?? null,
+    })),
+    done: (known?.steps ?? [])
+      .filter((s) => /insurance/.test(s.title) && /insurance is (signed|confirmed)/i.test(notes))
+      .map((s) => ({ task: s.task, why: 'The insurance is confirmed' })),
   };
 }

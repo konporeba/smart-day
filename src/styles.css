@@ -5248,6 +5248,122 @@ label.change {
   /* Down to the edge of the window. */
   box-shadow: 0 40px 0 var(--card);
 }
+.about {
+  gap: 5px;
+}
+.meetings {
+  max-width: 720px;
+  gap: 16px;
+}
+.meetings label.stack {
+  gap: 5px;
+  font-weight: 550;
+}
+.meetings textarea {
+  min-height: 190px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+/* The next steps of a meeting, by topic. */
+.steps-review,
+.steps-review li {
+  grid-template-columns: minmax(0, 1fr);
+}
+.steps-review .topic > header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+}
+.steps-review .topic > header > svg {
+  flex: none;
+  color: var(--brand);
+}
+.steps-review .topic > header b {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.steps-review .topic > header input,
+.steps-review textarea.name {
+  min-width: 0;
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.steps-review .topic > header input {
+  margin-right: 0;
+  font-weight: 650;
+}
+.steps-review textarea.name {
+  display: block;
+  width: calc(100% + 16px);
+  field-sizing: content;
+  resize: none;
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .steps-review :is(.topic > header input, textarea.name):hover {
+    border-color: var(--line);
+  }
+}
+.steps-review :is(.topic > header input, textarea.name):focus {
+  outline: 0;
+  border-color: var(--brand);
+  background: var(--card);
+}
+.steps-review li {
+  display: grid;
+  gap: 8px;
+  padding: 11px 0;
+}
+.steps-review li.off .what {
+  opacity: 0.6;
+}
+.steps-review li.off {
+  opacity: 1;
+}
+.steps-review .what {
+  gap: 4px;
+}
+.steps-review .to {
+  justify-content: flex-start;
+  align-items: center;
+  margin: 0;
+}
+.steps-review .seg button {
+  padding: 3px 10px;
+  font-size: 0.86rem;
+}
+.steps-review .parts {
+  display: flex;
+  gap: 6px;
+}
+.steps-review .parts svg {
+  flex: none;
+  margin-top: 3px;
+}
+.steps-review .same {
+  color: var(--sun);
+}
+.chip.need {
+  background: var(--q3-soft);
+  color: var(--q3);
+  font-weight: 600;
+}
+.speakers {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r);
+  background: var(--q4-soft);
+}
+.speakers small {
+  display: block;
+}
 .vague {
   display: flex;
   flex-wrap: wrap;
@@ -5469,6 +5585,9 @@ label.change {
   }
 }
 @media (max-width: 760px) {
+  .steps-review footer .grow {
+    flex-basis: 100%;
+  }
   .send,
   .chat .send {
     width: 44px;

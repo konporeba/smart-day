@@ -331,3 +331,71 @@ it('gives Claude the reminders and the rule in the words it writes them in', asy
     ...{ notes: 'Text', search_words: 'one, two', reminders: ['09:00'], repeat_rule: 'FREQ=DAILY' },
   });
 });
+
+describe('tasks that wait for someone', () => {
+  const plan = () => on('Send the floor plan', work, TUE, { waiting_for: 'Austin' });
+  it('are found by who has them, and say how far a topic is', async () => {
+    const shop = task('New shop', work);
+    const kids = [plan(), task('Choose the paint', work)].map((t) => ({ ...t, parent_id: shop.id }));
+    const tasks = [shop, ...kids];
+    const data = await store(...tasks);
+    const find = async (input: object) => call('find_tasks', input, data, tasks);
+    const [found] = JSON.parse((await find({ waiting: true })).result).tasks;
+    expect(found).toMatchObject({ id: 't2', waiting_for: 'Austin', when: 'Tue 2026-12-29', part_of: 't1' });
+    expect(JSON.parse((await find({ person: 'aust' })).result).total).toBe(1);
+    expect(JSON.parse((await find({ waiting: false })).result).total).toBe(2);
+    expect(JSON.parse((await find({ text: 'new shop' })).result).tasks[0].steps).toBe('0 of 2 closed');
+    expect(await find({ person: 'Ela' })).toMatchObject({
+      failed: true,
+      result: expect.stringContaining('Austin'),
+    });
+  });
+  it('get a day to check when they had none, and go back to their owner', async () => {
+    const [paint, own] = [task('Choose the paint', work), plan()];
+    const [offer] = await apply(
+      [paint, own],
+      edit({ waiting_for: 'Marta' }),
+      edit({ waiting_for: 'none' }, 't2'),
+    );
+    // Three workdays after Sunday the 27th.
+    expect(await now(paint)).toMatchObject({ waiting_for: 'Marta', start_at: allDayIso('2026-12-30') });
+    expect(await now(own)).toMatchObject({ waiting_for: null, start_at: allDayIso(TUE) });
+    const desk = await dataAt(NOON);
+    expect(offerName(offer!, desk)).toBe('Change “Choose the paint”: waiting for Marta');
+    await undo();
+    expect((await now(own)).waiting_for).toBe('Austin');
+  });
+  it('keep a day they were given meanwhile, and can be new', async () => {
+    const paint = task('Choose the paint', work);
+    const data = await store(paint);
+    const { suggestion } = await suggest(data, [paint], edit({ waiting_for: 'Marta' }), {
+      ...{ kind: 'add', title: 'Order the lamps', list: 'Work tasks', waiting_for: 'Ela', day: MON },
+    });
+    await db.rows('tasks').update(paint.id, { start_at: allDayIso(TUE), due_at: allDayIso(TUE) });
+    await applyOffers(suggestion!.offers, await dataAt(NOON));
+    expect(await now(paint)).toMatchObject({ waiting_for: 'Marta', start_at: allDayIso(TUE) });
+    const lamps = (await db.rows('tasks').toArray()).find((t) => t.title === 'Order the lamps');
+    expect(lamps).toMatchObject({ waiting_for: 'Ela', start_at: allDayIso(MON) });
+  });
+  it('are named when a topic would close over them', async () => {
+    const shop = task('New shop', work);
+    const kid = { ...plan(), parent_id: shop.id };
+    const data = await store(shop, kid);
+    const { suggestion, result } = await suggest(data, [shop, kid], { kind: 'complete', task: 't1' });
+    expect(snags(suggestion!.offers[0]!, data)).toEqual(['A step under it is still open']);
+    expect(JSON.parse(result).shown.also).toEqual(['Mark “New shop” as done: 1 open step closes with it']);
+    const both = await suggest(
+      data,
+      [shop, kid],
+      ...['t1', 't2'].map((t) => ({ kind: 'complete', task: t })),
+    );
+    expect(JSON.parse(both.result).shown.also).toBeUndefined();
+  });
+  it('leave alone what is like that already', async () => {
+    const own = plan();
+    const data = await store(own);
+    expect(await refused(data, [own], edit({ waiting_for: 'austin' }))).toBe(
+      'The task is like that already.',
+    );
+  });
+});

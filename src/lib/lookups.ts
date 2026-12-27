@@ -22,13 +22,14 @@ import { sessionMinutes } from './focus';
 import { habitStats } from './habits';
 import { ownNotes, splitNotes } from './keywords';
 import { displayName } from './list-icons';
-import { effects, groundOf, offerName, PRIORITY, readOffers, type Suggestion } from './offers';
+import { effects, groundOf, leftUnder, offerName, PRIORITY, readOffers, type Suggestion } from './offers';
 import { overlap, percent, type Hours, type Load } from './planner';
 import { describeRule, habitDue, isSnooze, ruleParts, ruleText } from './recurrence';
 import { daysNow, freeOn } from './schedule';
 import { tally } from './stats';
 import type { Task } from './types';
 import { fold } from './views';
+import { askedOf, isWaiting, people, personOf, stepsText } from './waiting';
 import { clockText, lengthOf, SNAP, spanOf } from './when';
 
 export type Found = {
@@ -79,6 +80,7 @@ export function describe(t: Task, data: Data, nameFor: (id: string) => string) {
       : `${named(a)}${t.all_day ? '' : ` ${clock(t.start_at!)}${hasDuration(t) ? `-${clock(t.due_at!)}` : ''}`}`);
   const moves = data.putOffs.get(t.id)?.now ?? [];
   const list = data.look.lists.get(t.list_id ?? '');
+  const steps = data.steps.get(t.id);
   return {
     ...{ id: nameFor(t.id), title: t.title || 'Untitled', when: when || undefined },
     overdue: isOverdue(t, new Date(data.now)) || undefined,
@@ -86,6 +88,9 @@ export function describe(t: Task, data: Data, nameFor: (id: string) => string) {
       ? `${t.status === 2 ? 'done' : "won't do"} ${t.completed_at ? named(dayKey(new Date(t.completed_at))) : ''}`.trim()
       : undefined,
     list: list ? displayName(list.name) : 'Inbox',
+    waiting_for: personOf(t) || undefined,
+    asked: (isWaiting(t) && askedOf(data.asks, t)) || undefined,
+    steps: steps ? stepsText(steps) : undefined,
     ...(t.kind === 'note' ? { note: true } : { area: areaOf(t) }),
     priority: t.priority ? PRIORITY[t.priority] : undefined,
     postponed: (!t.status && moves.length) || undefined,
@@ -127,6 +132,14 @@ async function find(input: Input, data: Data, nameFor: (id: string) => string): 
         ? null
         : called(lists, input.list, 'list').id;
   const tag = input.tag == null ? undefined : called(tags, input.tag, 'tag').id;
+  const who = input.person == null ? '' : fold(String(input.person)).trim();
+  const has = (t: Task) => (who ? fold(personOf(t)).includes(who) : isWaiting(t) === input.waiting);
+  if (who && status === 'open' && !data.tasks.some(has)) {
+    const all = people(data.tasks);
+    throw new Wrong(
+      `No open task waits for ${String(input.person)}. ${all.length ? `They wait for: ${all.join(', ')}` : 'None waits for anyone.'}`,
+    );
+  }
   const levels = Array.isArray(input.priority) ? input.priority.map((p) => LEVELS[String(p)]) : null;
   const closedOn = (t: Task) => (t.completed_at ? dayKey(new Date(t.completed_at)) : '');
 
@@ -149,6 +162,7 @@ async function find(input: Input, data: Data, nameFor: (id: string) => string): 
       inDays(t) &&
       (list === undefined || t.list_id === list) &&
       (!tag || t.tag_ids.includes(tag)) &&
+      ((!who && typeof input.waiting !== 'boolean') || has(t)) &&
       (!levels || levels.includes(t.priority)) &&
       (!input.overdue || isOverdue(t, new Date(now))) &&
       (!input.without_date || (!t.start_at && t.kind !== 'note')) &&
@@ -172,7 +186,9 @@ async function find(input: Input, data: Data, nameFor: (id: string) => string): 
           ...t.tag_ids.map((id) => look.tags.get(id)?.name),
         ];
         const all = fold(
-          [t.title, t.content, ...t.items.map((i) => i.title), ...names, said.get(t.id)].join(' '),
+          [t.title, t.content, personOf(t), ...t.items.map((i) => i.title), ...names, said.get(t.id)].join(
+            ' ',
+          ),
         );
         return [t.id, words.filter((w) => all.includes(w)).length] as const;
       }),
@@ -364,6 +380,10 @@ function suggest(input: Input, data: Data, names: ReturnType<typeof naming>): Fo
   const short =
     offers.length > 0 &&
     (input.changes as { minutes?: number }[]).some((x) => x?.minutes && x.minutes < SNAP);
+  const closing = offers.flatMap((o) => {
+    const n = o.kind === 'close' ? leftUnder(o, data, offers) : 0;
+    return n ? [`${offerName(o, data)}: ${n} open ${n === 1 ? 'step closes' : 'steps close'} with it`] : [];
+  });
   const suggestion: Suggestion = { id: newId(), offers, off: [], state: 'open' };
   return {
     label: 'Preparing a suggestion',
@@ -376,6 +396,7 @@ function suggest(input: Input, data: Data, names: ReturnType<typeof naming>): Fo
             occupancy: effects(offers, data).map(
               (e) => `${named(e.day)}, ${e.kind === 'work' ? 'work' : 'private'}: ${e.from}% to ${e.to}%`,
             ),
+            also: closing.length ? closing : undefined,
             state: 'waiting for the owner to approve',
           }
         : undefined,

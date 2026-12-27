@@ -37,6 +37,7 @@ export type Prefs = {
     matrix: boolean;
     focus: boolean;
     habits: boolean;
+    meetings: boolean;
   };
   defaultList: string | null;
   defaultDate: 'none' | 'today' | 'tomorrow';
@@ -77,6 +78,8 @@ export type Prefs = {
   /** When to remind the owner to plan the next day. */
   evening: string | null;
   habitNudges: boolean;
+  /** The owner's name in the notes of meetings, and which meetings were gone through, with the day. */
+  meetings: { me: string; read: Record<string, string> };
 };
 export const DEFAULT_PREFS: Prefs = {
   text: 'normal',
@@ -95,7 +98,15 @@ export const DEFAULT_PREFS: Prefs = {
     trash: 'show',
     summary: 'show',
   },
-  features: { calendar: true, plan: true, ask: true, matrix: true, focus: true, habits: true },
+  features: {
+    calendar: true,
+    plan: true,
+    ask: true,
+    matrix: true,
+    focus: true,
+    habits: true,
+    meetings: true,
+  },
   defaultList: null,
   defaultDate: 'none',
   defaultMinutes: 30,
@@ -123,6 +134,7 @@ export const DEFAULT_PREFS: Prefs = {
   daily: null,
   evening: null,
   habitNudges: true,
+  meetings: { me: '', read: {} },
 };
 let saving: Promise<unknown> = Promise.resolve();
 /** One at a time, so two quick changes never overwrite each other. */
@@ -213,6 +225,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       pomo: { ...D.pomo, ...saved.pomo },
       calendar: { ...D.calendar, ...saved.calendar },
       plan: { ...D.plan, ...saved.plan },
+      meetings: { ...D.meetings, ...saved.meetings },
     };
     const byId = new Map(allLists.map((l) => [l.id, l]));
     const taskById = new Map(open.map((t) => [t.id, t]));

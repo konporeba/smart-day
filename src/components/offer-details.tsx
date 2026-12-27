@@ -1,8 +1,8 @@
 /** How the changes that Ask suggests for a task's details look, before the owner agrees to them. */
-import { AlarmClock, ListTree, Repeat } from 'lucide-react';
+import { AlarmClock, ListTree, Repeat, UserRoundClock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Data } from '@/data';
-import { type Details, reminderNames, repeatName } from '@/lib/edits';
+import { type Details, reminderNames, repeatName, waitingName } from '@/lib/edits';
 import { displayName } from '@/lib/list-icons';
 import { TagIcon } from './item-icon';
 import { Markdown } from './markdown';
@@ -26,6 +26,12 @@ export function detailBits(d: Details, { look, taskById }: Pick<Data, 'look' | '
   return [
     ...(d.tags?.add ?? []).flatMap((id) => tag(id, false)),
     ...(d.tags?.remove ?? []).flatMap((id) => tag(id, true)),
+    d.waiting && (
+      <span key="waiting">
+        <UserRoundClock size={14} aria-hidden />
+        {waitingName(d.waiting).replace(/^./, (c) => c.toUpperCase())}
+      </span>
+    ),
     d.reminders && (
       <span key="reminders">
         <AlarmClock size={14} aria-hidden />

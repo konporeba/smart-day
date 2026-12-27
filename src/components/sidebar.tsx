@@ -327,7 +327,11 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
     const name = String(v.name).trim();
     if (!name) return;
     const keep: Record<string, string[]> = {
-      list: ['name', 'icon', 'color', 'kind', 'folder_id', 'hidden_from_smart', 'view_mode'],
+      // What was never written is not sent, like an icon of a tag.
+      list: [
+        ...['name', 'icon', 'color', 'kind', 'folder_id', 'hidden_from_smart', 'view_mode'],
+        ...(v.about === undefined ? [] : ['about']),
+      ],
       tag: ['name', 'color', 'parent_id', ...(v.icon === undefined ? [] : ['icon'])],
       folder: ['name'],
     };
@@ -367,6 +371,17 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
         )}
         {kind === 'list' && (
           <>
+            <label className="stack about">
+              What belongs here
+              <input
+                className="field"
+                maxLength={200}
+                placeholder="Such as: projects outside work"
+                value={String(v.about ?? '')}
+                onChange={(e) => set({ about: e.target.value })}
+              />
+              <span className="small muted">Claude reads this when it chooses a list.</span>
+            </label>
             <div className="row">
               Folder
               <Select

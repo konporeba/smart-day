@@ -8,6 +8,7 @@ import {
   ListTodo,
   MessageCircle,
   Moon,
+  NotebookPen,
   Plus,
   RefreshCw,
   Search,
@@ -42,6 +43,7 @@ const MatrixPage = lazy(async () => ({ default: (await import('./views/matrix'))
 const HabitsPage = lazy(async () => ({ default: (await import('./views/habits')).HabitsPage }));
 const FocusPage = lazy(async () => ({ default: (await import('./views/focus')).FocusPage }));
 const StatsPage = lazy(async () => ({ default: (await import('./views/stats')).StatsPage }));
+const MeetingsPage = lazy(async () => ({ default: (await import('./views/meetings')).MeetingsPage }));
 const SettingsPage = lazy(async () => ({ default: (await import('./views/settings')).SettingsPage }));
 export function App() {
   const { scheme } = useAppearance();
@@ -58,6 +60,7 @@ export function App() {
                 <Route path="/calendar" element={<CalendarPage />} />
                 <Route path="/plan" element={<PlanPage />} />
                 <Route path="/ask" element={<AskPage />} />
+                <Route path="/meetings" element={<MeetingsPage />} />
                 <Route path="/matrix" element={<MatrixPage />} />
                 <Route path="/habits" element={<HabitsPage />} />
                 <Route path="/focus" element={<FocusPage />} />
@@ -110,6 +113,7 @@ function Shell() {
       ['/tasks/today', 'Tasks', <ListTodo key="i" size={21} />, true],
       ['/calendar', 'Calendar', <CalendarDays key="i" size={21} />, f.calendar],
       ['/plan', 'Plan', <CalendarCheck2 key="i" size={21} />, f.plan],
+      ['/meetings', 'Meetings', <NotebookPen key="i" size={21} />, f.meetings],
       ['/matrix', 'Matrix', <Grid2x2 key="i" size={21} />, f.matrix],
       ['/habits', 'Habits', <Leaf key="i" size={21} />, f.habits],
       ['/focus', 'Focus', <Hourglass key="i" size={21} />, f.focus],
@@ -173,6 +177,7 @@ function Shell() {
             w: '/tasks/week',
             c: '/calendar',
             l: '/plan',
+            n: '/meetings',
             m: '/matrix',
             h: '/habits',
             f: '/focus',

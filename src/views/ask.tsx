@@ -9,6 +9,7 @@ import {
   Sparkles,
   SquarePen,
   Sun,
+  UserRoundClock,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -29,6 +30,7 @@ import {
   startNew,
   stopAsking,
 } from '@/lib/ask';
+import { isWaiting } from '@/lib/waiting';
 import { ask, at, layersOpen, Menu, type Point, Title, useMedia } from '@/ui';
 
 const STARTERS: [LucideIcon, string][] = [
@@ -37,6 +39,8 @@ const STARTERS: [LucideIcon, string][] = [
   [Hourglass, 'When do I have a free hour for something private?'],
   [ChevronsRight, 'What keeps slipping?'],
 ];
+/** Only for someone with follow-ups. */
+const WAITING: (typeof STARTERS)[number] = [UserRoundClock, 'What am I waiting for?'];
 /** What a link to this page can bring along. */
 export type Arrival = {
   /** Where it was opened from, so that "this task" is understood. */
@@ -53,6 +57,7 @@ export function AskPage() {
   const live = useRef(data);
   live.current = data;
   const { chat, run } = useTalk();
+  const starters = data.tasks.some(isWaiting) ? [...STARTERS, WAITING] : STARTERS;
   useSteps();
   const small = useMedia('(max-width: 760px)');
   const place = useLocation();
@@ -170,7 +175,7 @@ export function AskPage() {
                 you agree, and every change can be undone.
               </p>
               <div className="starters">
-                {STARTERS.map(([Icon, q]) => (
+                {starters.map(([Icon, q]) => (
                   <button key={q} onClick={() => send(q)}>
                     <Icon size={19} aria-hidden />
                     <span>{q}</span>

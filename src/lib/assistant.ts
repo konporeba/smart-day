@@ -28,8 +28,11 @@ export async function assist<T>(ask: Ask, signal?: AbortSignal): Promise<T> {
 export function shelvesOf({ lists, tags }: Pick<Data, 'lists' | 'tags'>) {
   // A list of notes is no place for a task.
   const places = lists.filter((l) => l.kind !== 'note');
-  const short = (rows: { name: string }[], sign: string): Place[] =>
-    rows.map((r, i) => ({ id: `${sign}${i + 1}`, name: displayName(r.name) }));
+  const short = (rows: { name: string; about?: string | null }[], sign: string): Place[] =>
+    rows.map((r, i) => ({
+      ...{ id: `${sign}${i + 1}`, name: displayName(r.name) },
+      ...(r.about?.trim() && { about: r.about.trim() }),
+    }));
   const idFor = (rows: { id: string }[], sign: string) => (name: unknown) =>
     rows.find((_, i) => `${sign}${i + 1}` === name)?.id;
   const nameFor = (rows: { id: string }[], sign: string) => (id: string | null) => {

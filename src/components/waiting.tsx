@@ -238,12 +238,18 @@ export function WaitingBanner({
 export function PersonPicker({
   point,
   value,
+  more = [],
+  own = 'Now mine',
   onPick,
   onClose,
 }: {
   point: Point;
   /** Who has it now; null when it is the owner's own, and empty when several people have some of them. */
   value: string | null;
+  /** Others to choose from, before those who have tasks. */
+  more?: string[];
+  /** What it is called when nobody else has it. */
+  own?: string;
   onPick: (who: string) => void;
   onClose: () => void;
 }) {
@@ -262,7 +268,8 @@ export function PersonPicker({
       .then((rows) => setPast(rows.filter((t) => isWaiting(t) && !t.deleted_at)));
   }, []);
   const name = q.trim().replace(/\s+/g, ' ');
-  const all = people([...tasks, ...past.map((t) => ({ ...t, status: 0 as const }))]);
+  const have = people([...tasks, ...past.map((t) => ({ ...t, status: 0 as const }))]);
+  const all = [...more, ...have.filter((p) => !more.some((m) => samePerson(m, p)))];
   const hits = all.filter((p) => fold(p).includes(fold(name))).slice(0, 8);
   const known = all.find((p) => samePerson(p, name));
   const pick = (who: string) => {
@@ -303,7 +310,7 @@ export function PersonPicker({
           <hr />
           <button className="item" onClick={() => pick('')}>
             <UserRoundCheck size={16} />
-            <span className="grow">Now mine</span>
+            <span className="grow">{own}</span>
           </button>
         </>
       )}
