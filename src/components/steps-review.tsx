@@ -9,6 +9,7 @@ import {
   ListTree,
   Plus,
   UserRoundClock,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { type Data, useData } from '@/data';
@@ -44,6 +45,9 @@ const WAYS: [Do, string][] = [
   ['follow', 'Follow up'],
   ['skip', 'Skip'],
 ];
+/** What was read but not saved yet. It stays while the app is open, so looking elsewhere costs nothing. */
+const drafts = new Map<string, Found>();
+export const isBegun = (id: string) => drafts.has(id);
 type Open = {
   kind: 'who' | 'day' | 'topic' | 'list' | 'tags' | 'speaker' | 'topic-list';
   id: string;
@@ -54,12 +58,15 @@ type Open = {
 export function StepsReview({
   source,
   load,
+  inline,
   onClose,
   onSaved,
 }: {
   source: Source;
   /** Gets the notes, when they are not in `source` yet. */
   load?: (signal: AbortSignal) => Promise<string>;
+  /** Beside the meetings instead of over them. */
+  inline?: boolean;
   onClose: () => void;
   /** After everything is stored, as the last step to undo. */
   onSaved: () => void;
@@ -68,7 +75,7 @@ export function StepsReview({
   const live = useRef<Data>(data);
   live.current = data;
   const { look, today } = data;
-  const [found, setFound] = useState<Found | null>(null);
+  const [found, setFound] = useState<Found | null>(() => drafts.get(source.id) ?? null);
   const [open, setOpen] = useState<Open | null>(null);
   const help = useHelp(async (signal) => {
     const notes = load ? await load(signal) : source.notes;
@@ -76,7 +83,17 @@ export function StepsReview({
     setFound(got);
     return got;
   });
-  useEffect(() => void help.begin(), []);
+  useEffect(() => {
+    if (!found) void help.begin();
+  }, []);
+  useEffect(() => {
+    if (found) drafts.set(source.id, found);
+  }, [found]);
+  const again = () => {
+    drafts.delete(source.id);
+    setFound(null);
+    void help.begin();
+  };
   const change = (patch: Partial<Found>) => setFound((f) => f && { ...f, ...patch });
   const steps = found?.steps ?? [];
   const topics = found?.topics ?? [];
@@ -91,6 +108,7 @@ export function StepsReview({
   const over = found?.done.filter((d) => d.on) ?? [];
   const save = async () => {
     if (!found) return;
+    drafts.delete(source.id);
     onClose();
     await saveSteps(found, live.current);
     await live.current.setPrefs((now) => ({ meetings: seen(now.meetings, source.id, today) }));
@@ -190,8 +208,8 @@ export function StepsReview({
   const picked = open && steps.find((s) => s.key === open.id);
   /** Everyone the notes name, to choose from. */
   const others = [...new Set(steps.map((s) => s.who).filter((w) => w && !isUnnamed(w)))];
-  return (
-    <Modal title={source.title} wide onClose={onClose}>
+  const page = (
+    <>
       <div className="tidy steps-review">
         <p className="small muted row wrap">
           {dateText(source.day, today)}
@@ -200,6 +218,11 @@ export function StepsReview({
             <a className="link row" href={source.link} target="_blank" rel="noreferrer">
               Open the notes <ExternalLink size={13} />
             </a>
+          )}
+          {found && (
+            <button className="link" onClick={again}>
+              Read them again
+            </button>
           )}
         </p>
         {!found ? (
@@ -297,7 +320,7 @@ export function StepsReview({
                 Nothing changes before you save. One undo takes all back.
               </span>
               <button className="btn" onClick={onClose}>
-                Cancel
+                Not now
               </button>
               <button
                 className="btn main"
@@ -412,7 +435,24 @@ export function StepsReview({
           onClose={() => setOpen(null)}
         />
       )}
-    </Modal>
+    </>
+  );
+  if (!inline)
+    return (
+      <Modal title={source.title} wide onClose={onClose}>
+        {page}
+      </Modal>
+    );
+  return (
+    <section className="panel open-meeting" aria-label={source.title}>
+      <div className="row">
+        <h2 className="grow">{source.title}</h2>
+        <button className="icon-btn" aria-label="Close" onClick={onClose}>
+          <X size={18} />
+        </button>
+      </div>
+      {page}
+    </section>
   );
 }
 /** Once it is clear that a skipped step is the owner's, it is not skipped any more, unless it is there already. */

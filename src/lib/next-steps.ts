@@ -203,6 +203,38 @@ export const givenTo = (s: Step, who: string): Step => ({
 export const sourceLine = ({ title, day, link }: Source, today?: string) =>
   `From ${link ? `[${title.replace(/[[\]]/g, '')}](${link})` : `“${title}”`}, ${dateText(day, today)}`;
 
+/** A line of its own, so that what the owner writes below or above it does no harm. */
+const CAME = /^From (?:\[([^\]\n]+)\]\(\S+\)|“([^”\n]+)”), .+$/m;
+/** The meeting a task came from. */
+export const meetingOf = (t: Pick<Task, 'content'>) => {
+  const m = CAME.exec(t.content ?? '');
+  return m && (m[1] ?? m[2]!);
+};
+/**
+ * What came out of meetings and is not closed yet: each topic with all its open steps, then the tasks that stand on
+ * their own. What is due first stands first.
+ */
+export function stillOpen({ tasks, taskById }: Pick<Data, 'tasks' | 'taskById'>) {
+  const open = tasks.filter((t) => t.kind !== 'note' && t.status === 0);
+  const topics = new Set<string>();
+  const alone: Task[] = [];
+  for (const t of open) {
+    if (!meetingOf(t)) continue;
+    const parent = taskById.get(t.parent_id ?? '');
+    if (parent?.status === 0) topics.add(parent.id);
+    else alone.push(t);
+  }
+  const at = (t: Task) => t.start_at ?? '9';
+  const sorted = (list: Task[]) =>
+    list.sort((a, b) => at(a).localeCompare(at(b)) || a.sort_order - b.sort_order);
+  const groups = [...topics].map((id) => ({
+    topic: taskById.get(id)! as Task | null,
+    steps: sorted(open.filter((t) => t.parent_id === id)),
+  }));
+  groups.sort((a, b) => at(a.steps[0]!).localeCompare(at(b.steps[0]!)));
+  return alone.length ? [...groups, { topic: null, steps: sorted(alone) }] : groups;
+}
+
 /** What the chosen steps take: new topics, tasks under them and on their own, and those that are finished. */
 export async function savingSteps({ source, topics, steps, done }: Found, data: Data): Promise<Change[]> {
   const chosen = steps.filter((s) => s.do !== 'skip' && s.title.trim() && (s.do === 'mine' || s.who.trim()));

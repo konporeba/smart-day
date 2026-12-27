@@ -7,10 +7,21 @@ import { seen } from '@/lib/next-steps';
 import type { Meeting } from '@/lib/notetaker';
 import { connect, connected, disconnect, isNew, loadMeetings, NoMeetings, useWispr } from '@/lib/wispr';
 import { ask, toast } from '@/ui';
+import { isBegun } from './steps-review';
 
-const SHOWN = 5;
+/** How many of the earlier ones are shown at first: beside the open meeting there is room for more. */
+const SHOWN = { wide: 12, narrow: 5 };
 /** Connects Wispr Flow, and lists the meetings that wait to be gone through. */
-export function WisprMeetings({ onOpen }: { onOpen: (m: Meeting) => void }) {
+export function WisprMeetings({
+  onOpen,
+  open: reading,
+  wide,
+}: {
+  onOpen: (m: Meeting) => void;
+  /** The meeting that is open beside the list. */
+  open?: string;
+  wide: boolean;
+}) {
   const { prefs, setPrefs, today } = useData();
   const wispr = useWispr();
   const [params, setParams] = useSearchParams();
@@ -106,6 +117,7 @@ export function WisprMeetings({ onOpen }: { onOpen: (m: Meeting) => void }) {
       </section>
     );
 
+  const shown = wide ? SHOWN.wide : SHOWN.narrow;
   const list = wispr.list ?? [];
   const fresh = list.filter((m) => isNew(m, own));
   const rest = list.filter((m) => !fresh.includes(m));
@@ -115,13 +127,19 @@ export function WisprMeetings({ onOpen }: { onOpen: (m: Meeting) => void }) {
     const isFresh = fresh.includes(m);
     return (
       <li key={m.id}>
-        <button className="open" disabled={!m.ready} onClick={() => onOpen(m)}>
+        <button
+          className="open"
+          disabled={!m.ready}
+          aria-current={m.id === reading || undefined}
+          onClick={() => onOpen(m)}
+        >
           <span className="what">
             <span className="name">{m.title}</span>
             <small>
               {dayLabel(dayKey(at), today)} {time(at)}
               {!m.ready && ', the notes are still being written'}
               {read && `, gone through ${dateText(read, today)}`}
+              {isBegun(m.id) && ', not saved yet'}
             </small>
           </span>
           <ChevronRight size={17} aria-hidden />
@@ -179,7 +197,12 @@ export function WisprMeetings({ onOpen }: { onOpen: (m: Meeting) => void }) {
         </button>
       </h2>
       {trouble}
-      {fresh.length > 0 && <ul>{fresh.map(row)}</ul>}
+      {fresh.length > 0 && (
+        <>
+          <h3>New</h3>
+          <ul>{fresh.map(row)}</ul>
+        </>
+      )}
       {!fresh.length && (wispr.list || wispr.trouble ? !wispr.trouble : true) && (
         <p className="muted">
           {wispr.list ? 'No new meetings. They appear here once their notes are written.' : 'Looking…'}
@@ -188,10 +211,10 @@ export function WisprMeetings({ onOpen }: { onOpen: (m: Meeting) => void }) {
       {rest.length > 0 && (
         <>
           <h3>Earlier</h3>
-          <ul className="rest">{(all ? rest : rest.slice(0, SHOWN)).map(row)}</ul>
-          {!all && rest.length > SHOWN && (
+          <ul className="rest">{(all ? rest : rest.slice(0, shown)).map(row)}</ul>
+          {!all && rest.length > shown && (
             <button className="link small" onClick={() => setAll(true)}>
-              {rest.length - SHOWN} more
+              {rest.length - shown} more
             </button>
           )}
         </>

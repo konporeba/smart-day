@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { dayKey, startDay } from '@/lib/dates';
+import { allDayIso, dayKey, startDay } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import {
   checkDay,
@@ -8,11 +8,14 @@ import {
   type Found,
   givenTo,
   isUnnamed,
+  meetingOf,
   readSteps,
   savingSteps,
   saveSteps,
   seen,
   type Source,
+  sourceLine,
+  stillOpen,
   unnamed,
 } from '@/lib/next-steps';
 import { undo } from '@/lib/store';
@@ -250,6 +253,35 @@ describe('saving', () => {
   });
 });
 
+describe('what is still open', () => {
+  const from = { content: `Two sizes.\n\n${sourceLine(source, SUN)}` };
+  it('knows the meeting a task came from, whatever was written around it', () => {
+    const bare = { title: 'Plan [B]', day: SAT };
+    expect(meetingOf(from)).toBe('Shop floor');
+    expect(meetingOf({ content: `${from.content}\n\nCalled them twice` })).toBe('Shop floor');
+    expect(meetingOf({ content: sourceLine({ id: 'p', notes: '', ...bare }, SUN) })).toBe('Plan [B]');
+    expect(meetingOf({ content: sourceLine({ ...source, ...bare }, SUN) })).toBe('Plan B');
+    expect(meetingOf({ content: 'From “home”' })).toBeNull();
+    expect(meetingOf({ content: 'Bring it back. From “Shop floor”, 1 May' })).toBeNull();
+  });
+  it('shows a topic with all its open steps, what is due first on top, and the rest at the end', async () => {
+    const topic = task('Shop floor plan', work);
+    const other = task('Garden', home);
+    const under = (title: string, more: Partial<Task> = {}) =>
+      task(title, work, { parent_id: topic.id, ...more });
+    const data = await desk(
+      ...[topic, other, task('Weed the beds', home, { parent_id: other.id })],
+      ...[under('Later', { ...from, start_at: allDayIso(WED) }), under('No day', from)],
+      // It was added by hand, and belongs to the topic all the same.
+      ...[under('By hand', { start_at: allDayIso(MON) }), under('Closed', { ...from, status: 2 })],
+      ...[task('On its own', home, from), task('Elsewhere', home)],
+    );
+    expect(stillOpen(data).map((g) => [g.topic?.title, g.steps.map((t) => t.title)])).toEqual([
+      ['Shop floor plan', ['By hand', 'Later', 'No day']],
+      [undefined, ['On its own']],
+    ]);
+  });
+});
 it('remembers the meetings that were gone through', () => {
   const was = { me: 'Jo', read: { a: MON, b: MON } };
   expect(seen(was, 'a', WED)).toEqual({ me: 'Jo', read: { b: MON, a: WED } });

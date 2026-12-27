@@ -74,7 +74,11 @@ export async function seedDemo() {
   /** A topic from several meetings, with steps that other people do. */
   const topic = t('Autumn exhibition', work.id, null, 3, { tag_ids: [tags[1]!.id] });
   const step = (title: string, who: string | null, day: string | null, more: Partial<Task> = {}) =>
-    t(title, work.id, day, 0, { parent_id: topic.id, ...(who && { waiting_for: who }), ...more });
+    t(title, work.id, day, 0, {
+      ...{ parent_id: topic.id, content: 'From “Studio round”, 24 Dec' },
+      ...(who && { waiting_for: who }),
+      ...more,
+    });
   const tasks = [
     topic,
     step('Send the floor plan', 'Austin', now),
@@ -84,7 +88,9 @@ export async function seedDemo() {
       status: 2,
       completed_at: at(addDays(now, -1), 12),
     }),
-    t('Bring back the ladder', home.id, workday(3), 0, { waiting_for: 'Tomek' }),
+    t('Bring back the ladder', home.id, workday(3), 0, {
+      ...{ waiting_for: 'Tomek', content: 'From “Garden day”, 20 Dec' },
+    }),
     parent,
     t('Write the invitation', work.id, addDays(now, 1), 3, { parent_id: parent.id }),
     t('Book the room', work.id, now, 5, { parent_id: parent.id }),
