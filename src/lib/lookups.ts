@@ -27,7 +27,7 @@ import { daysNow, freeOn } from './schedule';
 import { tally } from './stats';
 import type { Task } from './types';
 import { fold } from './views';
-import { clockText, lengthOf, spanOf } from './when';
+import { clockText, lengthOf, SNAP, spanOf } from './when';
 
 export type Found = {
   /** For Claude, as JSON. */
@@ -350,6 +350,9 @@ function suggest(input: Input, data: Data, names: ReturnType<typeof naming>): Fo
   const taskFor = (name: string) => data.taskById.get(names.idFor(name) ?? '');
   const { offers, refused } = readOffers(input.changes, data, taskFor);
   if (!offers.length && !refused.length) throw new Wrong('changes is a list with at least one change.');
+  const short =
+    offers.length > 0 &&
+    (input.changes as { minutes?: number }[]).some((x) => x?.minutes && x.minutes < SNAP);
   const suggestion: Suggestion = { id: newId(), offers, off: [], state: 'open' };
   return {
     label: 'Preparing a suggestion',
@@ -366,6 +369,9 @@ function suggest(input: Input, data: Data, names: ReturnType<typeof naming>): Fo
           }
         : undefined,
       refused: refused.length ? refused : undefined,
+      remark: short
+        ? `A task lasts at least ${SNAP} minutes, so a shorter one was made that long.`
+        : undefined,
     }),
   };
 }

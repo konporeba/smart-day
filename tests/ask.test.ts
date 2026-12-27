@@ -158,6 +158,27 @@ describe('suggesting a change', () => {
     expect((await refused(data, [t], { ...wish, day: SUN })).why).toContain('over');
     expect((await refused(data, [t], { ...wish, day: SAT })).why).toContain('over');
   });
+  it('gives nothing less than 15 minutes, and tells Claude so', async () => {
+    const [a, b, c] = [on('A', home, SAT), on('B', home, SAT), timed('C', home, MON, 19, 10)];
+    const data = await store(a, b, c);
+    const { suggestion, result } = await suggest(
+      data,
+      [a, b, c],
+      { kind: 'move', task: 't1', day: MON, start: '18:00', minutes: 5 },
+      { kind: 'edit', task: 't2', minutes: 10 },
+      { kind: 'move', task: 't3', day: MON, start: '20:00' },
+      { kind: 'add', title: 'D', day: MON, start: '21:00', minutes: 10 },
+    );
+    expect(
+      suggestion!.offers.map((o) => ('span' in o && o.span?.clock) || ('minutes' in o && o.minutes)),
+    ).toEqual([[1080, 1095], 15, [1200, 1215], [1260, 1275]]);
+    expect(JSON.parse(result).remark).toContain('at least 15 minutes');
+    const long = await suggest(data, [a], { kind: 'edit', task: 't1', minutes: 20 });
+    expect(JSON.parse(long.result).remark).toBeUndefined();
+    expect((await refused(data, [a], { kind: 'edit', task: 't1', minutes: 0.5 })).why).toContain(
+      'from 15 to 720',
+    );
+  });
   it('leaves meetings, closed tasks and tasks it cannot know alone', async () => {
     const [call, old] = [timed('Review', meetings, MON, 9, 60), task('Old', home, { status: 2 })];
     const data = await store(call, old);
