@@ -86,8 +86,11 @@ export const notesOf = async (id: string, signal?: AbortSignal) => {
   return notes;
 };
 
-/** An app on the home screen opens other sites in a window of its own, which has to be closed by hand. */
-const inWindow = () => matchMedia('(display-mode: standalone)').matches;
+/**
+ * An app on the home screen or in the Dock. On an iPhone other sites open in a window of their own, which has to be
+ * closed by hand; on a Mac the sign-in can also end in the window of the app itself.
+ */
+export const inWindow = () => matchMedia('(display-mode: standalone)').matches;
 /** Goes to Wispr Flow to sign in there. */
 export async function connect(): Promise<void> {
   const back = `${location.origin}/${inWindow() ? 'connected' : 'meetings'}`;

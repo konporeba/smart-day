@@ -615,8 +615,6 @@ function demoSteps(ask: Extract<Assist, { kind: 'steps' }>): Noted {
   };
 }
 
-/** Made-up meetings, connected with one click. */
-let joined = false;
 export async function demoWispr(
   wish: Wish,
 ): Promise<Listing | (Meeting & { notes: string }) | { url: string }> {
@@ -638,14 +636,12 @@ export async function demoWispr(
     link: `https://notes.wisprflow.ai/shared/demo-${i}`,
   }));
   if (wish.do === 'connect') {
-    joined = true;
+    sessionStorage.setItem('demo-wispr', '1');
     return { url: '/meetings?wispr=yes&demo' };
   }
-  if (wish.do === 'disconnect') joined = false;
+  if (wish.do === 'disconnect') sessionStorage.removeItem('demo-wispr');
   if (wish.do === 'meetings') {
-    // Coming back loads the page anew.
-    joined ||= /wispr|demo/.test(location.search) || sessionStorage.getItem('demo') === '1';
-    if (!joined) throw new NoMeetings('not-connected');
+    if (!sessionStorage.getItem('demo-wispr')) throw new NoMeetings('not-connected');
     return { meetings: all, me: 'Jo Miller' };
   }
   if (wish.do === 'notes')
