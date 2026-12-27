@@ -175,6 +175,8 @@ export type Plan = {
 
 /** How many days to look past the plan, for a free time and for tasks at the same time. */
 export const BEYOND = 14;
+/** How long a task takes that does not say so. Nothing in a plan is shorter than `SNAP`. */
+export const usualLength = (minutes: number) => Math.max(SNAP, minutes || 30);
 /** A small start, for a task that keeps slipping. */
 const START = 30;
 const FOCUS_DAYS = 28;
@@ -425,7 +427,10 @@ function propose({
     const span = spanOf(task);
     const said = (span?.clock && lengthOf(span)) || task.estimate_minutes || 0;
     if (!said && !more.later) unsized.push(task);
-    const length = Number(answers[`length:${task.id}`]) || said || guesses?.get(task.id) || usual;
+    const length = Math.max(
+      SNAP,
+      Number(answers[`length:${task.id}`]) || said || guesses?.get(task.id) || usual,
+    );
     return { task, area, length, known: !!said, own, late: false, kind: null, why: '', ...more };
   };
   for (const t of tasks) {
@@ -477,6 +482,9 @@ function propose({
     else if (days.includes(day))
       open.push(item(t, area, day, slips >= RETHINK ? { kind: 'slips', why: was } : {}));
   }
+  /** A task that stays where it is also keeps its own end, however soon that is. */
+  const asIs = ({ task, length }: Item) =>
+    (!answers[`length:${task.id}`] && lengthOf(spanOf(task)!)) || length;
   const there = spread(fixed, first, ahead.at(-1)!);
   /** Who chooses a time first: what was asked for, what matters most, then what was put off most often. */
   const rank = (a: Item, b: Item) =>
@@ -610,7 +618,8 @@ function propose({
     });
     for (const it of timed) {
       const from = spanOf(it.task)!.clock![0];
-      const own: Hours = [from, from + it.length];
+      const length = asIs(it);
+      const own: Hours = [from, from + length];
       const h = hoursFor(rules, it.area, it.own);
       const when = slotText({ day: it.own, from });
       const about = (what: string) => quietId(it.task.id, it.own, from, what);
@@ -619,7 +628,7 @@ function propose({
       const other = [...taken, ...named].find(
         (b) => b.day === it.own && overlap([b.from, b.to], own) > 0 && asks(b.task.id),
       );
-      const most = tight(it.own, it.area, it.length);
+      const most = tight(it.own, it.area, length);
       const wrong: (false | null | undefined | [Kind, string])[] = [
         !!other && ['clash', `${when}, at the same time as ${other.task.title}`],
         !it.later && kept(it.own, own) && ['away', `Set for ${when}, in time you keep free`],
@@ -638,9 +647,9 @@ function propose({
         });
       if (why && answers[it.task.id] !== 'leave') continue;
       // The owner gave it another length.
-      const span = beginAt(it.own, from, it.length);
-      const longer = answers[`length:${it.task.id}`] && it.known && lengthOf(spanOf(it.task)!) !== it.length;
-      add(it.task, it.task.title, it.area, longer ? 'placed' : 'kept', it.own, from, it.length);
+      const span = beginAt(it.own, from, length);
+      const longer = answers[`length:${it.task.id}`] && it.known && lengthOf(spanOf(it.task)!) !== length;
+      add(it.task, it.task.title, it.area, longer ? 'placed' : 'kept', it.own, from, length);
       if (longer) actions.push({ kind: 'move', task: it.task, span });
     }
     actions.push(...ended);
@@ -680,7 +689,7 @@ function propose({
         // It stays where it was.
         const [day, clock] = [startDay(t), spanOf(t)?.clock];
         if (!day || !loose.has(day)) return;
-        if (clock) add(t, t.title, area, 'kept', day, clock[0], it.length);
+        if (clock) add(t, t.title, area, 'kept', day, clock[0], asIs(it));
         else loose.get(day)!.push(it);
         return;
       }
@@ -746,7 +755,7 @@ function propose({
       } else if (choice === 'done' || choice === 'drop')
         actions.push({ kind: 'close', task: t, status: choice === 'done' ? 2 : -1 });
       else if (choice !== said && ['clash', 'away', 'hours'].includes(kind))
-        add(t, t.title, area, 'kept', it.own, spanOf(t)!.clock![0], it.length);
+        add(t, t.title, area, 'kept', it.own, spanOf(t)!.clock![0], asIs(it));
     };
     queue.sort(rank);
     queue.filter((it) => it.wish).forEach(settle);
