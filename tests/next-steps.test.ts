@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { dayKey, startDay } from '@/lib/dates';
+import { allDayIso, dayKey, startDay } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import {
   checkDay,
@@ -8,11 +8,15 @@ import {
   type Found,
   givenTo,
   isUnnamed,
+  meetingOf,
   readSteps,
   savingSteps,
   saveSteps,
   seen,
   type Source,
+  sourceLine,
+  stillOpen,
+  tagsOf,
   unnamed,
 } from '@/lib/next-steps';
 import { undo } from '@/lib/store';
@@ -125,7 +129,7 @@ describe('what comes of the answer', () => {
       ],
       done: [{ task: 't5', why: 'x' }],
     });
-    expect(found.topics).toEqual([{ key: 'n1', title: 'New shop', list: null }]);
+    expect(found.topics).toEqual([{ key: 'n1', title: 'New shop', list: null, tags: null }]);
     expect(found.steps[0]).toMatchObject({ topic: 'n1', tags: [], day: null });
     expect(found.steps[1]).toMatchObject({ topic: null, list: home.id, do: 'mine' });
     expect(found.done).toEqual([]);
@@ -228,6 +232,37 @@ describe('saving', () => {
     await undo();
     expect((await db.rows('tasks').get(lamps.id))!.status).toBe(0);
   });
+  it('gives a new topic the tags Claude chose for it, else those its steps have', async () => {
+    const [shop, paint, floor, more] = ['shop', 'paint', 'floor', 'more'].map((name) =>
+      build('tags', { name }),
+    );
+    const { data, found } = await read(said);
+    const topic = found.topics[0]!;
+    const [first, second, ...rest] = found.steps;
+    first!.tags = [paint!.id, shop!.id];
+    second!.tags = [floor!.id, shop!.id, more!.id];
+    rest.forEach((s) => (s.tags = [more!.id]));
+    // What most steps have comes first; steps elsewhere say nothing about it.
+    expect(tagsOf(topic, found.steps)).toEqual([shop!.id, paint!.id, floor!.id]);
+    expect(tagsOf(topic, [{ ...first!, do: 'skip' }, second!])).toEqual(second!.tags);
+    expect(tagsOf({ ...topic, tags: [more!.id] }, found.steps)).toEqual([more!.id]);
+    // Taken off by the owner, they stay off.
+    expect(tagsOf({ ...topic, tags: [] }, found.steps)).toEqual([]);
+    await saveSteps(found, data);
+    const saved = (await stored()).find((t) => t.title === topic.title)!;
+    expect(saved.tag_ids).toEqual([shop!.id, paint!.id, floor!.id]);
+  });
+  it('takes tags only from those there are', async () => {
+    const data = await desk();
+    data.tags = ['shop', 'paint'].map((name) => build('tags', { name }));
+    says({
+      topics: [{ id: 'n1', title: 'New shop', list: null, tags: ['g2', 'g2', 'g9'] }],
+      steps: [step({ who: 'me', title: 'Choose the paint', topic: 'n1', tags: ['g1', 'x'] })],
+    });
+    const found = await readSteps(source, data);
+    expect(found.topics[0]!.tags).toEqual([data.tags[1]!.id]);
+    expect(found.steps[0]!.tags).toEqual([data.tags[0]!.id]);
+  });
   it('makes a new topic when the old one was closed meanwhile', async () => {
     const shop = task('New shop', work);
     const { data, found } = await read(
@@ -250,6 +285,35 @@ describe('saving', () => {
   });
 });
 
+describe('what is still open', () => {
+  const from = { content: `Two sizes.\n\n${sourceLine(source, SUN)}` };
+  it('knows the meeting a task came from, whatever was written around it', () => {
+    const bare = { title: 'Plan [B]', day: SAT };
+    expect(meetingOf(from)).toBe('Shop floor');
+    expect(meetingOf({ content: `${from.content}\n\nCalled them twice` })).toBe('Shop floor');
+    expect(meetingOf({ content: sourceLine({ id: 'p', notes: '', ...bare }, SUN) })).toBe('Plan [B]');
+    expect(meetingOf({ content: sourceLine({ ...source, ...bare }, SUN) })).toBe('Plan B');
+    expect(meetingOf({ content: 'From “home”' })).toBeNull();
+    expect(meetingOf({ content: 'Bring it back. From “Shop floor”, 1 May' })).toBeNull();
+  });
+  it('shows a topic with all its open steps, what is due first on top, and the rest at the end', async () => {
+    const topic = task('Shop floor plan', work);
+    const other = task('Garden', home);
+    const under = (title: string, more: Partial<Task> = {}) =>
+      task(title, work, { parent_id: topic.id, ...more });
+    const data = await desk(
+      ...[topic, other, task('Weed the beds', home, { parent_id: other.id })],
+      ...[under('Later', { ...from, start_at: allDayIso(WED) }), under('No day', from)],
+      // It was added by hand, and belongs to the topic all the same.
+      ...[under('By hand', { start_at: allDayIso(MON) }), under('Closed', { ...from, status: 2 })],
+      ...[task('On its own', home, from), task('Elsewhere', home)],
+    );
+    expect(stillOpen(data).map((g) => [g.topic?.title, g.steps.map((t) => t.title)])).toEqual([
+      ['Shop floor plan', ['By hand', 'Later', 'No day']],
+      [undefined, ['On its own']],
+    ]);
+  });
+});
 it('remembers the meetings that were gone through', () => {
   const was = { me: 'Jo', read: { a: MON, b: MON } };
   expect(seen(was, 'a', WED)).toEqual({ me: 'Jo', read: { b: MON, a: WED } });

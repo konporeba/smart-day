@@ -23,9 +23,11 @@ export class NoHelp extends Error {
 const SORTING = `- list: the id of the list a task belongs to. Go first by what they put away before: the same person, place, project or kind of errand goes where it went last time. Otherwise go by what the owner says belongs in a list ("about"), and without that by its name. When no list clearly fits, or two fit equally well, give null. A task in the wrong list gets lost, while one without a list is easy to find.
 - tags: the ids of the tags they would put on it, going by how they used each tag before, or by its name when they have not used it yet. Most tasks need none. Never give more than three.`;
 
+/** For new tasks, whose owner sees what they were given and can change it. */
+const TAGS = `the ids of the tags they would put on it, going by how they used each tag before, or by its name when they have not used it yet. Give at least one whenever a tag has something to do with the task, even loosely: the one that comes closest. None only when they are all about something else. Never more than three, and only tags from their list. An earlier task without tags was just never given any, so it is no sign that this one needs none.`;
 /** A new task has just been written, so its owner sees where it goes and can take it back. */
 const PLACING = `- list: the id of the list the task belongs to. Go first by what they put away before: the same person, place, project or kind of errand goes where it went last time. Otherwise go by what the owner says belongs in a list ("about"), and without that by its name, and choose the one that fits best. Give null only when none of them has anything to do with the task.
-- tags: the ids of the tags they would put on it, going by how they used each tag before, or by its name when they have not used it yet. Give at least one whenever a tag has something to do with the task, even loosely: the one that comes closest. None only when they are all about something else. Never more than three, and only tags from their list. An earlier task without tags was just never given any, so it is no sign that this one needs none.`;
+- tags: ${TAGS}`;
 const EMOJI = `It begins with one emoji that fits what the task is about, then a space. An emoji that is there already stays. 🏃, 🏋️, 🏊, 🚴 and 🧘 are only for the workout itself.`;
 const KEYWORDS = `four to eight words or short phrases that they may type one day to find this task, and that neither its title nor its description has: other words for the same thing, what it belongs to, the basic form of a word, the usual abbreviation, and the most important one or two in the other language, English for a task in Polish and Polish for one in English. All in lower case, except names. Only what follows from the task: never guess at a fact.`;
 
@@ -95,13 +97,14 @@ Give
   - checklist: the parts, when one step asks for several separate things. Otherwise empty.
   - topic: the id of the topic it belongs to: first one of theirs, by what it is about, even when the words differ. An open task without steps can be that topic too. Otherwise a new one from your "topics". null for a step that stands on its own: nothing of theirs is about the same thing, and neither is another step.
   - list: only for a step without a topic, the id of the list it goes to, chosen as below. Otherwise null.
-  - tags: the ids of the tags they would put on it, going by how they used each tag before. None when none clearly fits. Never more than three.
+  - tags: ${TAGS}
   - due: the day that was said for it, as YYYY-MM-DD, counted from the day of the meeting. null when no certain day was said.
   - matters: true when the owner has to know that it got done: it is their own step, their own work waits for it, they are to hear about it, or it is about something they are in charge of. false for what others do among themselves, and for small favours.
   - same: the id of an open task or step that asks for the same already. Otherwise null.
 - topics: the new topics that steps need, with ids n1, n2 and so on. As few as possible: one for everything that is about the same thing.
   - title: the subject, in at most 60 characters. ${EMOJI}
   - list: the id of the list it goes to. Go by what the topic is about, and by what the owner says belongs in a list ("about"); without that, by its name and by what they put there before. That it came up in a meeting says nothing about its place: people meet about their job, about projects outside of it, and about private things. When no list fits, null.
+  - tags: the ids of the tags for the topic itself, chosen like those of a step.
 - done: open tasks or steps from their topics that these notes say are finished. Only when they say so plainly: being worked on, planned or nearly there is not finished. With each, why: what the notes say about it, in at most twelve words.`,
 };
 
@@ -143,7 +146,7 @@ const FORMS: Record<Job, Record<string, unknown>> = {
     ),
   }),
   steps: object({
-    topics: list(object({ id: text, title: text, list: orNull(text) })),
+    topics: list(object({ id: text, title: text, list: orNull(text), tags: list(text) })),
     steps: list(
       object({
         ...{ who: orNull(text), title: text, notes: orNull(text), checklist: list(text) },

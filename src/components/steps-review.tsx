@@ -4,11 +4,13 @@ import {
   CircleCheck,
   CornerDownRight,
   ExternalLink,
+  Hash,
   ListChecks,
   ListTodo,
   ListTree,
   Plus,
   UserRoundClock,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { type Data, useData } from '@/data';
@@ -26,6 +28,7 @@ import {
   seen,
   type Source,
   type Step,
+  tagsOf,
   type Topic,
   unnamed,
 } from '@/lib/next-steps';
@@ -44,8 +47,11 @@ const WAYS: [Do, string][] = [
   ['follow', 'Follow up'],
   ['skip', 'Skip'],
 ];
+/** What was read but not saved yet. It stays while the app is open, so looking elsewhere costs nothing. */
+const drafts = new Map<string, Found>();
+export const isBegun = (id: string) => drafts.has(id);
 type Open = {
-  kind: 'who' | 'day' | 'topic' | 'list' | 'tags' | 'speaker' | 'topic-list';
+  kind: 'who' | 'day' | 'topic' | 'list' | 'tags' | 'speaker' | 'topic-list' | 'topic-tags';
   id: string;
   point: Point;
 };
@@ -54,12 +60,15 @@ type Open = {
 export function StepsReview({
   source,
   load,
+  inline,
   onClose,
   onSaved,
 }: {
   source: Source;
   /** Gets the notes, when they are not in `source` yet. */
   load?: (signal: AbortSignal) => Promise<string>;
+  /** Beside the meetings instead of over them. */
+  inline?: boolean;
   onClose: () => void;
   /** After everything is stored, as the last step to undo. */
   onSaved: () => void;
@@ -68,7 +77,7 @@ export function StepsReview({
   const live = useRef<Data>(data);
   live.current = data;
   const { look, today } = data;
-  const [found, setFound] = useState<Found | null>(null);
+  const [found, setFound] = useState<Found | null>(() => drafts.get(source.id) ?? null);
   const [open, setOpen] = useState<Open | null>(null);
   const help = useHelp(async (signal) => {
     const notes = load ? await load(signal) : source.notes;
@@ -76,7 +85,17 @@ export function StepsReview({
     setFound(got);
     return got;
   });
-  useEffect(() => void help.begin(), []);
+  useEffect(() => {
+    if (!found) void help.begin();
+  }, []);
+  useEffect(() => {
+    if (found) drafts.set(source.id, found);
+  }, [found]);
+  const again = () => {
+    drafts.delete(source.id);
+    setFound(null);
+    void help.begin();
+  };
   const change = (patch: Partial<Found>) => setFound((f) => f && { ...f, ...patch });
   const steps = found?.steps ?? [];
   const topics = found?.topics ?? [];
@@ -91,6 +110,7 @@ export function StepsReview({
   const over = found?.done.filter((d) => d.on) ?? [];
   const save = async () => {
     if (!found) return;
+    drafts.delete(source.id);
     onClose();
     await saveSteps(found, live.current);
     await live.current.setPrefs((now) => ({ meetings: seen(now.meetings, source.id, today) }));
@@ -99,6 +119,22 @@ export function StepsReview({
   const name = (list: string | null) => {
     const l = look.lists.get(list ?? '');
     return l ? displayName(l.name) : 'Inbox';
+  };
+  /** Each opens the tags to change them; without any there is a place to add one. */
+  const tags = (ids: string[], open: ReturnType<typeof show>) => {
+    const own = ids.flatMap((id) => look.tags.get(id) ?? []);
+    if (!own.length)
+      return (
+        <button className="chip" onClick={open}>
+          <Hash size={13} />
+          Tag
+        </button>
+      );
+    return own.map((tag) => (
+      <button key={tag.id} aria-label={`Tags: ${displayName(tag.name)}`} onClick={open}>
+        <TagChip tag={tag} />
+      </button>
+    ));
   };
   const step = (s: Step) => {
     const day = dayFor(s.do, s.day, source, data);
@@ -165,20 +201,7 @@ export function StepsReview({
                   {name(s.list)}
                 </button>
               )}
-              {s.tags.map((id) => {
-                const tag = look.tags.get(id);
-                return (
-                  tag && (
-                    <button
-                      key={id}
-                      aria-label={`Tags: ${displayName(tag.name)}`}
-                      onClick={show('tags', s.key)}
-                    >
-                      <TagChip tag={tag} />
-                    </button>
-                  )
-                );
-              })}
+              {tags(s.tags, show('tags', s.key))}
             </>
           )}
         </div>
@@ -188,10 +211,11 @@ export function StepsReview({
   const strangers = unnamed(steps);
   const own = steps.filter((s) => !s.topic || !topics.some((t) => t.key === s.topic));
   const picked = open && steps.find((s) => s.key === open.id);
+  const tagged = open?.kind === 'topic-tags' && topics.find((t) => t.key === open.id);
   /** Everyone the notes name, to choose from. */
   const others = [...new Set(steps.map((s) => s.who).filter((w) => w && !isUnnamed(w)))];
-  return (
-    <Modal title={source.title} wide onClose={onClose}>
+  const page = (
+    <>
       <div className="tidy steps-review">
         <p className="small muted row wrap">
           {dateText(source.day, today)}
@@ -200,6 +224,11 @@ export function StepsReview({
             <a className="link row" href={source.link} target="_blank" rel="noreferrer">
               Open the notes <ExternalLink size={13} />
             </a>
+          )}
+          {found && (
+            <button className="link" onClick={again}>
+              Read them again
+            </button>
           )}
         </p>
         {!found ? (
@@ -245,10 +274,13 @@ export function StepsReview({
                         {name(t.list)}
                       </span>
                     ) : (
-                      <button className="chip on" title="List" onClick={show('topic-list', t.key)}>
-                        <ListIcon list={look.lists.get(t.list ?? '')} size={13} />
-                        {name(t.list)}
-                      </button>
+                      <>
+                        <button className="chip on" title="List" onClick={show('topic-list', t.key)}>
+                          <ListIcon list={look.lists.get(t.list ?? '')} size={13} />
+                          {name(t.list)}
+                        </button>
+                        {tags(tagsOf(t, steps), show('topic-tags', t.key))}
+                      </>
                     )}
                   </header>
                   <ul>{mine.map(step)}</ul>
@@ -297,7 +329,7 @@ export function StepsReview({
                 Nothing changes before you save. One undo takes all back.
               </span>
               <button className="btn" onClick={onClose}>
-                Cancel
+                Not now
               </button>
               <button
                 className="btn main"
@@ -400,6 +432,14 @@ export function StepsReview({
           onChange={(tags) => setStep(open.id, (s) => ({ ...s, tags }))}
         />
       )}
+      {open && tagged && (
+        <TagPicker
+          point={open.point}
+          value={tagsOf(tagged, steps)}
+          onClose={() => setOpen(null)}
+          onChange={(tags) => setTopic(open.id, { tags })}
+        />
+      )}
       {open?.kind === 'speaker' && (
         <PersonPicker
           point={open.point}
@@ -412,7 +452,24 @@ export function StepsReview({
           onClose={() => setOpen(null)}
         />
       )}
-    </Modal>
+    </>
+  );
+  if (!inline)
+    return (
+      <Modal title={source.title} wide onClose={onClose}>
+        {page}
+      </Modal>
+    );
+  return (
+    <section className="panel open-meeting" aria-label={source.title}>
+      <div className="row">
+        <h2 className="grow">{source.title}</h2>
+        <button className="icon-btn" aria-label="Close" onClick={onClose}>
+          <X size={18} />
+        </button>
+      </div>
+      {page}
+    </section>
   );
 }
 /** Once it is clear that a skipped step is the owner's, it is not skipped any more, unless it is there already. */
@@ -463,9 +520,14 @@ function TopicPicker({
         onChange={(e) => setQ(e.target.value)}
       />
       {topics.filter((t) => has(t.title)).map(row)}
-      {more.map((task) => row({ key: task.id, title: task.title, list: task.list_id, task }))}
+      {more.map((task) =>
+        row({ key: task.id, title: task.title, list: task.list_id, tags: task.tag_ids, task }),
+      )}
       {q.trim() && (
-        <button className="item" onClick={() => pick({ key: newId(), title: q.trim(), list: null })}>
+        <button
+          className="item"
+          onClick={() => pick({ key: newId(), title: q.trim(), list: null, tags: null })}
+        >
           <Plus size={16} />
           <span className="grow">New topic “{q.trim()}”</span>
         </button>

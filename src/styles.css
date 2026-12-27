@@ -1272,14 +1272,26 @@ button.wait:hover {
 .tick:hover {
   color: var(--c);
 }
+/* What a subtask says about itself, below its title. */
+.step-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.step-meta .chip {
+  padding: 2px 8px;
+  color: var(--ink);
+  font-size: 12px;
+}
 .tick.done,
 .tick.done:hover {
   background: var(--brand);
   border-color: var(--brand);
   color: var(--brand-ink);
-}
-.tick.sq {
-  border-radius: 6px;
 }
 .quick {
   display: flex;
@@ -2355,6 +2367,13 @@ button.wait:hover {
   }
   .head {
     padding: 12px 12px 10px;
+  }
+  .paste-btn span {
+    display: none;
+  }
+  .head .me {
+    max-width: 50vw;
+    padding-right: 6px;
   }
   .sheet {
     margin: 0;
@@ -5268,24 +5287,193 @@ label.change {
 .about {
   gap: 5px;
 }
+/* The meetings, and beside them the one that is open or what is still open from all of them. */
 .meetings {
-  max-width: 720px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 16px;
 }
-.meetings label.stack {
+@media (min-width: 1081px) {
+  .meetings {
+    grid-template: minmax(0, 1fr) / clamp(320px, 30vw, 440px) minmax(0, 1fr);
+    align-content: stretch;
+    align-items: start;
+    overflow: hidden;
+    padding-bottom: 20px;
+  }
+  .meetings > .panel {
+    max-height: 100%;
+    overflow-y: auto;
+  }
+}
+.paste label.stack,
+.me-form label.stack {
   gap: 5px;
   font-weight: 550;
 }
-.meetings textarea {
+.paste textarea {
   min-height: 190px;
   font-weight: 400;
   line-height: 1.5;
 }
-.meetings + .meetings {
-  margin-top: 16px;
+/* The name of what is open beside the list, level with its button. */
+.meetings > .panel > .row:first-child {
+  margin-bottom: 8px;
 }
-.meetings .paste {
-  justify-self: start;
+.meetings > .panel > .row:first-child h2 {
+  margin: 0;
+}
+/* Whose notes these are. */
+.me {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  max-width: 280px;
+  padding: 4px 14px 4px 4px;
+  border-radius: 99px;
+  font-weight: 600;
+}
+.me:hover {
+  background: var(--sunk);
+}
+.me .initials {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--brand);
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+}
+.me.need {
+  color: var(--q3);
+}
+.me.need .initials {
+  background: var(--q3-soft);
+  color: inherit;
+}
+.me-form {
+  min-width: 280px;
+  padding: 8px;
+}
+.me-form p {
+  margin: 0;
+}
+/* What came out of meetings and is not closed yet. */
+.still-open {
+  container-type: inline-size;
+}
+.still-open h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-bottom: 6px;
+}
+.still-open .topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 24px 32px;
+}
+.still-open header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+}
+.still-open header > svg {
+  flex: none;
+  color: var(--brand);
+}
+.still-open header :is(b, button) {
+  min-width: 0;
+  font-weight: 650;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.still-open header .small {
+  flex: none;
+}
+.how-far {
+  display: block;
+  height: 4px;
+  margin: 2px 0 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--chart) var(--far), var(--sunk) var(--far));
+}
+.still-open ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.still-open li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 10px 0;
+}
+.still-open li + li {
+  border-top: 1px solid var(--line);
+}
+.still-open li .name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.still-open .who-when {
+  flex: 0 1 auto;
+  max-width: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 9px;
+  font-size: 0.84rem;
+  color: var(--soft);
+}
+.still-open .check-day.late {
+  color: var(--late);
+}
+.still-open .check-day.now {
+  color: var(--brand);
+  font-weight: 600;
+}
+@container (max-width: 460px) {
+  /* Who has it and when stand under a title, not beside it. */
+  .still-open li {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .still-open li .name {
+    flex-basis: calc(100% - 40px);
+  }
+  .still-open .who-when {
+    max-width: none;
+    margin-left: 32px;
+    justify-content: flex-start;
+  }
+}
+@media (hover: hover) {
+  .still-open :is(li .name, header button):hover {
+    color: var(--brand);
+  }
+}
+/* With enough room, what to do with a step stands beside it. */
+.open-meeting {
+  container-type: inline-size;
+}
+@container (min-width: 780px) {
+  .steps-review .topic li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+    gap: 24px;
+    align-items: start;
+  }
 }
 .wispr {
   display: grid;
@@ -5327,6 +5515,17 @@ label.change {
   padding: 11px 0;
   text-align: left;
 }
+/* The one that is open beside the list. */
+.wispr li:has([aria-current]) {
+  margin: 0 -10px;
+  padding: 0 10px;
+  border-radius: var(--r-btn);
+  border-color: transparent;
+  background: var(--tint);
+}
+.wispr li:has([aria-current]) + li {
+  border-color: transparent;
+}
 .wispr .open:disabled {
   opacity: 0.6;
 }
@@ -5362,9 +5561,15 @@ label.change {
 }
 .steps-review .topic > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
+  gap: 6px 9px;
+  padding-bottom: 4px;
   min-height: 36px;
+}
+/* A name keeps its room; what does not fit beside it goes below. */
+.steps-review .topic > header .grow {
+  flex-basis: 200px;
 }
 .steps-review .topic > header > svg {
   flex: none;

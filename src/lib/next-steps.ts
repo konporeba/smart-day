@@ -25,7 +25,14 @@ export type Source = {
 };
 export type Do = 'mine' | 'follow' | 'skip';
 /** What steps go under: an open task, or a new one. */
-export type Topic = { key: string; title: string; list: string | null; task?: Task };
+export type Topic = {
+  key: string;
+  title: string;
+  list: string | null;
+  /** Null when nobody chose any: then its steps say what it is about. */
+  tags: string[] | null;
+  task?: Task;
+};
 export type Step = {
   key: string;
   do: Do;
@@ -121,6 +128,8 @@ export async function readSteps(source: Source, data: Data, signal?: AbortSignal
   /** An open task by its short name, as long as it is still there. */
   const taskFor = (name: unknown) =>
     typeof name === 'string' ? data.taskById.get(idFor(name) ?? '') : undefined;
+  const tagsIn = (ids: unknown) =>
+    [...new Set((Array.isArray(ids) ? ids : []).flatMap((g) => shelves.tagFor(g) ?? []))].slice(0, MOST_TAGS);
   const found: Topic[] = [];
   const topicFor = (name: unknown): string | null => {
     if (typeof name !== 'string') return null;
@@ -130,13 +139,14 @@ export async function readSteps(source: Source, data: Data, signal?: AbortSignal
     const key = own ? own.id : name;
     if (found.some((t) => t.key === key)) return key;
     if (own) {
-      found.push({ key, title: own.title, list: own.list_id, task: own });
+      found.push({ key, title: own.title, list: own.list_id, tags: own.tag_ids, task: own });
       return key;
     }
     const made = (Array.isArray(said.topics) ? said.topics : []).find((t) => t?.id === name);
     const title = line(made?.title).slice(0, 200);
     if (!title) return null;
-    found.push({ key, title, list: shelves.listFor(made!.list) ?? null });
+    const tags = tagsIn(made!.tags);
+    found.push({ key, title, list: shelves.listFor(made!.list) ?? null, tags: tags.length ? tags : null });
     return key;
   };
   const steps = (Array.isArray(said?.steps) ? said.steps : []).slice(0, 60).flatMap((x): Step[] => {
@@ -154,10 +164,7 @@ export async function readSteps(source: Source, data: Data, signal?: AbortSignal
       {
         ...{ key: newId(), do: kind, title, who: own ? '' : name, topic },
         list: topic ? null : (shelves.listFor(x.list) ?? null),
-        tags: (Array.isArray(x.tags) ? x.tags : [])
-          .flatMap((g) => shelves.tagFor(g) ?? [])
-          .filter((id, i, all) => all.indexOf(id) === i)
-          .slice(0, 3),
+        tags: tagsIn(x.tags),
         items: (Array.isArray(x.checklist) ? x.checklist : []).map(line).filter(Boolean).slice(0, 15),
         ...{ notes: typeof x.notes === 'string' ? x.notes.trim() : '', day },
         ...(same && { same }),
@@ -199,9 +206,55 @@ export const givenTo = (s: Step, who: string): Step => ({
   do: s.do === 'skip' ? 'skip' : who ? 'follow' : 'mine',
 });
 
+const MOST_TAGS = 3;
+/** The tags of a topic: its own, else those that most of its steps have. */
+export function tagsOf(topic: Topic, steps: Step[]): string[] {
+  if (topic.tags) return topic.tags;
+  const uses = new Map<string, number>();
+  for (const s of steps)
+    if (s.topic === topic.key && s.do !== 'skip')
+      for (const id of s.tags) uses.set(id, (uses.get(id) ?? 0) + 1);
+  return [...uses]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MOST_TAGS)
+    .map(([id]) => id);
+}
+
 /** Where a task came from, at the end of its notes. */
 export const sourceLine = ({ title, day, link }: Source, today?: string) =>
   `From ${link ? `[${title.replace(/[[\]]/g, '')}](${link})` : `“${title}”`}, ${dateText(day, today)}`;
+
+/** A line of its own, so that what the owner writes below or above it does no harm. */
+const CAME = /^From (?:\[([^\]\n]+)\]\(\S+\)|“([^”\n]+)”), .+$/m;
+/** The meeting a task came from. */
+export const meetingOf = (t: Pick<Task, 'content'>) => {
+  const m = CAME.exec(t.content ?? '');
+  return m && (m[1] ?? m[2]!);
+};
+/**
+ * What came out of meetings and is not closed yet: each topic with all its open steps, then the tasks that stand on
+ * their own. What is due first stands first.
+ */
+export function stillOpen({ tasks, taskById }: Pick<Data, 'tasks' | 'taskById'>) {
+  const open = tasks.filter((t) => t.kind !== 'note' && t.status === 0);
+  const topics = new Set<string>();
+  const alone: Task[] = [];
+  for (const t of open) {
+    if (!meetingOf(t)) continue;
+    const parent = taskById.get(t.parent_id ?? '');
+    if (parent?.status === 0) topics.add(parent.id);
+    else alone.push(t);
+  }
+  const at = (t: Task) => t.start_at ?? '9';
+  const sorted = (list: Task[]) =>
+    list.sort((a, b) => at(a).localeCompare(at(b)) || a.sort_order - b.sort_order);
+  const groups = [...topics].map((id) => ({
+    topic: taskById.get(id)! as Task | null,
+    steps: sorted(open.filter((t) => t.parent_id === id)),
+  }));
+  groups.sort((a, b) => at(a.steps[0]!).localeCompare(at(b.steps[0]!)));
+  return alone.length ? [...groups, { topic: null, steps: sorted(alone) }] : groups;
+}
 
 /** What the chosen steps take: new topics, tasks under them and on their own, and those that are finished. */
 export async function savingSteps({ source, topics, steps, done }: Found, data: Data): Promise<Change[]> {
@@ -234,11 +287,9 @@ export async function savingSteps({ source, topics, steps, done }: Found, data: 
       under.set(t.key, { id, list_id, section_id, last });
       continue;
     }
-    // Tags that all of its steps have say what the topic is about.
-    const tag_ids = own.map((s) => s.tags).reduce((a, b) => a.filter((x) => b.includes(x)));
     const { id, list_id } = add(
       build('tasks', {
-        ...{ title: t.title.trim() || source.title, list_id: t.list, tag_ids, time_zone },
+        ...{ title: t.title.trim() || source.title, list_id: t.list, tag_ids: tagsOf(t, own), time_zone },
         sort_order: lowest(t.list),
       }),
     );
