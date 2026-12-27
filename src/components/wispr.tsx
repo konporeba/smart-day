@@ -16,43 +16,59 @@ export function WisprMeetings({ onOpen }: { onOpen: (m: Meeting) => void }) {
   const [params, setParams] = useSearchParams();
   const [going, setGoing] = useState(false);
   const [all, setAll] = useState(false);
-  /** The owner went to sign in, so coming back is worth a look. */
-  const asked = useRef(false);
+  /** The owner went to sign in, which may be happening in another window. */
+  const [away, setAway] = useState(false);
   const own = prefs.meetings;
+  const lost = wispr.trouble?.trouble === 'not-connected';
+  const open = !own.wispr || lost;
 
-  const check = async (say: boolean) => {
+  /** Only the server knows whether the sign-in worked: this window may have seen nothing of it. */
+  const looking = useRef(false);
+  const check = async () => {
+    if (looking.current) return;
+    looking.current = true;
     const got = await loadMeetings();
-    if (got) {
-      asked.current = false;
-      await setPrefs((now) => ({ meetings: connected(now.meetings, got.me, today) }));
-      if (say) toast('Wispr Flow is connected');
-    }
-    setGoing(false);
+    looking.current = false;
+    if (!got) return false;
+    setAway(false);
+    await setPrefs((now) => ({ meetings: connected(now.meetings, got.me, today) }));
+    toast('Wispr Flow is connected');
+    return true;
   };
   const answer = params.get('wispr');
   useEffect(() => {
-    if (!answer) return;
-    setParams({}, { replace: true });
-    if (answer === 'yes') void check(true);
-    else toast('Wispr Flow was not connected');
-  }, [answer]);
-  useEffect(() => {
-    const back = () => {
-      if (asked.current && document.visibilityState === 'visible') void check(true);
-    };
-    document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
+    if (answer) setParams({}, { replace: true });
+    if (answer === 'no') toast('Wispr Flow was not connected');
+    else if (answer || open) void check();
   }, []);
+  useEffect(() => {
+    if (!away) return;
+    const back = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    // A window that was in sight all the time only gets the focus back.
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [away]);
 
   const begin = () => {
     setGoing(true);
-    asked.current = true;
     connect()
+      .then(() => setAway(true))
       .catch((e) => toast(e instanceof NoMeetings ? e.message : 'That did not work'))
       .finally(() => setGoing(false));
   };
-  const lost = wispr.trouble?.trouble === 'not-connected';
-  if (!own.wispr || lost)
+  const trouble = wispr.trouble && !lost && (
+    <p className="trouble small" role="alert">
+      <TriangleAlert size={16} aria-hidden />
+      <span>{wispr.trouble.message}</span>
+    </p>
+  );
+  if (open)
     return (
       <section className="panel wispr">
         <h2>
@@ -60,12 +76,31 @@ export function WisprMeetings({ onOpen }: { onOpen: (m: Meeting) => void }) {
           {lost && own.wispr ? 'Wispr Flow has to be connected again' : 'Get meetings from Wispr Flow'}
         </h2>
         <p className="muted">
-          You sign in at Wispr Flow and allow it there. SmartDay then lists your meetings and reads the notes
-          of those you open. It never reads transcripts and changes nothing there.
+          {away
+            ? 'Sign in at Wispr Flow in the window that opened, and allow it there. Your meetings appear here when you come back.'
+            : 'You sign in at Wispr Flow and allow it there. SmartDay then lists your meetings and reads the notes of those you open. It never reads transcripts and changes nothing there.'}
         </p>
-        <div className="row">
-          <button className="btn main" disabled={going || wispr.busy} onClick={begin}>
-            {going || wispr.busy ? 'One moment…' : lost && own.wispr ? 'Connect again' : 'Connect Wispr Flow'}
+        {trouble}
+        <div className="row wrap">
+          {away && (
+            <button
+              className="btn main"
+              disabled={wispr.busy}
+              onClick={() =>
+                void check().then((yes) => {
+                  if (yes === false) toast('Not connected yet');
+                })
+              }
+            >
+              {wispr.busy ? 'One moment…' : 'I have allowed it'}
+            </button>
+          )}
+          <button className={away ? 'btn' : 'btn main'} disabled={going || wispr.busy} onClick={begin}>
+            {!away && (going || wispr.busy)
+              ? 'One moment…'
+              : away || own.wispr
+                ? 'Connect again'
+                : 'Connect Wispr Flow'}
           </button>
         </div>
       </section>
@@ -143,12 +178,7 @@ export function WisprMeetings({ onOpen }: { onOpen: (m: Meeting) => void }) {
           <Unplug size={17} />
         </button>
       </h2>
-      {wispr.trouble && (
-        <p className="trouble small" role="alert">
-          <TriangleAlert size={16} aria-hidden />
-          <span>{wispr.trouble.message}</span>
-        </p>
-      )}
+      {trouble}
       {fresh.length > 0 && <ul>{fresh.map(row)}</ul>}
       {!fresh.length && (wispr.list || wispr.trouble ? !wispr.trouble : true) && (
         <p className="muted">
