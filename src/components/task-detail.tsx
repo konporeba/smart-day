@@ -35,7 +35,7 @@ import { displayName } from '@/lib/list-icons';
 import { type Move, putOffLevel, putOffText } from '@/lib/postpone';
 import { commit, create, remove, update, write } from '@/lib/store';
 import { supabase } from '@/lib/sync';
-import { comesOn, moveToList, onDay, setMany } from '@/lib/tasks';
+import { comesOn, moveToList, onDay, setMany, withItems } from '@/lib/tasks';
 import type { Priority, Task } from '@/lib/types';
 import { PRIORITIES, sortTasks } from '@/lib/views';
 import { at, Menu, type Point, toast } from '@/ui';
@@ -343,18 +343,7 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
             items={t.items}
             start={adding === 'checklist'}
             onLeave={() => setAdding(null)}
-            onChange={(items) =>
-              save(
-                {
-                  items,
-                  progress: items.length
-                    ? Math.round((100 * items.filter((i) => i.done).length) / items.length)
-                    : 0,
-                  ...(t.kind !== 'note' && { kind: items.length ? 'checklist' : 'text' }),
-                },
-                'Checklist changed',
-              )
-            }
+            onChange={(items) => save(withItems(t, items), 'Checklist changed')}
           />
         )}
         {(kids.length > 0 || adding === 'subtask') && (

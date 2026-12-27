@@ -36,12 +36,18 @@ export async function dataAt(now: number, rules: Partial<PlanRules> = {}): Promi
   const today = `2026-12-${new Date(now).getDate()}`;
   const tasks = (await db.rows('tasks').toArray()).filter((t) => !t.deleted_at && t.status === 0);
   const lists = [home, work, meetings];
+  const tags = await db.rows('tags').toArray();
   return {
     ...{ userId: 'u', today, now, setPrefs: async () => {}, folders: [], lists, allLists: lists },
     prefs: { ...DEFAULT_PREFS, plan: { ...DEFAULT_RULES, ...rules } },
-    ...{ sections: [], tags: [], tasks, taskById: new Map(tasks.map((t) => [t.id, t])) },
+    ...{ sections: [], tags, tasks, taskById: new Map(tasks.map((t) => [t.id, t])) },
     putOffs: putOffsByTask(await db.rows('task_events').toArray()),
-    look: { lists: new Map(lists.map((l) => [l.id, l])), tags: new Map(), sections: [], today },
+    look: {
+      lists: new Map(lists.map((l) => [l.id, l])),
+      tags: new Map(tags.map((t) => [t.id, t])),
+      sections: [],
+      today,
+    },
     childTags: () => [],
     listOf: (t) => lists.find((l) => l.id === t.list_id),
   };

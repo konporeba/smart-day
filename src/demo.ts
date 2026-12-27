@@ -385,6 +385,28 @@ export async function demoReply(
     }
     return say('I suggest the first free hour after work, so it no longer waits for a weekend.');
   }
+  if (/tag|detail/.test(question)) {
+    if (!step) return ask(call('find_tasks', { text: 'library' }), call('find_tasks', { text: 'tap' }));
+    if (step === 2) {
+      const [books, tap] = [result(0).tasks[0].id, result(1).tasks[0].id];
+      const day = addDays(now, 1);
+      return ask(
+        call('suggest_changes', {
+          changes: [
+            { kind: 'edit', task: books, add_tags: ['family'], remove_tags: ['errand'] },
+            { kind: 'move', task: tap, day, start: '18:30', user_chose_time: true },
+            {
+              ...{ kind: 'edit', task: tap, title: 'Fix the dripping kitchen tap', add_tags: ['errand'] },
+              notes: 'Turn the **water off** first. The valve is under the sink.',
+              add_items: ['Buy a washer', 'Find the pliers'],
+              ...{ add_subtasks: ['Ask Marek for his tools'], reminders: ['0m', '1h'] },
+            },
+          ],
+        }),
+      );
+    }
+    return say('**Both are ready to change.** The tap gets a time, and all it needs.');
+  }
   if (/tidy|overdue/.test(question)) {
     if (!step) return ask(call('find_tasks', { postponed: true, limit: 4 }));
     const [a, b, c] = result(0).tasks;

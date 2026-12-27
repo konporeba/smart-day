@@ -2,13 +2,15 @@
 import type { Data } from '@/data';
 import { dayKey, dayLabel, lastDay, startDay } from './dates';
 import { build, newId } from './db';
+import { detailing, detailNames, type Details, No, no, type Raw, readDetails } from './edits';
+import { keepsFacts, ownNotes } from './keywords';
 import { displayName } from './list-icons';
 import { addNew } from './new-task';
 import { type Area, areaBy, hoursFor, overlap, percent, usualLength } from './planner';
 import { advance } from './recurrence';
 import { daysNow, type Ground, misplaced, openings } from './schedule';
 import { type Change, commit, lastStep, type Step } from './store';
-import { changing, closing, movingToList } from './tasks';
+import { branching, changing, closing, MOST_LEVELS, movingToList, nesting } from './tasks';
 import type { Priority, Task } from './types';
 import { fold } from './views';
 import {
@@ -34,15 +36,15 @@ export type Offer = {
   (
     | { kind: 'move'; span: Span | null }
     | { kind: 'close'; status: 2 | -1 }
-    | { kind: 'edit'; priority?: Priority; list?: string | null; minutes?: number }
-    | {
+    | ({ kind: 'edit'; priority?: Priority; list?: string | null; minutes?: number } & Details)
+    | ({
         kind: 'add';
         notes: string;
         list: string | null;
         priority: Priority;
         minutes: number | null;
         span: Span | null;
-      }
+      } & Details)
   );
 export type Suggestion = {
   id: string;
@@ -51,8 +53,8 @@ export type Suggestion = {
   off: number[];
   state: 'open' | 'done' | 'no';
 };
-type Desk = Pick<Data, 'tasks' | 'taskById' | 'lists' | 'look' | 'prefs' | 'now'>;
-export const groundOf = ({ tasks, prefs, look, now }: Omit<Desk, 'taskById' | 'lists'>): Ground => ({
+type Desk = Pick<Data, 'tasks' | 'taskById' | 'lists' | 'tags' | 'look' | 'prefs' | 'now'>;
+export const groundOf = ({ tasks, prefs, look, now }: Omit<Desk, 'taskById' | 'lists' | 'tags'>): Ground => ({
   tasks,
   rules: prefs.plan,
   areaOf: areaBy(prefs.plan, look.lists),
@@ -61,26 +63,41 @@ export const groundOf = ({ tasks, prefs, look, now }: Omit<Desk, 'taskById' | 'l
 });
 
 const CLEARED = { start_at: null, due_at: null, all_day: true, reminders: [], repeat_rule: null };
-type Reminders = Pick<Data['prefs'], 'timedReminders' | 'allDayReminders'>;
+type Reminders = Pick<Data['prefs'], 'timedReminders' | 'allDayReminders' | 'defaultTags'>;
 const patchOf = (t: Task, span: Span | null, prefs: Reminders): Partial<Task> => {
   if (!span) return CLEARED;
   const dates = datesOf(span, t.floating);
   const reminders = dates.all_day ? prefs.allDayReminders : prefs.timedReminders;
   return { ...dates, ...(dates.all_day !== t.all_day && { reminders }) };
 };
-const newTask = (o: Extract<Offer, { kind: 'add' }>, prefs: Reminders): Partial<Task> => ({
-  ...{ title: o.title, content: o.notes, list_id: o.list, section_id: null, priority: o.priority },
-  ...(o.span ? datesOf(o.span, false) : { start_at: null, due_at: null }),
-  estimate_minutes: o.span?.clock ? null : o.minutes,
-  reminders: !o.span ? [] : o.span.clock ? prefs.timedReminders : prefs.allDayReminders,
+const newTask = (o: Extract<Offer, { kind: 'add' }>, prefs: Reminders): Partial<Task> => {
+  const plain: Partial<Task> = {
+    ...{ title: o.title, content: o.notes, list_id: o.list, section_id: null, priority: o.priority },
+    ...(o.span ? datesOf(o.span, false) : { start_at: null, due_at: null }),
+    estimate_minutes: o.span?.clock ? null : o.minutes,
+    reminders: !o.span ? [] : o.span.clock ? prefs.timedReminders : prefs.allDayReminders,
+    tag_ids: prefs.defaultTags,
+  };
+  return { ...plain, ...detailing(build('tasks', plain), o) };
+};
+/** What a change of a task's details writes to it, apart from its list and its place under another task. */
+const editing = (t: Task, o: Extract<Offer, { kind: 'edit' }>): Partial<Task> => ({
+  ...(o.priority !== undefined && { priority: o.priority }),
+  ...(o.minutes && { estimate_minutes: o.minutes }),
+  ...detailing(t, o),
 });
+/** Reminders and repeats go by a task's date, so a new date comes before the other changes of the same task. */
+const inTurn = <T extends { kind?: unknown }>(all: T[]): T[] => {
+  const late = (x: T) => Number(x.kind === 'edit');
+  return [...all].sort((a, b) => late(a) - late(b));
+};
 /** The open tasks as these changes would leave them. */
 export function after(tasks: Task[], offers: Offer[], prefs: Reminders): Task[] {
   let out = tasks;
   const change = (id: string, to: (t: Task) => Partial<Task>) => {
     out = out.map((t) => (t.id === id ? { ...t, ...to(t) } : t));
   };
-  for (const o of offers) {
+  for (const o of inTurn(offers)) {
     if (o.kind === 'move') change(o.task, (t) => patchOf(t, o.span, prefs));
     else if (o.kind === 'close')
       // A repeating task goes on to its next date.
@@ -90,11 +107,14 @@ export function after(tasks: Task[], offers: Offer[], prefs: Reminders): Task[] 
       });
     else if (o.kind === 'add') out = [...out, build('tasks', { ...newTask(o, prefs), id: o.task })];
     else
-      change(o.task, () => ({
-        ...(o.priority !== undefined && { priority: o.priority }),
-        ...(o.list !== undefined && { list_id: o.list }),
-        ...(o.minutes && { estimate_minutes: o.minutes }),
-      }));
+      change(o.task, (t) => {
+        const up = o.parent && out.find((x) => x.id === o.parent);
+        return {
+          ...editing(t, o),
+          ...(o.list !== undefined && { list_id: o.list }),
+          ...(up && { list_id: up.list_id }),
+        };
+      });
   }
   return out;
 }
@@ -126,6 +146,12 @@ export function snags(o: Offer, desk: Desk, others: Offer[] = []): string[] {
   const t = desk.taskById.get(o.task);
   const out: string[] = [];
   if (t?.repeat_rule && o.kind === 'move' && o.span) out.push('Repeats: later dates follow the new one');
+  if (t && o.kind === 'edit' && o.content) {
+    const own = ownNotes(t.content);
+    if (own !== o.content.was) out.push('The description has changed since');
+    else if (own.trim() && !keepsFacts(own, o.content.now))
+      out.push('Links or numbers of the old description are gone');
+  }
   if (!('span' in o) || !o.span?.clock || o.span.from !== o.span.to) return out;
   const [from, to] = o.span.clock;
   const ground = groundOf(desk);
@@ -168,23 +194,24 @@ export function offerName(o: Offer, desk: Pick<Desk, 'look' | 'taskById'>): stri
     return o.span ? `Move ${name} to ${spanName(o.span, desk.look.today)}` : `Take the date off ${name}`;
   if (o.kind === 'close') return o.status === 2 ? `Mark ${name} as done` : `Drop ${name}`;
   if (o.kind === 'add')
-    return `Add ${name}${o.span ? `, ${spanName(o.span, desk.look.today)}` : ''}, to ${list(o.list)}`;
+    return [
+      `Add ${name}${o.span ? `, ${spanName(o.span, desk.look.today)}` : ''}, to ${list(o.list)}`,
+      ...detailNames(o, desk),
+    ].join('; ');
   const to = [
     o.priority !== undefined && `${PRIORITY[o.priority]} priority`,
     o.minutes && `a length of ${lengthText(o.minutes)}`,
     o.list !== undefined && `the list ${list(o.list)}`,
+    ...detailNames(o, desk),
   ];
-  return `Change ${name} to ${to.filter(Boolean).join(', ')}`;
+  return `Change ${name}: ${to.filter(Boolean).join('; ')}`;
 }
 
 // --- Reading what Claude asks for ----------------------------------------------------------------
-type Raw = Record<string, unknown>;
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const LEVELS: Record<string, Priority> = { high: 5, medium: 3, low: 1, none: 0 };
-class No extends Error {}
-const no = (why: string): never => {
-  throw new No(why);
-};
+/** So many changes one suggestion can hold. */
+const MOST = 20;
 /** Turns the wishes into changes that keep the owner's rules. Those that do not are given back with the reason. */
 export function readOffers(
   raw: unknown,
@@ -230,6 +257,32 @@ export function readOffers(
     const hit = day!.timed.find((b) => overlap([b.from, b.to], [from, to]) > 0);
     if (hit) refuse(`At that time there is already: ${hit.task.title}.`);
   };
+  /** A task with all those above it, as these changes would leave them. */
+  const rise = (id: string): string[] => {
+    const up: string[] = [];
+    for (let at: string | null = id; at && !up.includes(at);) {
+      up.push(at);
+      const own = offers.findLast(
+        (o) => o.task === at && (o.kind === 'edit' || o.kind === 'add') && o.parent !== undefined,
+      );
+      at = own && 'parent' in own ? own.parent! : (desk.taskById.get(at)?.parent_id ?? null);
+    }
+    return up;
+  };
+  /** The task that a new or another one goes under. */
+  const parentFor = (name: unknown, id: string): Task => {
+    const up = taskFor(String(name)) ?? no('There is no such parent task. Use an id that a tool gave you.');
+    if (up.deleted_at || up.status !== 0) no('The parent task is closed already.');
+    if (up.kind === 'note') no('A note cannot have subtasks.');
+    const above = rise(up.id);
+    if (above.includes(id)) no('A task cannot sit inside itself.');
+    if (above.length >= MOST_LEVELS) no('Subtasks can go five levels deep.');
+    return up;
+  };
+  const deepEnough = (d: Details, id: string, parent: string | null | undefined) => {
+    const levels = parent ? rise(parent).length + 1 : parent === null ? 1 : rise(id).length;
+    if (d.subtasks && levels >= MOST_LEVELS) no('Subtasks can go five levels deep.');
+  };
   const read = (x: Raw): Offer => {
     const chosen = x.user_chose_time === true;
     const day = x.day === undefined || x.day === null ? null : String(x.day);
@@ -242,17 +295,31 @@ export function readOffers(
       if (!title) no('A new task needs a title.');
       if (start !== null && !day) no('A time needs a day.');
       const home = desk.prefs.defaultList;
-      const list = x.list == null ? (desk.lists.some((l) => l.id === home) ? home : null) : listFor(x.list);
+      const task = newId();
+      const up = x.parent == null || x.parent === 'none' ? null : parentFor(x.parent, task);
+      if (up && x.list != null) no('A subtask is always in the list of its task. Leave out list.');
+      const list = up
+        ? up.list_id
+        : x.list == null
+          ? desk.lists.some((l) => l.id === home)
+            ? home
+            : null
+          : listFor(x.list);
       const length = minutes ?? ground.usual;
       const span: Span | null = !day
         ? null
         : start === null
           ? { from: day, to: day, clock: null }
           : beginAt(day, start, length);
-      const task = newId();
       if (span) place(span, ground.areaOf({ list_id: list, title }), task, length, chosen);
       const priority = x.priority == null ? desk.prefs.defaultPriority : levelFor(x.priority);
-      return { kind: 'add', task, title, notes: String(x.notes ?? ''), list, priority, minutes, span };
+      const plain: Extract<Offer, { kind: 'add' }> = {
+        ...{ kind: 'add', task, title, notes: String(x.notes ?? '').trim() },
+        ...{ list, priority, minutes, span, ...(up && { parent: up.id }) },
+      };
+      const details = readDetails(x, build('tasks', { ...newTask(plain, desk.prefs), id: task }), desk);
+      deepEnough(details, task, up?.id);
+      return { ...plain, ...details };
     }
     const t = taskFor(String(x.task)) ?? no('There is no such task. Use an id that a tool gave you.');
     const own = { task: t.id, title: t.title };
@@ -270,13 +337,26 @@ export function readOffers(
       const now = spanOf(t);
       if (minutes && now?.clock && lengthOf(now))
         no('It has a time. Use move with minutes to change its length.');
+      // With a move in the same suggestion, what counts is the date the task will have then.
+      const [then] = after([t], before, desk.prefs) as [Task];
+      const details = readDetails(x, then, desk);
+      if (x.parent != null) {
+        if (x.list != null) no('A subtask is always in the list of its task. Leave out list or parent.');
+        const parent = x.parent === 'none' ? null : parentFor(x.parent, t.id).id;
+        if (parent && t.kind === 'note') no('A note cannot be a subtask.');
+        if (parent !== t.parent_id) details.parent = parent;
+      }
+      deepEnough(details, t.id, details.parent);
       const o: Offer = {
         ...{ kind: 'edit', ...own },
         ...(x.priority != null && { priority: levelFor(x.priority) }),
         ...(x.list != null && { list: listFor(x.list) }),
         ...(minutes && { minutes }),
+        ...details,
       };
-      return Object.keys(o).length > 3 ? o : no('Say what to change: priority, list or minutes.');
+      if (Object.keys(o).length > 3) return o;
+      const asked = Object.keys(x).some((k) => !['kind', 'task', 'user_chose_time'].includes(k));
+      return no(asked ? 'The task is like that already.' : 'Say what to change.');
     }
     if (x.kind !== 'move') no('kind is move, clear_date, complete, drop, edit or add.');
     const now = spanOf(t);
@@ -293,17 +373,26 @@ export function readOffers(
     place(span, ground.areaOf(t), t.id, length, chosen);
     return { kind: 'move', ...own, span };
   };
-  const wishes = Array.isArray(raw) ? raw.slice(0, 20) : [];
-  wishes.forEach((x: unknown, i) => {
+  const wishes = (Array.isArray(raw) ? raw : []).map((x) => (x ?? {}) as Raw);
+  /** Where each of the offers stood among the wishes, which is how the owner sees them. */
+  const places = new Map<Offer, number>();
+  for (const x of inTurn(wishes)) {
+    const i = wishes.indexOf(x);
     try {
-      offers.push(read((x ?? {}) as Raw));
+      if (i >= MOST) no(`Only ${MOST} changes fit into one suggestion. Suggest the rest in another one.`);
+      const o = read(x);
+      offers.push(o);
+      places.set(o, i);
     } catch (e) {
       if (!(e instanceof No)) throw e;
       const { free } = e as { free?: string[] };
       refused.push({ change: i + 1, why: e.message, ...(free && { free }) });
     }
-  });
-  return { offers, refused };
+  }
+  return {
+    offers: offers.sort((a, b) => places.get(a)! - places.get(b)!),
+    refused: refused.sort((a, b) => a.change - b.change),
+  };
 }
 
 /** Saves them as one change, so that one undo takes all of it back. Tasks closed or deleted since are left out. */
@@ -312,16 +401,39 @@ export async function applyOffers(offers: Offer[], data: Data, now = new Date())
   const open = (o: Offer) => data.taskById.get(o.task);
   const closed = (status: 2 | -1) =>
     offers.flatMap((o) => (o.kind === 'close' && o.status === status ? (open(o) ?? []) : []));
-  for (const o of offers) {
-    const t = open(o);
+  /** Tasks as the changes before have left them. */
+  const changed = new Map<string, Task>();
+  for (const o of inTurn(offers)) {
+    const was = changed.get(o.task) ?? open(o);
+    const up = 'parent' in o && o.parent ? data.taskById.get(o.parent) : undefined;
     if (o.kind === 'add') {
-      const own = newTask(o, data.prefs);
-      changes.push(...addNew({ text: '', preset: {}, own }, data, o.task).changes);
-    } else if (t && o.kind === 'move') changes.push(...changing(t, patchOf(t, o.span, data.prefs)));
-    else if (t && o.kind === 'edit') {
-      const { priority = t.priority, minutes } = o;
-      changes.push(...changing(t, { priority, ...(minutes && { estimate_minutes: minutes }) }));
-      if (o.list !== undefined && o.list !== t.list_id) changes.push(...(await movingToList([t], o.list)));
+      const { list_id, section_id } = up ?? {};
+      const own = { ...newTask(o, data.prefs), ...(up && { parent_id: up.id, list_id, section_id }) };
+      const { row, changes: made } = addNew({ text: '', preset: {}, own }, data, o.task);
+      changes.push(...made, ...(await branching(row, o.subtasks ?? [])));
+    } else if (was && o.kind === 'move') {
+      const patch = patchOf(was, o.span, data.prefs);
+      changes.push(...changing(was, patch));
+      changed.set(o.task, { ...was, ...patch });
+    } else if (was && o.kind === 'edit') {
+      const patch = editing(was, o);
+      const t = { ...was, ...patch };
+      if (Object.keys(patch).length) changes.push(...changing(was, patch));
+      if (o.parent === null) {
+        changes.push({ table: 'tasks', id: t.id, patch: { parent_id: null } });
+        t.parent_id = null;
+      }
+      const into = up ? await nesting(t, up) : [];
+      if (up && typeof into !== 'string') {
+        changes.push(...into);
+        Object.assign(t, { parent_id: up.id, list_id: up.list_id, section_id: up.section_id });
+      }
+      if (o.list !== undefined && o.list !== t.list_id) {
+        changes.push(...(await movingToList([t], o.list)));
+        Object.assign(t, { list_id: o.list, section_id: null });
+      }
+      changes.push(...(await branching(t, o.subtasks ?? [])));
+      changed.set(o.task, t);
     }
   }
   changes.push(...(await closing(closed(2), 2, now)), ...(await closing(closed(-1), -1, now)));

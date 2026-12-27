@@ -36,6 +36,9 @@ Showing tasks and days
 Suggesting changes
 - You cannot change anything. suggest_changes shows your suggestion under your answer, with buttons. Only their click changes something.
 - Use it when they ask for a change, or when one clear step solves what they asked about. Otherwise offer the step in a sentence.
+- Everything in a task can be changed: its date, title, description, checklist, subtasks, tags, list, priority, length, reminders and repeats. Change only what they asked for.
+- Read a task before you write its title, description, checklist or reminders anew, so that nothing in it gets lost. Keep its language, the emoji of its title, and every link and number.
+- Only tags and lists that are there can be used. When one is missing, say that they can add it in the sidebar.
 - Private tasks stay out of work hours, work stays inside them, and nothing goes over something else. The app refuses times that break this and gives free ones: choose from those and suggest again only what was refused. Set user_chose_time only when they named that very time themselves.
 - Afterwards, say in one sentence what you suggest and why. The card shows the details, so do not repeat them, and never write as if it were done.
 - The next question tells you what became of earlier suggestions.`;
@@ -69,6 +72,7 @@ const WEB = [
 const TURNS = 4;
 
 const text = (description: string) => ({ type: 'string', description });
+const texts = (description: string) => ({ type: 'array', items: { type: 'string' }, description });
 const one = (values: string[], description: string) => ({ type: 'string', enum: values, description });
 const flag = (description: string) => ({ type: 'boolean', description });
 const number = (description: string) => ({ type: 'integer', description });
@@ -112,7 +116,7 @@ export const TOOLS = [
   ),
   tool(
     'read_tasks',
-    'Reads up to 10 tasks in full: notes, checklist, subtasks, comments and every postponement. Use it when the question is about what a task holds, not only when it is.',
+    'Reads up to 10 tasks in full: notes, checklist, subtasks, reminders, repeat rule, comments and every postponement. Use it when the question is about what a task holds, not only when it is.',
     { ids: { type: 'array', items: { type: 'string' }, description: 'Ids such as t3.' } },
     ['ids'],
   ),
@@ -133,17 +137,21 @@ export const TOOLS = [
     {
       changes: {
         type: 'array',
-        description: 'At most 12, one per task.',
+        description:
+          'At most 12. One per task, but a move and an edit of the same task go together. For more tasks, call this several times.',
         items: {
           type: 'object',
           properties: {
             kind: one(
               ['move', 'clear_date', 'complete', 'drop', 'edit', 'add'],
-              'move gives a date or time. clear_date takes it away. complete marks as done. drop closes it as "won\'t do". edit changes priority, list or length. add makes a new task.',
+              'move gives a date or time. clear_date takes it away. complete marks as done. drop closes it as "won\'t do". edit changes anything else. add makes a new task.',
             ),
             task: text('Id such as t3. Not for add.'),
-            title: text('For add.'),
-            notes: text('For add, only when there is more to say than the title.'),
+            title: text('For add, or the new title for edit.'),
+            notes: text(
+              'Markdown. For add, only when there is more to say than the title. For edit, the whole new description in place of the one there now; empty to remove it.',
+            ),
+            add_to_notes: text('For edit: Markdown to add below the description, which stays as it is.'),
             day: day('For move and add.'),
             start: text(
               'HH:MM. Without it, a moved task keeps the time of day it has, and a new one gets no time.',
@@ -151,6 +159,40 @@ export const TOOLS = [
             minutes: number('Length, 5 to 720. Leave it out to keep the length it has.'),
             priority: one(PRIORITIES, 'For edit and add.'),
             list: text('Name of a list, or Inbox. For edit and add.'),
+            add_tags: texts('Names of tags. For edit and add.'),
+            remove_tags: texts('Names of tags. For edit.'),
+            add_items: texts('New checklist items. For edit and add.'),
+            change_items: {
+              type: 'array',
+              description: 'Changes to checklist items that are there. For edit.',
+              items: {
+                type: 'object',
+                properties: {
+                  item: text('Its words now.'),
+                  title: text('Its new words.'),
+                  done: flag('Ticks it, or opens it again.'),
+                  remove: flag('true deletes it.'),
+                },
+                required: ['item'],
+                additionalProperties: false,
+              },
+            },
+            add_subtasks: texts(
+              'Titles of new subtasks without a date. For edit and add. For subtasks with a date, use add with parent.',
+            ),
+            parent: text(
+              'Id of the task it becomes a subtask of, whose list it takes on, or none to take it out. For edit and add.',
+            ),
+            reminders: texts(
+              'All reminders it should have, in place of those there now; empty for none. For a task with a time of day, how long before: 0m, 15m, 2h, 1d. For one without, the clock time: 09:00 on the day itself, 1d 18:00 on the day before. For edit and add.',
+            ),
+            repeat: text(
+              'A rule such as FREQ=DAILY, FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH, FREQ=MONTHLY;BYMONTHDAY=-1 or FREQ=MONTHLY;BYDAY=1MO, ending with UNTIL=20270331 or COUNT=5 if it ends. none stops it. The task needs a date that the rule names. For edit and add.',
+            ),
+            repeat_from: one(
+              ['date', 'done'],
+              'date when left out. done counts the next date from the day it is done.',
+            ),
             user_chose_time: flag('true only when they named this very day or time themselves.'),
           },
           required: ['kind'],
