@@ -11,7 +11,7 @@ import type { Ask, Heard } from './planning';
 import { isDay, minutes } from './screenshot';
 import { supabase } from './sync';
 import type { Task } from './types';
-import { clockText, lengthText } from './when';
+import { clockText, lengthText, SNAP } from './when';
 
 /** One thing that was asked for. Its text goes without the day, when it is about one. */
 export type Part = { text: string; wish?: Wish; answers?: Answers };
@@ -141,8 +141,10 @@ export function understand(
   }
   for (const l of list(heard.lengths)) {
     const t = about(l.task);
-    const length = Math.round((Number(l.minutes) || 0) / 5) * 5;
-    if (!t || length < 5 || length > 720 || stays(t)) continue;
+    const wanted = Math.round((Number(l.minutes) || 0) / 5) * 5;
+    if (!t || wanted < 5 || wanted > 720 || stays(t)) continue;
+    const length = Math.max(SNAP, wanted);
+    if (length > wanted) not.push(`${title(t)} gets ${lengthText(SNAP)}, the shortest time in a plan`);
     parts.push({
       text: `${title(t)}: ${lengthText(length)}`,
       answers: { [`length:${t.id}`]: String(length) },

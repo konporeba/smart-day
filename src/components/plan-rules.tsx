@@ -1,6 +1,6 @@
 import { type Prefs, useData } from '@/data';
 import { displayName } from '@/lib/list-icons';
-import { type Area, DEFAULT_RULES, guessArea, type Hours, type PlanRules } from '@/lib/planner';
+import { type Area, DEFAULT_RULES, guessArea, type Hours, type PlanRules, usualLength } from '@/lib/planner';
 import type { List } from '@/lib/types';
 import { lengthText } from '@/lib/when';
 import { Seg, Stepper } from '@/ui';
@@ -137,7 +137,7 @@ export function PlanRulesForm() {
       )}
       <Check
         name="Guess missing lengths"
-        hint={`Claude goes by the titles and by your other tasks. Without it, ${lengthText(prefs.defaultMinutes || 30)} is used.`}
+        hint={`Claude goes by the titles and by your other tasks. Without it, ${lengthText(usualLength(prefs.defaultMinutes))} is used.`}
         on={r.guess}
         set={(on) => set({ guess: on })}
       />

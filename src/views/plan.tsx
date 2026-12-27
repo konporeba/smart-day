@@ -54,6 +54,7 @@ import {
   planDays,
   quietId,
   type Rest,
+  usualLength,
 } from '@/lib/planner';
 import { answersOf, type Request, stillHolds, wishesOf } from '@/lib/requests';
 import { applyPlan } from '@/lib/tasks';
@@ -80,7 +81,7 @@ const TAGS: Record<Kind, string> = {
   full: 'Does not fit',
   focus: 'Focus time',
 };
-const LENGTHS = [10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
+const LENGTHS = [15, 20, 30, 45, 60, 90, 120, 180, 240];
 
 /** What was chosen today and asked for, kept on this device so that leaving the page loses nothing. */
 type Said = {
@@ -188,7 +189,7 @@ export function PlanPage() {
       wishes: wishesOf(requests),
       // What was left today is still shown, so that it can be changed.
       quiet: new Set(Object.keys(left).filter((about) => left[about]! < today)),
-      usual: prefs.defaultMinutes || 30,
+      usual: usualLength(prefs.defaultMinutes),
       guesses,
     });
   }, [
@@ -205,7 +206,7 @@ export function PlanPage() {
     prefs.defaultMinutes,
   ]);
   useEffect(() => askLengths(made.unsized), [made.unsized]);
-  const usual = lengthText(prefs.defaultMinutes || 30);
+  const usual = lengthText(usualLength(prefs.defaultMinutes));
   const plan = trouble
     ? {
         ...made,
@@ -245,14 +246,14 @@ export function PlanPage() {
     const [block] = plan.days
       .flatMap((d) => d.blocks)
       .filter((b) => b.task.id === t.id && b.mark !== 'focus');
-    if (block) return block.to - block.from;
+    if (block) return Math.max(SNAP, block.to - block.from);
     const span = spanIn(t);
-    return (
+    return Math.max(
+      SNAP,
       (span?.clock && lengthOf(span)) ||
-      t.estimate_minutes ||
-      guesses?.get(t.id) ||
-      prefs.defaultMinutes ||
-      30
+        t.estimate_minutes ||
+        guesses?.get(t.id) ||
+        usualLength(prefs.defaultMinutes),
     );
   };
   const act: Act = {

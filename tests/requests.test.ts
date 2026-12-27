@@ -93,6 +93,14 @@ describe('a typed request', () => {
     const p = planOf(data, [request!]);
     expect(p.days.map((d) => d.blocks.map((b) => `${b.title} ${b.from}`))).toEqual([[], ['Poster 720'], []]);
   });
+  it('gives a task at least 15 minutes, and says so', async () => {
+    const call = on('Call', home, MON);
+    const data = await desk(call);
+    const { request, not } = made(data, [call], { lengths: [{ task: 't1', minutes: 10 }] });
+    expect(meaning(request!, SUN)).toEqual(['Call: 15 min']);
+    expect(not).toEqual(['Call gets 15 min, the shortest time in a plan']);
+    expect(planOf(data, [request!]).days[0]!.blocks.map((b) => b.to - b.from)).toEqual([15]);
+  });
   it('answers for tasks, whatever was decided about them', async () => {
     const [books, note] = [on('Books', home, SAT), on('Notes', work, MON)];
     const data = await desk(books, note);

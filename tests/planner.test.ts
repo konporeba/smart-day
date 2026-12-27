@@ -14,13 +14,14 @@ import {
   planDays,
   type PlanRules,
   type Wish,
+  usualLength,
 } from '@/lib/planner';
 import type { PutOff } from '@/lib/postpone';
 import { timesOn } from '@/lib/schedule';
 import { undo, write } from '@/lib/store';
 import { applyPlan } from '@/lib/tasks';
 import type { Priority, Task } from '@/lib/types';
-import { beginAt, datesOf } from '@/lib/when';
+import { beginAt, datesOf, lengthOf } from '@/lib/when';
 
 // 28 December 2026 is a Monday.
 const [SUN, MON, TUE, WED, THU] = [27, 28, 29, 30, 31].map((n) => `2026-12-${n}`) as [
@@ -663,6 +664,25 @@ describe('what the owner asks for', () => {
     expect(p.unsized).toEqual([call, books]);
     expect(p.rest.map((r) => r.guess)).toEqual([15, 30]);
     expect(plan([call], { [`length:${call.id}`]: '60' }, { guesses }).rest[0]!.guess).toBe(60);
+  });
+  it('gives nothing less than 15 minutes, wherever the length comes from', () => {
+    const t = on('Call', 'private', MON, null);
+    const said = on('Email', 'private', MON, 5);
+    const late = timed('Post', 'private', '2026-12-26', 9, 10);
+    const fifteen = ['28 17:00-17:15 Call'];
+    expect(table(plan([t], {}, { guesses: new Map([[t.id, 10]]) }))).toEqual(fifteen);
+    expect(table(plan([t], { [`length:${t.id}`]: '10' }))).toEqual(fifteen);
+    expect(plan([said]).actions).toMatchObject([{ kind: 'move', span: { clock: [1020, 1035] } }]);
+    const [move] = plan([late]).actions;
+    expect(move?.kind === 'move' && lengthOf(move.span)).toBe(15);
+    expect([usualLength(5), usualLength(0), usualLength(45)]).toEqual([15, 30, 45]);
+  });
+  it('leaves a shorter task that has its own time as it is', () => {
+    const [a, b] = [timed('Post', 'work', MON, 9, 10), timed('Call', 'work', MON, 9, 30)];
+    const next = { ...b, ...datesOf(beginAt(MON, 550, 30), false) };
+    const p = plan([a, next]);
+    expect(table(p)).toEqual(['28 9:00-9:10 Post', '28 9:10-9:40 Call']);
+    expect([p.actions, p.decisions]).toEqual([[], []]);
   });
   it('gives the times asked for before focus time', () => {
     const slides = on('Slides', 'work', '2027-01-08', 300, { priority: 5 });
