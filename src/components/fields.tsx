@@ -4,11 +4,19 @@ import { useData } from '@/data';
 import { addDays, fromDay, parseDay } from '@/lib/dates';
 import { displayName } from '@/lib/list-icons';
 import type { List } from '@/lib/types';
-import { at, Modal, type Point, Popover, useMedia } from '@/ui';
+import { at, Modal, type Point, Popover, Stepper, useMedia } from '@/ui';
 import { ListIcon } from './item-icon';
 import { MonthGrid } from './month-grid';
 
 export type Choice<T> = readonly [value: T, name: string, icon?: ReactNode];
+
+/** How many days a page shows, when none of its usual choices is the right one. */
+export const DayCount = (p: { value: number; onChange: (days: number) => void; label: string }) => (
+  <span className="row day-count">
+    <Stepper {...p} min={2} max={14} whenDone />
+    <span className="muted small">days</span>
+  </span>
+);
 
 /** One of several, picked from a list. */
 export function Select<T extends string | number>({

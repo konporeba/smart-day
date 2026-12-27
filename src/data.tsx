@@ -56,6 +56,8 @@ export type Prefs = {
   pomo: { work: number; short: number; long: number; every: number; auto: boolean; sound: string };
   calendar: {
     view: string;
+    /** How many days its view Custom shows. */
+    days: number;
     showDone: boolean;
     showHabits: boolean;
     showFocus: boolean;
@@ -63,6 +65,8 @@ export type Prefs = {
     to: number;
   };
   plan: PlanRules;
+  /** How many days Custom plans on the Plan page. */
+  daysToPlan: number;
   run: Run | null;
   timeZone: string;
   daily: string | null;
@@ -104,8 +108,9 @@ export const DEFAULT_PREFS: Prefs = {
   quadrants: DEFAULT_QUADRANTS,
   views: {},
   pomo: { work: 25, short: 5, long: 15, every: 4, auto: false, sound: 'none' },
-  calendar: { view: 'week', showDone: true, showHabits: false, showFocus: false, from: 0, to: 24 },
+  calendar: { view: 'week', days: 5, showDone: true, showHabits: false, showFocus: false, from: 0, to: 24 },
   plan: DEFAULT_RULES,
+  daysToPlan: 5,
   run: null,
   // Empty until a device saves its own: the server sends reminders by what is stored, not by this default.
   timeZone: '',
