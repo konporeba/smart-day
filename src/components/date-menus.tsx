@@ -372,7 +372,8 @@ export function EndMenu({
 }) {
   const { rule: base, end } = splitEnd(rule);
   const until = end.UNTIL && `${end.UNTIL.slice(0, 4)}-${end.UNTIL.slice(4, 6)}-${end.UNTIL.slice(6, 8)}`;
-  const set = (next: Record<string, string>) => onChange(ruleText({ ...ruleParts(base), ...next }));
+  const set = (next: Record<string, string>) =>
+    onChange(ruleText({ ...ruleParts(base), TT_EXCEPT: end.TT_EXCEPT ?? '', ...next }));
   const stop = (d: string) => set({ UNTIL: d.replaceAll('-', '') });
   return (
     <Popover point={point} onClose={onClose}>

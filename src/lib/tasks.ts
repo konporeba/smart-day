@@ -1,8 +1,8 @@
-import { addDays, dayKey, hasDuration, lastDay, moveToDay, startDay } from './dates';
+import { addDays, dayKey, daysBetween, hasDuration, lastDay, moveToDay, startDay } from './dates';
 import { build, db, newId } from './db';
 import { putOffNudge, putOffs } from './postpone';
 import { type Action, focusTitle } from './planner';
-import { advance } from './recurrence';
+import { advance, daysWithin, isSnooze, movedRule, nextDay, splitAt, without } from './recurrence';
 import { type Change, commit } from './store';
 import type { Task } from './types';
 import { datesOf, type Span } from './when';
@@ -26,6 +26,27 @@ export async function descendants(id: string): Promise<Task[]> {
   return out;
 }
 
+/** The task as it is on another of its days. */
+export const onDay = (t: Task, day: string): Task => ({ ...t, ...moveToDay(t, day) });
+/** Whether a repeating task also comes on this later day. */
+export function comesOn(t: Task, day: string): boolean {
+  const first = startDay(t);
+  if (!t.repeat_rule || t.status !== 0 || !first || day <= first) return false;
+  return daysWithin(t.repeat_rule, first, day, day).length > 0;
+}
+/**
+ * A repeating task is stored once, on its nearest open day; its later days follow from its rule. The
+ * calendar hands over such a later day as the task moved there. This finds the stored task and that day.
+ */
+async function seriesOf(t: Task) {
+  const row = await db.rows('tasks').get(t.id);
+  const first = row && startDay(row);
+  if (!first || !row.repeat_rule || row.status !== 0 || row.deleted_at) return null;
+  const own = startDay(t);
+  const day = own && comesOn(row, own) ? own : first;
+  return { row, rule: row.repeat_rule, first, day, later: day > first };
+}
+
 /** What closing tasks takes (2 done, -1 won't do). A repeating task leaves a finished copy behind and moves on. */
 export async function closing(tasks: Task[], status: 2 | -1 = 2, now = new Date()): Promise<Change[]> {
   const at = now.toISOString();
@@ -33,6 +54,22 @@ export async function closing(tasks: Task[], status: 2 | -1 = 2, now = new Date(
   const done = new Set<string>();
   for (const t of tasks) {
     if (done.has(t.id)) continue;
+    const s = t.repeat_rule ? await seriesOf(t) : null;
+    if (s?.later) {
+      // Only that later day: the ones before it stay open.
+      const copy = build('tasks', {
+        ...afresh(onDay(s.row, s.day)),
+        ...{ id: newId(), status, completed_at: at, repeat_rule: null, reminders: [] },
+        progress: status === 2 ? 100 : 0,
+      });
+      changes.push(
+        T(copy.id, copy),
+        T(t.id, { repeat_rule: without(s.rule, s.first, s.day) }),
+        event(t.id, status === 2 ? 'completed' : 'wont_do', { day: s.day }),
+      );
+      done.add(t.id);
+      continue;
+    }
     const next = advance(t, now);
     const kids = (await descendants(t.id)).filter((k) => k.status === 0);
     if (next) {
@@ -65,6 +102,13 @@ export const close = async (tasks: Task[], status: 2 | -1 = 2, now = new Date())
 export const reopen = (t: Task) =>
   commit('Reopened', [T(t.id, { status: 0, completed_at: null, progress: 0 }), event(t.id, 'reopened')]);
 
+/** A later day of a repeating task begins with nothing done yet. */
+const afresh = (t: Task): Task => ({
+  ...t,
+  progress: 0,
+  items: t.items.map((i) => ({ ...i, done: false })),
+  reminders: t.reminders.filter((r) => !isSnooze(r)),
+});
 /** For the first hour a new task is still being planned, and a note is never put off. */
 const planning = (t: Task) => t.kind === 'note' || Date.now() - Date.parse(t.created_at) < 3_600_000;
 /** Notes a change of the day a task is due. How often it was postponed is read from these. */
@@ -84,15 +128,11 @@ export const setMany = (
     label,
     tasks.flatMap((t) => changing(t, typeof patch === 'function' ? patch(t) : patch)),
   );
+/** The dates of a task on another day, or without one. */
+export const dayOf = (t: Task, day: string | null): Partial<Task> =>
+  day ? moveToDay(t, day) : { start_at: null, due_at: null, all_day: true, reminders: [], repeat_rule: null };
 export const setDay = (tasks: Task[], day: string | null) =>
-  setMany(
-    tasks,
-    (t) =>
-      day
-        ? moveToDay(t, day)
-        : { start_at: null, due_at: null, all_day: true, reminders: [], repeat_rule: null },
-    day ? 'Date changed' : 'Date cleared',
-  );
+  setMany(tasks, (t) => dayOf(t, day), day ? 'Date changed' : 'Date cleared');
 export const postpone = (tasks: Task[], now = new Date()) => setDay(tasks, dayKey(now));
 /** After a change of date: how often the task has been postponed, when that change put it off again. */
 export async function putOffNote(before: Task): Promise<string | null> {
@@ -133,13 +173,15 @@ export async function trash(tasks: Task[]) {
   const changes = await trashing(tasks);
   await commit(changes.length === 1 ? 'Moved to Trash' : `${changes.length} tasks moved to Trash`, changes);
 }
-export async function duplicate(t: Task): Promise<string> {
+/** A copy of a task with its open subtasks. Their dates move by as many days as its own did. */
+async function copying(t: Task, by = 0): Promise<{ id: string; changes: Change[] }> {
   const ids = new Map([[t.id, newId()]]);
   const kids = (await descendants(t.id)).filter((k) => k.status === 0);
   for (const k of kids) ids.set(k.id, newId());
   const rows = [t, ...kids].map((x) =>
     build('tasks', {
       ...x,
+      ...(by && x.id !== t.id && x.start_at && moveToDay(x, addDays(startDay(x)!, by))),
       id: ids.get(x.id)!,
       created_at: new Date().toISOString(),
       status: 0,
@@ -149,11 +191,12 @@ export async function duplicate(t: Task): Promise<string> {
       items: x.items.map((i) => ({ ...i, id: newId() })),
     }),
   );
-  await commit(
-    'Duplicated',
-    rows.map((r) => T(r.id, r)),
-  );
-  return ids.get(t.id)!;
+  return { id: ids.get(t.id)!, changes: rows.map((r) => T(r.id, r)) };
+}
+export async function duplicate(t: Task): Promise<string> {
+  const { id, changes } = await copying(t);
+  await commit('Duplicated', changes);
+  return id;
 }
 /** Makes a task a subtask, refusing loops, notes and more than five levels. */
 export async function setParent(t: Task, parent: Task | null): Promise<string | null> {
@@ -177,8 +220,78 @@ export async function setParent(t: Task, parent: Task | null): Promise<string | 
 /** Skips this occurrence of a repeating task without marking it done. */
 const skipping = (t: Task, to: Partial<Task> | null): Change[] =>
   to ? [T(t.id, to), event(t.id, 'skipped', { day: startDay(t) })] : [];
-export const skip = (t: Task) =>
-  commit('Skipped', skipping(t, advance({ ...t, repeat_from: 'due' }, new Date())));
+const onward = (t: Task) => skipping(t, advance({ ...t, repeat_from: 'due' }, new Date()));
+type Series = NonNullable<Awaited<ReturnType<typeof seriesOf>>>;
+/** Takes one day out of a repeating task: the nearest one, or a later one. */
+const leavingOut = ({ row, rule, first, day, later }: Series): Change[] =>
+  later
+    ? [T(row.id, { repeat_rule: without(rule, first, day) }), event(row.id, 'left_out', { day })]
+    : onward(row);
+export async function skip(t: Task) {
+  const s = await seriesOf(t);
+  await commit('Skipped', s ? leavingOut(s) : []);
+}
+
+/** Which days of a repeating task are meant: this one, this one and all later ones, or every open one. */
+export type Reach = 'one' | 'later' | 'all';
+/** The day a repeating task is on, and which days there are to choose from; none when that is one day. */
+export async function reachOf(t: Task): Promise<{ day: string; first: string; choices: Reach[] } | null> {
+  const s = await seriesOf(t);
+  if (!s) return null;
+  const { rule, first, day, later } = s;
+  const more = daysWithin(rule, first, addDays(day, 1), '9999-12-31', 1).length > 0;
+  return {
+    day,
+    first,
+    choices: later ? ['one', ...(more ? ['later' as const] : []), 'all'] : more ? ['one', 'all'] : [],
+  };
+}
+/** What moving a task to Trash takes, or only some days of a repeating one. */
+export async function removing(t: Task, reach: Reach): Promise<Change[]> {
+  const s = await seriesOf(t);
+  if (!s || reach === 'all' || (reach === 'later' && !s.later)) return trashing([t]);
+  if (reach === 'one') return leavingOut(s);
+  const [before] = splitAt(s.rule, s.first, s.day);
+  return [T(t.id, { repeat_rule: before }), event(t.id, 'left_out', { day: s.day, on: true })];
+}
+/** What other dates for a task take, and where it is then. Without `reach` there was nothing to choose. */
+export async function redating(
+  t: Task,
+  patch: Partial<Task>,
+  reach?: Reach,
+): Promise<{ id: string; day: string | null; changes: Change[] }> {
+  const s = await seriesOf(t);
+  if (!s) return { id: t.id, day: startDay({ ...t, ...patch }), changes: changing(t, patch) };
+  const { row, rule, first, day, later } = s;
+  const was = onDay(row, day);
+  const next = { ...was, ...patch };
+  const to = startDay(next);
+  const own = later ? afresh(next) : next;
+  /** A task of its own from this day on. */
+  const apart = async (repeat_rule: string | null, rest: Change[]) => {
+    const made = await copying({ ...own, repeat_rule }, to ? daysBetween(first, to) : 0);
+    const moved = dateEvent({ ...was, id: made.id }, patch, planning(row));
+    return { id: made.id, day: to, changes: [...made.changes, ...moved, ...rest] };
+  };
+  if (reach === 'one') {
+    const rest = leavingOut(s);
+    if (rest.length) return apart(null, rest);
+  }
+  if (reach === 'later' && later) {
+    const [before, after] = splitAt(rule, first, day);
+    const tail = to && movedRule(after, day, to).rule;
+    return apart(tail && nextDay(tail, to) ? tail : null, [
+      T(row.id, { repeat_rule: before }),
+      event(row.id, 'left_out', { day, on: true }),
+    ]);
+  }
+  if (!to) return { id: row.id, day: to, changes: changing(row, patch) };
+  // Every open day: the stored one moves along, and the rule with it.
+  const all = reach && movedRule(rule, day, to);
+  const start = all ? all.moved(first) : addDays(first, daysBetween(day, to));
+  const dates = { ...moveToDay(next, start), ...(all && { repeat_rule: all.rule }) };
+  return { id: row.id, day: to, changes: changing(row, { ...patch, ...dates }) };
+}
 /** Changes from a picture of the work calendar, as one step to undo. */
 export async function saveMeetings(
   w: {

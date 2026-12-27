@@ -1487,6 +1487,54 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   justify-content: flex-end;
   margin-top: 20px;
 }
+/* One of several ways to do something. */
+.choices {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+.choices label {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  cursor: pointer;
+}
+.choices label:has(:checked) {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+}
+.choices label:has(:focus-visible) {
+  box-shadow: var(--ring);
+}
+.choices input {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  border: 1.5px solid var(--faint);
+  border-radius: 50%;
+  outline: 0;
+  cursor: pointer;
+}
+.choices input:checked {
+  border: 5px solid var(--brand);
+}
+.day-more {
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+/* A narrow window keeps the name of the month in full. */
+@media (max-width: 960px) {
+  .new-task span,
+  .head:has(.new-task) .day-count > .muted {
+    display: none;
+  }
+}
 .pop {
   position: fixed;
   z-index: 60;

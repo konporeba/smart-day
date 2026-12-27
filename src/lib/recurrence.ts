@@ -16,12 +16,19 @@ export function ruleParts(rule: string): Parts {
 }
 export const ruleText = (parts: Parts) =>
   Object.entries(parts)
+    .filter(([, v]) => v)
     .map(([k, v]) => `${k}=${v}`)
     .join(';');
-const customDates = (p: Parts) =>
-  p.BYDATE?.split(',')
+/** Days in a rule are written 20270104, and 2027-01-04 everywhere else. */
+const daysIn = (text: string | undefined) =>
+  text
+    ?.split(',')
     .map((d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`)
     .sort();
+const written = (days: string[]) => [...new Set(days)].sort().join().replaceAll('-', '');
+const customDates = (p: Parts) => daysIn(p.BYDATE);
+/** Days the rule lands on that were deleted, moved or done on their own. */
+const leftOut = (p: Parts) => daysIn(p.TT_EXCEPT) ?? [];
 
 /** The part of a rule the RRULE standard knows; "first/last workday" becomes its standard form. */
 function standard(p: Parts): string {
@@ -44,6 +51,7 @@ export function nextDay(rule: string, from: string, atLeast = from): string | nu
   const p = ruleParts(rule);
   const dates = customDates(p);
   if (dates) return dates.find((d) => d > from && d >= atLeast) ?? null;
+  const out = leftOut(p);
   if (!p.FREQ) return null;
   const rr = new RRule({ ...RRule.parseString(standard(p)), dtstart: new Date(`${from}T00:00:00Z`) });
   let after = addDays(atLeast > from ? addDays(atLeast, -1) : from, 0);
@@ -51,7 +59,7 @@ export function nextDay(rule: string, from: string, atLeast = from): string | nu
     const hit = rr.after(new Date(`${after}T00:00:00Z`));
     if (!hit) return null;
     after = hit.toISOString().slice(0, 10);
-    if (!(p.TT_SKIP?.includes('WEEKEND') && weekday(after) > 4)) return after;
+    if (!(p.TT_SKIP?.includes('WEEKEND') && weekday(after) > 4) && !out.includes(after)) return after;
   }
   return null;
 }
@@ -67,6 +75,85 @@ export function daysWithin(rule: string, start: string, from: string, to: string
     if (at && at >= from && at <= to) out.push(at);
   }
   return out;
+}
+
+/** The rule when it stops leaving anything: null once no date follows `start`. */
+const orNone = (p: Parts, start: string) => {
+  const rule = ruleText(p);
+  return (p.COUNT && Number(p.COUNT) <= 1) || !nextDay(rule, start) ? null : rule;
+};
+/** The rule of a task that starts on `start`, without one of its later days. */
+export function without(rule: string, start: string, day: string): string | null {
+  const p = ruleParts(rule);
+  if (p.BYDATE) p.BYDATE = written(customDates(p)!.filter((d) => d !== day));
+  else p.TT_EXCEPT = written([...leftOut(p), day]);
+  if (p.COUNT) p.COUNT = String(Number(p.COUNT) - 1);
+  return orNone(p, start);
+}
+/** The same rule in two parts: what comes before one of its later days, and that day with all after it. */
+export function splitAt(rule: string, start: string, day: string): [before: string | null, after: string] {
+  const { COUNT, ...p } = ruleParts(rule);
+  const [before, after] = [{ ...p }, { ...p }];
+  if (p.BYDATE) {
+    before.BYDATE = written(customDates(p)!.filter((d) => d < day));
+    after.BYDATE = written(customDates(p)!.filter((d) => d >= day));
+  } else before.UNTIL = written([addDays(day, -1)]);
+  if (p.TT_EXCEPT) {
+    before.TT_EXCEPT = written(leftOut(p).filter((d) => d < day));
+    after.TT_EXCEPT = written(leftOut(p).filter((d) => d > day));
+  }
+  if (COUNT)
+    after.COUNT = String(Number(COUNT) - 1 - daysWithin(rule, start, start, addDays(day, -1)).length);
+  return [orNone(before, start), ruleText(after)];
+}
+/**
+ * The rule once the day it lands on at `from` becomes `to`, and where its other days go. Where a rule
+ * names several days, only the one that moved changes: Monday and Friday become Tuesday and Friday.
+ */
+export function movedRule(rule: string, from: string, to: string) {
+  const by = daysBetween(from, to);
+  const p = ruleParts(rule);
+  if (!by) return { rule, moved: (day: string) => day };
+  let along = (_day: string) => true;
+  const date = (day: string) => String(Number(day.slice(8)));
+  const isLast = (day: string) => addDays(day, 1).endsWith('-01');
+  const [was, now] = [CODES[weekday(from)]!, CODES[weekday(to)]!];
+  if (p.BYDATE) {
+    along = (day) => day === from;
+    p.BYDATE = written(customDates(p)!.map((d) => (d === from ? to : d)));
+  } else if (p.TT_WORKDAY) {
+    delete p.TT_WORKDAY;
+    p.BYMONTHDAY = date(to);
+  } else if (p.BYDAY && (/\d/.test(p.BYDAY) || p.BYSETPOS)) {
+    const nth = Math.ceil(Number(date(to)) / 7);
+    delete p.BYSETPOS;
+    p.BYDAY = `${nth > 4 ? -1 : nth}${now}`;
+  } else if (p.BYDAY) {
+    const days = p.BYDAY.split(',');
+    if (days.length === 1) p.BYDAY = now;
+    else {
+      along = (day) => weekday(day) === weekday(from);
+      if (days.includes(was))
+        p.BYDAY = CODES.filter((c) => c === now || (c !== was && days.includes(c))).join();
+    }
+  } else if (p.BYMONTHDAY) {
+    const days = p.BYMONTHDAY.split(',');
+    const own = days.length === 1 ? days[0]! : days.includes(date(from)) ? date(from) : '-1';
+    const next = own === '-1' && isLast(to) ? '-1' : date(to);
+    if (days.length > 1) along = (day) => (own === '-1' ? isLast(day) : date(day) === own);
+    p.BYMONTHDAY = [...new Set(days.map((d) => (d === own ? next : d)))].join();
+  }
+  if (p.BYMONTH && !p.BYMONTH.includes(',')) p.BYMONTH = String(Number(to.slice(5, 7)));
+  const moved = (day: string) => (along(day) ? addDays(day, by) : day);
+  if (p.TT_EXCEPT) p.TT_EXCEPT = written(leftOut(p).map(moved));
+  if (p.UNTIL) {
+    // It stops with the same last date, wherever that is now.
+    const [end] = daysIn(p.UNTIL) as [string];
+    const near = addDays(end, -400);
+    const last = daysWithin(rule, from, near > from ? near : from, end).map(moved);
+    if (last.length) p.UNTIL = written([last.sort().at(-1)!]);
+  }
+  return { rule: ruleText(p), moved };
 }
 
 /** A one-off extra reminder; it goes away when the task moves to its next date. */
@@ -86,7 +173,14 @@ export function advance(t: Task, now = new Date()): Partial<Task> | null {
     progress: 0,
     items: t.items.map((i) => ({ ...i, done: false })),
     reminders: t.reminders.filter((r) => !isSnooze(r)),
-    ...(count !== null && { repeat_rule: ruleText({ ...p, COUNT: String(count - 1) }) }),
+    ...((count !== null || p.TT_EXCEPT) && {
+      repeat_rule: ruleText({
+        ...p,
+        ...(count !== null && { COUNT: String(count - 1) }),
+        // What was left out before this day is no longer needed.
+        ...(p.TT_EXCEPT && { TT_EXCEPT: written(leftOut(p).filter((d) => d > day)) }),
+      }),
+    }),
   };
 }
 
@@ -121,10 +215,11 @@ export function describeRule(rule: string | null): string {
   return text;
 }
 
-/** A rule apart from when it stops. */
+/** A rule apart from when it stops and what it leaves out. */
 export function splitEnd(rule: string): { rule: string; end: Parts } {
-  const { UNTIL, COUNT, ...rest } = ruleParts(rule);
-  return { rule: ruleText(rest), end: { ...(UNTIL && { UNTIL }), ...(COUNT && { COUNT }) } };
+  const { UNTIL, COUNT, TT_EXCEPT, ...rest } = ruleParts(rule);
+  const end = { ...(UNTIL && { UNTIL }), ...(COUNT && { COUNT }), ...(TT_EXCEPT && { TT_EXCEPT }) };
+  return { rule: ruleText(rest), end };
 }
 export function describeEnd(rule: string): string {
   const { UNTIL: u, COUNT: n } = splitEnd(rule).end;

@@ -31,6 +31,7 @@ import { QuickAdd, presetDay } from '@/components/quick-add';
 import { ListIcon, TagIcon } from '@/components/item-icon';
 import { inScope } from '@/components/scope';
 import { Sidebar } from '@/components/sidebar';
+import { saveDates } from '@/components/reach';
 import { confirmDate, finish, Meta, TaskMenu, Tick } from '@/components/task-bits';
 import { purge, TaskDetail } from '@/components/task-detail';
 import { TidyUp } from '@/components/tidy-up';
@@ -356,9 +357,8 @@ export function TasksPage() {
         ...g?.drop,
         ...(day && moveToDay(t, day)),
       };
-      const saved = setMany([t], patch, 'Moved');
-      if (day && day !== startDay(t)) await confirmDate(saved, [t], `Moved to ${dayLabel(day, today)}`);
-      else await saved;
+      if (day && day !== startDay(t)) await saveDates([t], patch, `Moved to ${dayLabel(day, today)}`);
+      else await setMany([t], patch, 'Moved');
       if (sort !== 'manual' && group === 'section')
         toast('Choose "My order" in the sort menu to keep manual positions');
       return;
@@ -552,7 +552,7 @@ export function TasksPage() {
             </>
           )}
         </div>
-        {openId && <TaskDetail id={openId} onClose={() => open(null)} onOpen={open} />}
+        {openId && <TaskDetail id={openId} onClose={() => open(null)} onOpen={(x) => open(x)} />}
       </div>
       <DragOverlay>
         {dragging && (

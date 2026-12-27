@@ -8,6 +8,11 @@ import { PriorityFlag } from './item-icon';
 
 const HOUR = 52;
 const top = (m: number) => (m / 60) * HOUR;
+/** As tall as it is long; the shortest ones in smaller letters. */
+const tall = (m: number) => {
+  const height = Math.max(11, top(m) - 2);
+  return { height, ...(height < 18 && { padding: '0 6px', fontSize: '.64rem', lineHeight: `${height}px` }) };
+};
 /** Close enough to an edge that dragging there scrolls. */
 const EDGE = 28;
 type Mode = 'move' | 'start' | 'end';
@@ -178,7 +183,7 @@ export function DayPlan({
                     left: `${(100 * c.col) / c.of}%`,
                     width: `calc(${100 / c.of}% - 3px)`,
                     top: top(b.from),
-                    height: Math.max(18, top(b.to - b.from) - 2),
+                    ...tall(b.to - b.from),
                   }}
                 >
                   <PriorityFlag task={b.task} size={10} />
@@ -198,7 +203,7 @@ export function DayPlan({
               aria-valuemax={1440}
               aria-valuenow={start}
               aria-valuetext={times}
-              style={{ top: top(start), height: Math.max(20, top(end - start) - 2) }}
+              style={{ top: top(start), ...tall(end - start) }}
               onPointerDown={(e) => down(e, 'move')}
               onKeyDown={(e) => {
                 const step = e.key === 'ArrowUp' ? -SNAP : e.key === 'ArrowDown' ? SNAP : 0;
