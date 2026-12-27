@@ -68,7 +68,7 @@ export type Tidied = {
 };
 export type Noted = {
   /** New topics (n1, n2…), for steps that go under none of the owner's own. */
-  topics: { id: string; title: string; list: string | null }[];
+  topics: { id: string; title: string; list: string | null; tags: string[] }[];
   steps: {
     /** "me", a name as the notes have it, or null when they name nobody. */
     who: string | null;

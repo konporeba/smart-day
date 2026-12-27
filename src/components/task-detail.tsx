@@ -50,7 +50,7 @@ import { Twins } from './new-task-help';
 import { ProgressLine } from './progress-line';
 import { fromTemplate, useTemplates } from './quick-add';
 import { saveDates, type Spot } from './reach';
-import { ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
+import { ListPicker, pColor, StepMeta, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
 import type { Draft } from './task-card';
 import { Improvement, Unstick, useImprove } from './task-help';
 import { TaskTalk } from './task-talk';
@@ -370,8 +370,9 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
                 onClick={() => onOpen(k.id)}
               >
                 <Tick task={k} />
-                <span className="grow" style={{ textDecoration: k.status ? 'line-through' : undefined }}>
-                  {k.title}
+                <span className="grow">
+                  <span style={{ textDecoration: k.status ? 'line-through' : undefined }}>{k.title}</span>
+                  <StepMeta task={k} />
                 </span>
                 <WaitingBit task={k} act short />
                 <span className="small muted">{whenText(k, today)}</span>

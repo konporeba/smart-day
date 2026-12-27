@@ -603,12 +603,17 @@ function demoSteps(ask: Extract<Assist, { kind: 'steps' }>): Noted {
   const lines = [...notes.matchAll(/^\s*[-*]\s*\(([^)]+)\)\s*(.+?)\.?\s*$/gm)];
   const own = (who: string) => fold(who) === fold(ask.me);
   const alone = (title: string) => /ladder|dentist|holiday/i.test(title);
+  const tag = (name: string) => ask.tags.filter((g) => g.name === name).map((g) => g.id);
   return {
     topics: [
-      { id: 'n1', title: '🖨️ New catalogue', list: ask.lists.find((l) => l.name === 'Studio')?.id ?? null },
+      {
+        ...{ id: 'n1', title: '🖨️ New catalogue', tags: [] },
+        list: ask.lists.find((l) => l.name === 'Studio')?.id ?? null,
+      },
     ],
     steps: lines.map(([, who, title]) => ({
-      ...{ who: own(who!) ? 'me' : who!, title: title!, tags: [], due: null, list: null },
+      ...{ who: own(who!) ? 'me' : who!, title: title!, due: null, list: null },
+      tags: tag(/ladder|printer/i.test(title!) ? 'errand' : 'deep work'),
       topic: alone(title!) ? null : /catalogue|print/i.test(title!) ? 'n1' : (known?.task ?? 'n1'),
       notes: /quote|price/i.test(title!) ? 'Two sizes were discussed: A4 and A5.' : null,
       checklist: /check/i.test(title!) ? ['The cover', 'The prices'] : [],

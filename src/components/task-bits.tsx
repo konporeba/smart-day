@@ -86,7 +86,7 @@ export function Tick({ task, onDone }: { task: Task; onDone?: () => void }) {
   const done = task.status !== 0;
   return (
     <button
-      className={`tick${done ? ' done' : ''}${task.kind === 'checklist' ? ' sq' : ''}`}
+      className={`tick${done ? ' done' : ''}`}
       style={{ ['--c' as string]: pColor(task.priority) }}
       aria-label={done ? `Reopen ${task.title}` : `Complete ${task.title}`}
       onClick={(e) => {
@@ -165,6 +165,27 @@ function ParentBit({ id }: { id: string }) {
     </span>
   );
 }
+/** How much of the checklist is ticked. */
+const PartsBit = ({ task: t }: { task: Task }) => (
+  <span className="row" style={{ gap: 4 }}>
+    <ListChecks size={13} aria-label="Checklist" />
+    {t.items.filter((i) => i.done).length}/{t.items.length}
+  </span>
+);
+/** What a subtask says about itself below its title. Who has it and when stands beside it. */
+export function StepMeta({ task: t }: { task: Task }) {
+  const { look } = useData();
+  const tags = t.tag_ids.flatMap((id) => look.tags.get(id) ?? []);
+  if (!tags.length && !t.items.length) return null;
+  return (
+    <span className="step-meta">
+      {t.items.length > 0 && <PartsBit task={t} />}
+      {tags.map((tag) => (
+        <TagChip key={tag.id} tag={tag} />
+      ))}
+    </span>
+  );
+}
 /** `act`: in a row that is not a button itself, so that what is in it can be pressed. */
 export function Meta({ task: t, hideList, act }: { task: Task; hideList?: boolean; act?: boolean }) {
   const { look, today, now, listOf, prefs, putOffs, steps: all } = useData();
@@ -183,13 +204,7 @@ export function Meta({ task: t, hideList, act }: { task: Task; hideList?: boolea
       </span>,
     );
   if (putOffs.get(t.id)?.now.length && t.status === 0) bits.push(<PutOffBit key="o" task={t} />);
-  if (t.items.length)
-    bits.push(
-      <span key="c" className="row" style={{ gap: 4 }}>
-        <ListChecks size={13} />
-        {t.items.filter((i) => i.done).length}/{t.items.length}
-      </span>,
-    );
+  if (t.items.length) bits.push(<PartsBit key="c" task={t} />);
   if (steps)
     bits.push(
       <span

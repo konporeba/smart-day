@@ -1272,14 +1272,26 @@ button.wait:hover {
 .tick:hover {
   color: var(--c);
 }
+/* What a subtask says about itself, below its title. */
+.step-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.step-meta .chip {
+  padding: 2px 8px;
+  color: var(--ink);
+  font-size: 12px;
+}
 .tick.done,
 .tick.done:hover {
   background: var(--brand);
   border-color: var(--brand);
   color: var(--brand-ink);
-}
-.tick.sq {
-  border-radius: 6px;
 }
 .quick {
   display: flex;
@@ -5549,9 +5561,15 @@ label.change {
 }
 .steps-review .topic > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
+  gap: 6px 9px;
+  padding-bottom: 4px;
   min-height: 36px;
+}
+/* A name keeps its room; what does not fit beside it goes below. */
+.steps-review .topic > header .grow {
+  flex-basis: 200px;
 }
 .steps-review .topic > header > svg {
   flex: none;

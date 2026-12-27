@@ -4,6 +4,7 @@ import {
   CircleCheck,
   CornerDownRight,
   ExternalLink,
+  Hash,
   ListChecks,
   ListTodo,
   ListTree,
@@ -27,6 +28,7 @@ import {
   seen,
   type Source,
   type Step,
+  tagsOf,
   type Topic,
   unnamed,
 } from '@/lib/next-steps';
@@ -49,7 +51,7 @@ const WAYS: [Do, string][] = [
 const drafts = new Map<string, Found>();
 export const isBegun = (id: string) => drafts.has(id);
 type Open = {
-  kind: 'who' | 'day' | 'topic' | 'list' | 'tags' | 'speaker' | 'topic-list';
+  kind: 'who' | 'day' | 'topic' | 'list' | 'tags' | 'speaker' | 'topic-list' | 'topic-tags';
   id: string;
   point: Point;
 };
@@ -118,6 +120,22 @@ export function StepsReview({
     const l = look.lists.get(list ?? '');
     return l ? displayName(l.name) : 'Inbox';
   };
+  /** Each opens the tags to change them; without any there is a place to add one. */
+  const tags = (ids: string[], open: ReturnType<typeof show>) => {
+    const own = ids.flatMap((id) => look.tags.get(id) ?? []);
+    if (!own.length)
+      return (
+        <button className="chip" onClick={open}>
+          <Hash size={13} />
+          Tag
+        </button>
+      );
+    return own.map((tag) => (
+      <button key={tag.id} aria-label={`Tags: ${displayName(tag.name)}`} onClick={open}>
+        <TagChip tag={tag} />
+      </button>
+    ));
+  };
   const step = (s: Step) => {
     const day = dayFor(s.do, s.day, source, data);
     return (
@@ -183,20 +201,7 @@ export function StepsReview({
                   {name(s.list)}
                 </button>
               )}
-              {s.tags.map((id) => {
-                const tag = look.tags.get(id);
-                return (
-                  tag && (
-                    <button
-                      key={id}
-                      aria-label={`Tags: ${displayName(tag.name)}`}
-                      onClick={show('tags', s.key)}
-                    >
-                      <TagChip tag={tag} />
-                    </button>
-                  )
-                );
-              })}
+              {tags(s.tags, show('tags', s.key))}
             </>
           )}
         </div>
@@ -206,6 +211,7 @@ export function StepsReview({
   const strangers = unnamed(steps);
   const own = steps.filter((s) => !s.topic || !topics.some((t) => t.key === s.topic));
   const picked = open && steps.find((s) => s.key === open.id);
+  const tagged = open?.kind === 'topic-tags' && topics.find((t) => t.key === open.id);
   /** Everyone the notes name, to choose from. */
   const others = [...new Set(steps.map((s) => s.who).filter((w) => w && !isUnnamed(w)))];
   const page = (
@@ -268,10 +274,13 @@ export function StepsReview({
                         {name(t.list)}
                       </span>
                     ) : (
-                      <button className="chip on" title="List" onClick={show('topic-list', t.key)}>
-                        <ListIcon list={look.lists.get(t.list ?? '')} size={13} />
-                        {name(t.list)}
-                      </button>
+                      <>
+                        <button className="chip on" title="List" onClick={show('topic-list', t.key)}>
+                          <ListIcon list={look.lists.get(t.list ?? '')} size={13} />
+                          {name(t.list)}
+                        </button>
+                        {tags(tagsOf(t, steps), show('topic-tags', t.key))}
+                      </>
                     )}
                   </header>
                   <ul>{mine.map(step)}</ul>
@@ -423,6 +432,14 @@ export function StepsReview({
           onChange={(tags) => setStep(open.id, (s) => ({ ...s, tags }))}
         />
       )}
+      {open && tagged && (
+        <TagPicker
+          point={open.point}
+          value={tagsOf(tagged, steps)}
+          onClose={() => setOpen(null)}
+          onChange={(tags) => setTopic(open.id, { tags })}
+        />
+      )}
       {open?.kind === 'speaker' && (
         <PersonPicker
           point={open.point}
@@ -503,9 +520,14 @@ function TopicPicker({
         onChange={(e) => setQ(e.target.value)}
       />
       {topics.filter((t) => has(t.title)).map(row)}
-      {more.map((task) => row({ key: task.id, title: task.title, list: task.list_id, task }))}
+      {more.map((task) =>
+        row({ key: task.id, title: task.title, list: task.list_id, tags: task.tag_ids, task }),
+      )}
       {q.trim() && (
-        <button className="item" onClick={() => pick({ key: newId(), title: q.trim(), list: null })}>
+        <button
+          className="item"
+          onClick={() => pick({ key: newId(), title: q.trim(), list: null, tags: null })}
+        >
           <Plus size={16} />
           <span className="grow">New topic “{q.trim()}”</span>
         </button>
