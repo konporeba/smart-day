@@ -2304,9 +2304,14 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   .toast {
     bottom: calc(80px + var(--foot));
   }
-  /* Above the button for a new task, while that can be seen. */
+  /* Beside the button for a new task, while that can be seen. Higher up it would cover tasks. */
   body:has(.fab):not(:has(.peek)) .toast {
-    bottom: calc(146px + var(--foot));
+    left: 12px;
+    right: 86px;
+    margin-inline: auto;
+    width: fit-content;
+    max-width: none;
+    transform: none;
   }
   .plan {
     height: 330px;

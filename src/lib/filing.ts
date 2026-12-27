@@ -31,39 +31,53 @@ export function openOf(t: Task, listed: boolean, { defaultTags }: Pick<Data['pre
 /** A title to compare by: the emoji before it says nothing new. */
 const keyOf = (title: string) => fold(displayName(title));
 
-const [SIMILAR, EACH, MOST] = [25, 4, 60];
+const [SIMILAR, EACH, MOST] = [24, 3, 60];
 const newest = (a: Task, b: Task) => b.created_at.localeCompare(a.created_at);
-/** Tasks that were put away before, each title once as it was last: the alike ones, then the latest of every list. */
+/**
+ * Tasks that were put away before, each title once as it was last: the alike ones, then the latest of every tag and
+ * list. Those with tags come first, since the others tell nothing about them.
+ */
 export function pastOf(titles: string[], tasks: Task[], shelves: Shelves): Past[] {
   const seen = new Set<string>();
+  /** The tags a title had last. It may have been added without them since. */
+  const tagged = new Map<string, string[]>();
   const all = [...tasks].sort(newest).filter((t) => {
     const key = keyOf(t.title);
-    if (!key || seen.has(key) || t.kind === 'note' || t.deleted_at) return false;
-    if (!shelves.listName(t.list_id) && !shelves.tagNames(t.tag_ids).length) return false;
+    if (!key || t.kind === 'note' || t.deleted_at) return false;
+    const tags = shelves.tagNames(t.tag_ids);
+    if (tags.length && !tagged.has(key)) tagged.set(key, tags);
+    if (seen.has(key) || (!shelves.listName(t.list_id) && !tags.length)) return false;
     return seen.add(key);
   });
+  const tagsOf = (t: Task) => tagged.get(keyOf(t.title)) ?? [];
   const wanted = titles.map(wordsOf);
   const alike = all
     .map((t) => ({ t, like: Math.max(0, ...wanted.map((w) => likeness(w, wordsOf(t.title)))) }))
     .filter((x) => x.like > 0)
+    .map((x) => ({ ...x, like: x.like + (tagsOf(x.t).length ? 0.2 : 0) }))
     .sort((a, b) => b.like - a.like)
     .slice(0, SIMILAR)
     .map((x) => x.t);
   const chosen = new Set(alike);
   const count = new Map<string | null, number>();
-  for (const t of all) {
-    if (chosen.size >= MOST) break;
-    const n = count.get(t.list_id) ?? 0;
-    if (chosen.has(t) || n >= EACH) continue;
-    count.set(t.list_id, n + 1);
-    chosen.add(t);
-  }
-  return [...chosen].map((t) => ({
-    ...{ title: t.title, list: shelves.listName(t.list_id), tags: shelves.tagNames(t.tag_ids) },
-  }));
+  const latest = (placesOf: (t: Task) => (string | null)[]) => {
+    for (const t of all) {
+      if (chosen.size >= MOST) break;
+      const few = placesOf(t).filter((x) => (count.get(x) ?? 0) < EACH);
+      if (chosen.has(t) || !few.length) continue;
+      few.forEach((x) => count.set(x, (count.get(x) ?? 0) + 1));
+      chosen.add(t);
+    }
+  };
+  latest(tagsOf);
+  latest((t) => [t.list_id]);
+  return [...chosen].map((t) => {
+    const tags = tagsOf(t);
+    return { title: t.title, list: shelves.listName(t.list_id), ...(tags.length && { tags }) };
+  });
 }
 type Choice = { list: string | null; tags: string[] };
-/** Where the very same title went before, when that was the same place each time. This needs no one to ask. */
+/** Where the very same title went before, when that was the same place each time. */
 export function sameAsBefore(title: string, tasks: Task[], shelves: Shelves): Choice | null {
   const key = keyOf(title);
   const [last, ...more] = tasks
@@ -146,7 +160,8 @@ export function holdNotes(id: string): () => void {
     }, SETTLE);
 }
 
-export type Put = { step: Step; tasks: Task[] };
+/** `placed`: those whose list was chosen, also when they were in it already. */
+export type Put = { step: Step; tasks: Task[]; placed: string[] };
 type Said = Choice & { patch: Pick<Partial<Task>, 'title' | 'content'> };
 /**
  * Chooses lists and tags for tasks that were just added, words them better, and saves it as one step. When it cannot,
@@ -177,9 +192,14 @@ export async function polish(
   for (const t of before.values()) {
     const same = sameAsBefore(t.title, past, shelves);
     if (same) known.set(t.id, same);
+    // It counts until Claude has chosen, and where Claude has nothing to say.
     if (same) choices.set(t.id, { ...same, patch: {} });
   }
-  const left = [...before.values()].filter((t) => autoWord || !known.has(t.id)).slice(0, MANY);
+  const clear = (t: Task) => {
+    const same = known.get(t.id);
+    return !!same && (same.tags.length > 0 || !fresh.get(t.id)!.tags);
+  };
+  const left = [...before.values()].filter((t) => autoWord || !clear(t)).slice(0, MANY);
   const some = async (part: Task[]) => {
     const { tasks } = await assist<Filed>(
       {
@@ -205,8 +225,12 @@ export async function polish(
       if (fresh.get(t.id)!.titled) delete patch.title;
       if (said.vague === true) unclear[t.id] = patch.title ?? t.title;
       const tags = Array.isArray(said.tags) ? said.tags.flatMap((x) => shelves.tagFor(x) ?? []) : [];
-      const place = { list: shelves.listFor(said.list) ?? null, tags: tags.slice(0, 3) };
-      choices.set(t.id, { ...(known.get(t.id) ?? place), patch });
+      const same = known.get(t.id);
+      choices.set(t.id, {
+        list: shelves.listFor(said.list) ?? same?.list ?? null,
+        tags: tags.length ? tags.slice(0, 3) : (same?.tags ?? []),
+        patch,
+      });
     });
     noteVague(unclear);
   };
@@ -225,6 +249,7 @@ export async function polish(
   }
   const changes: Change[] = [];
   const done: Task[] = [];
+  const placed: string[] = [];
   const later: (() => void)[] = [];
   for (const w of want) {
     const [was, choice] = [before.get(w.id), choices.get(w.id)];
@@ -254,13 +279,14 @@ export async function polish(
       );
     }
     if (!Object.keys(patch).length) continue;
+    if (w.list && choice.list) placed.push(now.id);
     changes.push({ table: 'tasks', id: now.id, patch });
     done.push({ ...now, ...patch, ...(list && { list_id: list }) });
   }
   if (done.length) await commit('Polished by Claude', changes);
   const step = lastStep();
   later.forEach((f) => f());
-  return done.length ? { step: step!, tasks: done } : null;
+  return done.length ? { step: step!, tasks: done, placed } : null;
 }
 /** When a new task is left: its key words, or another look at a description that was written in the meantime. */
 async function describeLater(

@@ -5,7 +5,8 @@ export type Trouble = NoReply;
 /** A list (l1, l2…) or a tag (g1, g2…). */
 export type Place = { id: string; name: string };
 /** A task the owner has put away before, to learn from. */
-export type Past = { title: string; list: string | null; tags: string[] };
+/** Without `tags` when it has none: many tasks were just never given any. */
+export type Past = { title: string; list: string | null; tags?: string[] };
 export type New = { task: string; title: string; notes?: string };
 export type Old = New & {
   list: string | null;

@@ -118,15 +118,31 @@ describe('a new task', () => {
     const put = await polish(both(milk), plain);
     expect(put?.tasks[0]).toMatchObject({ list_id: home.id });
     expect(invoke).not.toHaveBeenCalled();
-    // Asked for a better wording, Claude has no say in the place either.
+    // Once Claude is asked, its choice counts, and what was before only where it has none.
     await undoStep(put!.step);
     says({ tasks: [{ task: 't1', title: '🥛 Buy milk', list: 'l2', tags: [], vague: false }] });
-    expect((await polish(both(milk), data))?.tasks[0]).toMatchObject({
-      ...{ title: '🥛 Buy milk', list_id: home.id, tag_ids: [errand.id] },
+    const other = await polish(both(milk), data);
+    expect(other).toMatchObject({
+      tasks: [{ title: '🥛 Buy milk', list_id: work.id, tag_ids: [errand.id] }],
+      placed: [milk.id],
     });
+    await undoStep(other!.step);
+    says({ tasks: [{ task: 't1', title: '🥛 Buy milk', list: null, tags: [], vague: false }] });
+    expect((await polish(both(milk), data))?.tasks[0]).toMatchObject({ list_id: home.id });
     // Not when it went to different places.
     const shelves = shelvesOf(data);
     expect(sameAsBefore('x', [task('X', home), task('x', work)], shelves)).toBeNull();
+  });
+  it('gets its tags from Claude when the same title never had any', async () => {
+    const gift = task('Prezent dla Huberta', home);
+    const data = await desk(gift, task('Prezent dla Huberta', home, { status: 2 }));
+    for (const autoWord of [true, false]) {
+      says({ tasks: [{ task: 't1', list: 'l1', tags: ['g1'], vague: false }] });
+      const put = await polish(both(gift), { ...data, prefs: { ...data.prefs, autoWord } });
+      expect(put).toMatchObject({ tasks: [{ list_id: home.id, tag_ids: [errand.id] }], placed: [gift.id] });
+      expect(sent().past).toEqual([{ title: 'Prezent dla Huberta', list: 'l1' }]);
+      await undoStep(put!.step);
+    }
   });
   it('keeps what was chosen by hand, in words or by the place it was added to', async () => {
     const data = await desk();
@@ -155,8 +171,25 @@ describe('a new task', () => {
       ],
       shelvesOf(data),
     );
-    expect(past[0]).toMatchObject({ title: 'Wyślij raport roczny', list: 'l2' });
-    expect(past).toHaveLength(5);
+    expect(past[0]).toEqual({ title: 'Wyślij raport roczny', list: 'l2' });
+    expect(past).toHaveLength(4);
+  });
+  it('shows Claude how the tags were used, before all the tasks that never had any', async () => {
+    const data = await desk();
+    const old = { created_at: '2020-01-01T00:00:00Z' };
+    const past = pastOf(
+      ['Prezent dla Oli'],
+      [
+        ...Array.from({ length: 40 }, (_, i) => task(`Prezent dla kogoś ${i}`, home)),
+        task('Prezent dla Huberta', home, { ...old, tag_ids: [errand.id] }),
+        // Added again later, without its tag.
+        task('🎁 Prezent dla Huberta', work),
+        task('Odebrać paczkę', home, { ...old, tag_ids: [errand.id] }),
+      ],
+      shelvesOf(data),
+    );
+    expect(past[0]).toEqual({ title: '🎁 Prezent dla Huberta', list: 'l2', tags: ['g1'] });
+    expect(past).toContainEqual({ title: 'Odebrać paczkę', list: 'l1', tags: ['g1'] });
   });
 });
 
