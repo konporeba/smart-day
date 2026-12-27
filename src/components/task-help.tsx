@@ -8,6 +8,7 @@ import {
   type LucideIcon,
   PencilLine,
   Plus,
+  Search,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { type Data, useData } from '@/data';
 import { NoAnswer, TROUBLES } from '@/lib/ask';
 import { addStep, type Better, bettering, type FirstStep, improve, smaller, timesFor } from '@/lib/assistant';
 import { db } from '@/lib/db';
+import { ownNotes } from '@/lib/keywords';
 import { spanName } from '@/lib/offers';
 import { update } from '@/lib/store';
 import { close } from '@/lib/tasks';
@@ -85,7 +87,7 @@ export function Waiting({
 }
 const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
-type Part = { key: 'title' | 'notes' | 'items'; Icon: LucideIcon; name: string; what: ReactNode };
+type Part = { key: 'title' | 'notes' | 'words' | 'items'; Icon: LucideIcon; name: string; what: ReactNode };
 /** What could be better about a task. Each part can be left out, and nothing changes before the click. */
 export function Improvement({ task: t, help }: { task: Task; help: ReturnType<typeof useImprove> }) {
   const { state, begin, end } = help;
@@ -102,8 +104,13 @@ export function Improvement({ task: t, help }: { task: Task; help: ReturnType<ty
   if (better.notes && !changed)
     parts.push({
       ...{ key: 'notes', Icon: AlignLeft },
-      name: t.content.trim() ? 'Description, in place of the one there now' : 'Description',
+      name: ownNotes(t.content).trim() ? 'Description, in place of the one there now' : 'Description',
       what: <Markdown text={better.notes} />,
+    });
+  if (better.words)
+    parts.push({
+      ...{ key: 'words', Icon: Search, name: 'Key words for the search' },
+      what: better.words.join(', '),
     });
   if (better.items.length)
     parts.push({
@@ -133,6 +140,7 @@ export function Improvement({ task: t, help }: { task: Task; help: ReturnType<ty
     const patch = bettering(t, {
       ...(chosen.includes('title') && { title: better.title }),
       ...(chosen.includes('notes') && { notes: better.notes }),
+      ...(chosen.includes('words') && { words: better.words }),
       items: chosen.includes('items') ? better.items : [],
     });
     void update('tasks', t.id, patch, 'Improved').then(() => toast('Improved', true));

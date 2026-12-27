@@ -12,6 +12,7 @@ import {
 import { DayCount, Select } from '@/components/fields';
 import { HabitIcon, PriorityFlag } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
+import { useNewTaskPage } from '@/components/new-task-page';
 import { TaskCard, useDraftTask } from '@/components/task-card';
 import { QuickAdd, presetDay } from '@/components/quick-add';
 import { saveDates } from '@/components/reach';
@@ -134,6 +135,7 @@ export function CalendarPage() {
     [d.tasks, done, hide],
   );
   const { draft, drawn, begin, end } = useDraftTask();
+  const toPage = useNewTaskPage();
   const planned = useMemo(() => spread(tasks, from, to), [tasks, from, to]);
   /** With the new task that is being written. */
   const { blocks, bars } = useMemo(() => {
@@ -182,12 +184,11 @@ export function CalendarPage() {
       const task = tasks.find((t) => t.id === b.task.id);
       if (task) setMenu({ task: b.ghost ? onDay(task, dayIn(b)) : task, point, key: b.key });
     },
-    onAdd: phone
-      ? setAdding
-      : (preset) => {
-          setSpot(null);
-          begin(preset);
-        },
+    onAdd: (preset) => {
+      if (toPage) return toPage(preset);
+      setSpot(null);
+      begin(preset);
+    },
     lit: menu?.key ?? chosen,
   };
   return (

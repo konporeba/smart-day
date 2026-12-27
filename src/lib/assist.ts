@@ -24,21 +24,26 @@ export type Told = {
   tags?: string[];
   when?: string;
   notes?: string;
+  /** Those it has for the search. */
+  keywords?: string;
   checklist?: { title: string; done?: true }[];
   subtasks?: { title: string; done?: true }[];
 };
 type Shelves = { lists: Place[]; tags: Place[]; past: Past[] };
 export type Ask =
-  | ({ kind: 'file'; tasks: New[] } & Shelves)
+  /** `word`: also give each a clear title, a better description and key words. */
+  | ({ kind: 'file'; word?: true; tasks: New[] } & Shelves)
   | { kind: 'improve'; task: Told }
   | { kind: 'smaller'; today: string; task: Told & { added: string; postponed: number; first_due?: string } }
   | ({ kind: 'tidy'; today: string; tasks: Old[] } & Shelves);
 
+/** The wording is there only when it was asked for. */
+export type Worded = { title?: string | null; notes?: string | null; keywords?: string[] };
 export type Filed = {
-  tasks: { task: string; list: string | null; tags: string[]; vague: boolean }[];
+  tasks: ({ task: string; list: string | null; tags: string[]; vague: boolean } & Worded)[];
 };
 /** What is good as it is stays null or empty. */
-export type Improved = { title: string | null; notes: string | null; checklist: string[] };
+export type Improved = Worded & { checklist: string[] };
 export type Smaller = { step: string; minutes: number; reason: string; let_go: boolean };
 export const DEEDS = ['keep', 'file', 'drop'] as const;
 export type Tidied = {

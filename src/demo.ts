@@ -483,9 +483,21 @@ export async function demoAssist(ask: Assist): Promise<Filed | Improved | Smalle
   await new Promise((done) => setTimeout(done, 1100));
   const text = fold(ask.kind === 'file' || ask.kind === 'tidy' ? ask.tasks[0]!.title : ask.task.title);
   if (/fail/.test(text)) throw new TypeError('demo');
+  const emoji = (title: string) => {
+    const signs: [RegExp, string][] = [
+      [/dent/, '🦷'],
+      [/kup|buy|milk|mlek/, '🛒'],
+      [/poster/, '🎨'],
+    ];
+    return /^\p{Extended_Pictographic}/u.test(title)
+      ? title
+      : `${signs.find(([r]) => r.test(fold(title)))?.[1] ?? '📌'} ${title[0]!.toUpperCase()}${title.slice(1)}`;
+  };
+  const keywords = /dent/.test(text) ? ['stomatolog', 'zęby', 'wizyta', 'dentist'] : ['errand', 'plan'];
   if (ask.kind === 'improve')
     return {
-      title: text.includes('poster') ? 'Draw two drafts of the poster' : `Finish: ${ask.task.title}`,
+      title: emoji(text.includes('poster') ? 'Draw two drafts of the poster' : `Finish: ${ask.task.title}`),
+      keywords,
       notes:
         'Done when **two drafts** are ready to show.\n\n- Which size does the printer need?\n- Use the colours of the last one.',
       checklist: ['Collect three examples', 'Draw a rough version by hand', 'Choose the better one'],
@@ -514,6 +526,10 @@ export async function demoAssist(ask: Assist): Promise<Filed | Improved | Smalle
     return {
       tasks: ask.tasks.map((t) => ({
         ...{ task: t.task, ...put(t.title) },
+        ...(ask.word && {
+          ...{ title: emoji(t.title), keywords },
+          notes: t.notes ? `${t.notes[0]!.toUpperCase()}${t.notes.slice(1)}.` : null,
+        }),
         vague: !/\s/.test(t.title.trim()),
       })),
     };

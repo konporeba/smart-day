@@ -154,7 +154,7 @@ export function sortTasks(tasks: Task[], by: SortBy, look: Lookup): Task[] {
     manual,
     date: (a, b) => date(a, b) || b.priority - a.priority,
     priority: (a, b) => b.priority - a.priority || date(a, b),
-    title: (a, b) => text.compare(a.title, b.title),
+    title: (a, b) => text.compare(displayName(a.title), displayName(b.title)),
     tag: (a, b) => text.compare(firstTag(a), firstTag(b)),
     created: (a, b) => b.created_at.localeCompare(a.created_at),
     modified: (a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at),

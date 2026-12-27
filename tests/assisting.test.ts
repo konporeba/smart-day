@@ -44,13 +44,22 @@ describe('help with tasks', () => {
     // What was asked, without saying twice which kind it is.
     expect(JSON.parse(body.messages[0].content)).toEqual({ ...file, kind: undefined });
   });
+  it('has the careful one write, when new tasks are to be worded as well', async () => {
+    const { client, sent } = giving({ tasks: [] });
+    await assist(client, { ...file, word: true });
+    const [{ body }] = sent as [(typeof sent)[0]];
+    expect(body).toMatchObject({ model: 'claude-opus-5-6', fallbacks: 'default' });
+    expect(body.output_config.format.schema.properties.tasks.items.required).toContain('keywords');
+    expect(body.system).toContain('emoji');
+    expect(JSON.parse(body.messages[0].content)).toEqual({ ...file, kind: undefined });
+  });
   it('gives the rest to the careful one', async () => {
     const { client, sent } = giving({ title: null, notes: null, checklist: [] });
     await assist(client, improve);
     const [{ body, beta }] = sent as [(typeof sent)[0]];
     expect(body).toMatchObject({ model: 'claude-opus-5-6', fallbacks: 'default' });
     expect(beta).toContain('server-side-fallback');
-    expect(body.output_config.format.schema.required).toEqual(['title', 'notes', 'checklist']);
+    expect(body.output_config.format.schema.required).toEqual(['title', 'notes', 'keywords', 'checklist']);
   });
   it('says why there is no help', async () => {
     const trouble = (client: Anthropic) =>

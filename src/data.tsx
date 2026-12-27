@@ -46,6 +46,8 @@ export type Prefs = {
   addTo: 'top' | 'bottom';
   /** Whether Claude chooses the list and tags of a new task. */
   autoFile: boolean;
+  /** Whether Claude words a new task better and gives it key words. */
+  autoWord: boolean;
   overdueAt: 'top' | 'bottom';
   dateWords: boolean;
   keepDateText: boolean;
@@ -100,6 +102,7 @@ export const DEFAULT_PREFS: Prefs = {
   allDayReminders: [],
   addTo: 'top',
   autoFile: true,
+  autoWord: true,
   overdueAt: 'top',
   dateWords: true,
   keepDateText: false,

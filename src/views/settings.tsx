@@ -255,9 +255,15 @@ function Tasks() {
       </Opt>
       <Check
         name="Let Claude choose the list and tags"
-        hint="Only when you chose none. It goes by your own tasks: the title and up to 60 earlier ones go to Anthropic. What is unclear stays where it is."
+        hint="Only when you chose none, and only from your own lists and tags. It goes by your own tasks: the title and up to 60 earlier ones go to Anthropic."
         on={prefs.autoFile}
         set={(autoFile) => void setPrefs({ autoFile })}
+      />
+      <Check
+        name="Let Claude polish new tasks"
+        hint="Corrects the title and puts an emoji before it, improves a description you wrote, and adds key words below it for the search. The title and description go to Anthropic, for about 2 US cents a task."
+        on={prefs.autoWord}
+        set={(autoWord) => void setPrefs({ autoWord })}
       />
       <Opt name="Date">
         <Seg

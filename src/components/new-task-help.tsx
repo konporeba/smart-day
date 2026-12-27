@@ -1,7 +1,8 @@
 import { CopyCheck } from 'lucide-react';
 import { useMemo } from 'react';
 import { type Data, useData } from '@/data';
-import { fileNew, type Open, type Put } from '@/lib/filing';
+import { TROUBLES } from '@/lib/ask';
+import { type Open, polish, type Put } from '@/lib/filing';
 import { displayName } from '@/lib/list-icons';
 import { undoStep } from '@/lib/store';
 import { twinsOf } from '@/lib/twins';
@@ -9,20 +10,26 @@ import type { Task } from '@/lib/types';
 import { toast } from '@/ui';
 import { whenText } from './task-bits';
 
-/** "In Home, #errand" */
-function whereTo({ tasks }: Put, { look }: Data, wanted: Open[]): string {
-  if (tasks.length > 1) return `${tasks.length} tasks sorted`;
+/** "🛒 Buy milk, in Home, #errand" */
+function outcome({ tasks }: Put, { look, prefs }: Data, wanted: Open[]): string {
+  if (tasks.length > 1) return `${tasks.length} tasks ${prefs.autoWord ? 'polished' : 'sorted'}`;
   const t = tasks[0]!;
   const list = wanted.find((w) => w.id === t.id)?.list && look.lists.get(t.list_id ?? '');
   const tags = t.tag_ids.flatMap((id) => look.tags.get(id) ?? []).map((x) => `#${displayName(x.name)}`);
-  return [list && `In ${displayName(list.name)}`, ...tags].filter(Boolean).join(', ');
+  const place = [list && `${prefs.autoWord ? 'in' : 'In'} ${displayName(list.name)}`, ...tags];
+  const title = t.title.length > 40 ? `${t.title.slice(0, 38).trimEnd()}…` : t.title;
+  return [prefs.autoWord && title, ...place].filter(Boolean).join(', ');
 }
-/** Has new tasks put away. They are saved already; this follows a moment later, and can be taken back. */
-export async function putAway(open: (Open | null)[], data: Data) {
+/** Has new tasks polished and put away. They are saved already; this follows a moment later, and can be taken back. */
+export async function finishNew(open: (Open | null)[], data: Data) {
   const wanted = open.filter((x) => !!x);
   if (!wanted.length) return;
-  const put = await fileNew(wanted, data).catch((e) => (console.error(e), null));
-  if (put) toast(whereTo(put, data, wanted), () => undoStep(put.step));
+  const put = await polish(wanted, data, (why) => {
+    // Without a connection there is nothing to be done about it.
+    if (data.prefs.autoWord && why !== 'offline')
+      toast(`Claude left it as it is. ${why === 'stopped' ? TROUBLES.slow.split('. ')[0] : TROUBLES[why]}`);
+  }).catch((e) => (console.error(e), null));
+  if (put) toast(outcome(put, data, wanted), () => undoStep(put.step));
 }
 
 /** Says that a task like the one being written is there already. */
