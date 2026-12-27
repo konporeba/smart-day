@@ -40,10 +40,19 @@ import { addDays, allDayIso, dayKey, dayLabel, fromDay, moveToDay, startDay } fr
 import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { create, remove, update } from '@/lib/store';
-import { moveToList, postpone, setMany, setParent } from '@/lib/tasks';
+import { moveToList, postpone, setMany, setParent, setTag } from '@/lib/tasks';
 import { oldTasks } from '@/lib/tidying';
 import type { Task, ViewMode, ViewOptions } from '@/lib/types';
-import { between, type Group, type GroupBy, groupTasks, nest, type SortBy, sortTasks } from '@/lib/views';
+import {
+  between,
+  entering,
+  type Group,
+  type GroupBy,
+  groupTasks,
+  nest,
+  type SortBy,
+  sortTasks,
+} from '@/lib/views';
 import { ask, at, Empty, isTyping, layersOpen, Menu, type Point, Title, toast } from '@/ui';
 import { Recap } from './recap';
 import { Timeline } from './timeline';
@@ -354,22 +363,28 @@ export function TasksPage() {
       const patch: Partial<Task> = {
         sort_order: between(siblings[i - 1]?.sort_order, before.sort_order),
         parent_id: before.parent_id,
-        ...g?.drop,
+        ...entering(t, g, groups),
         ...(day && moveToDay(t, day)),
       };
       if (day && day !== startDay(t)) await saveDates([t], patch, `Moved to ${dayLabel(day, today)}`);
       else await setMany([t], patch, 'Moved');
+      if (t.tag_ids.length && patch.tag_ids?.length === 0) toast('Tags removed', true);
       if (sort !== 'manual' && group === 'section')
         toast('Choose "My order" in the sort menu to keep manual positions');
       return;
     }
     const drop = over.data.current?.drop as Partial<Task> | undefined;
     if (!drop) return;
-    if ('tag_ids' in drop && String(over.id).startsWith('side:'))
-      for (const m of moving)
-        await update('tasks', m.id, { tag_ids: [...new Set([...m.tag_ids, ...drop.tag_ids!])] }, 'Tagged');
-    else if ('list_id' in drop) await moveToList(moving, drop.list_id!, drop.section_id ?? null);
-    else await setMany(moving, drop, 'Moved');
+    const box = groups.find((g) => over.id === `group:${g.key}`);
+    const tag = box ? undefined : drop.tag_ids?.[0];
+    // Tasks that are there already stay as they are. With no change made, Undo would take back an earlier one.
+    const coming = moving.filter((m) =>
+      box ? !box.tasks.some((x) => x.id === m.id) : !tag || !m.tag_ids.includes(tag),
+    );
+    if (!coming.length) return;
+    if (tag) await setTag(coming, tag, true);
+    else if ('list_id' in drop) await moveToList(coming, drop.list_id!, drop.section_id ?? null);
+    else await setMany(coming, (m) => (box ? entering(m, box, groups) : drop), 'Moved');
     toast('Moved', true);
     setPicked(new Set());
   };
