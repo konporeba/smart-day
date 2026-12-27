@@ -10,15 +10,18 @@ import type { Task } from '@/lib/types';
 import { toast } from '@/ui';
 import { whenText } from './task-bits';
 
-/** "🛒 Buy milk, in Home, #errand" */
-function outcome({ tasks }: Put, { look, prefs }: Data, wanted: Open[]): string {
+/** "🛒 Buy milk, in Home, #errand", or "🛒 Buy milk, left in Inbox, no tag fits" */
+function outcome({ tasks, placed }: Put, { look, prefs }: Data, wanted: Open[]): string {
   if (tasks.length > 1) return `${tasks.length} tasks ${prefs.autoWord ? 'polished' : 'sorted'}`;
   const t = tasks[0]!;
-  const list = wanted.find((w) => w.id === t.id)?.list && look.lists.get(t.list_id ?? '');
+  const open = prefs.autoFile ? wanted.find((w) => w.id === t.id) : undefined;
+  const list = open?.list && displayName(look.lists.get(t.list_id ?? '')?.name ?? 'Inbox');
   const tags = t.tag_ids.flatMap((id) => look.tags.get(id) ?? []).map((x) => `#${displayName(x.name)}`);
-  const place = [list && `${prefs.autoWord ? 'in' : 'In'} ${displayName(list.name)}`, ...tags];
+  const where = list && `${placed.includes(t.id) ? 'in' : 'left in'} ${list}`;
+  const place = [where, ...tags, open?.tags && !tags.length && look.tags.size > 0 && 'no tag fits'];
   const title = t.title.length > 40 ? `${t.title.slice(0, 38).trimEnd()}…` : t.title;
-  return [prefs.autoWord && title, ...place].filter(Boolean).join(', ');
+  const said = [prefs.autoWord && title, ...place].filter(Boolean).join(', ');
+  return said && said[0]!.toUpperCase() + said.slice(1);
 }
 /** Has new tasks polished and put away. They are saved already; this follows a moment later, and can be taken back. */
 export async function finishNew(open: (Open | null)[], data: Data) {

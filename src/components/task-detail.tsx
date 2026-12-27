@@ -451,8 +451,10 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
         }}
       >
         <button className={card ? 'in-list' : 'chip'} title="List" onClick={show('list')}>
-          <ListIcon list={list} size={card ? 17 : 14} />
-          <span className="name">{list ? displayName(list.name) : 'Inbox'}</span>
+          {draft?.auto ? <Sparkles size={card ? 17 : 14} /> : <ListIcon list={list} size={card ? 17 : 14} />}
+          <span className="name">
+            {draft?.auto ? 'Claude picks the list' : list ? displayName(list.name) : 'Inbox'}
+          </span>
         </button>
         {!card && (
           <button className="chip" onClick={show('add')}>

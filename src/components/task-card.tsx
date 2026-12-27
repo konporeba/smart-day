@@ -17,6 +17,8 @@ export type Draft = {
   text: string;
   setText: (v: string) => void;
   set: (patch: Partial<Task>) => void;
+  /** Its list is still for Claude to choose. */
+  auto: boolean;
   /** Adds it, once it holds something. */
   keep: () => boolean;
 };
@@ -93,17 +95,19 @@ export function useDraftTask(): {
   /** Tags that its words ask for stay words until it is added. */
   const task = useMemo(() => {
     if (!now) return null;
-    const { title, fields } = readNew(now, { lists, prefs, today });
-    return build('tasks', { ...fields, id: now.id, title });
+    const { title, fields, listed } = readNew(now, { lists, prefs, today });
+    const made = build('tasks', { ...fields, id: now.id, title });
+    return { made, auto: prefs.autoFile && !listed && !now.kept && made.kind !== 'note' };
   }, [now, lists, prefs, today]);
   const seen = useRef('');
   if (now && data.taskById.has(now.id)) seen.current = now.id;
   return {
-    drawn: now && seen.current !== now.id ? task : null,
+    drawn: now && task && seen.current !== now.id ? task.made : null,
     draft:
       now && task && !now.left
         ? {
-            task,
+            task: task.made,
+            auto: task.auto,
             text: now.text,
             setText: (text) => put({ ...live.current!, text }),
             set: (patch) => {
