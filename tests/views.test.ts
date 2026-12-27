@@ -9,6 +9,7 @@ import { batches } from '@/lib/sync';
 import {
   daysAway,
   DEFAULT_QUADRANTS,
+  entering,
   fit,
   groupTasks,
   horizons,
@@ -178,6 +179,31 @@ describe('views', () => {
     );
     expect(matchesRule(t, { keyword: 'lodz' }, today, undefined, now)).toBe(true);
     expect(matchesRule(t, { tags: ['parent'] }, today, () => ['child'], now)).toBe(false);
+  });
+  it('swaps only the tag of the group a dragged task leaves', () => {
+    const tags = new Map(['a', 'b', 'c'].map((id) => [id, build('tags', { id, name: id })]));
+    const tagged = (...tag_ids: string[]) => build('tasks', { tag_ids });
+    const [both, other, three, plain] = [tagged('a', 'c'), tagged('b'), tagged('c', 'b'), tagged()];
+    const pinned = build('tasks', { tag_ids: ['a'], pinned: true });
+    const groups = groupTasks([both, other, three, plain, pinned], 'tag', { ...look, tags });
+    const to = (title: string) => groups.find((g) => g.title === title);
+    const after = (t: Task, title: string) => entering(t, to(title), groups).tag_ids;
+    expect(after(both, 'b')).toEqual(['b', 'c']);
+    expect(after(three, 'b')).toEqual(['b']);
+    expect(after(plain, 'b')).toEqual(['b']);
+    expect(after(both, 'No tags')).toEqual([]);
+    // It does not leave a tag's group, so it keeps that tag.
+    expect(after(pinned, 'b')).toEqual(['b', 'a']);
+    // Only the order changes within its own group.
+    expect(entering(both, to('a'), groups)).toEqual({});
+    expect(entering(both, to('Pinned'), groups)).toEqual({});
+  });
+  it('keeps the section of a task that is dragged within its own list', () => {
+    const lists = new Map(['x', 'y'].map((id) => [id, build('lists', { id, name: id })]));
+    const [mine, theirs] = ['x', 'y'].map((list_id) => build('tasks', { list_id, section_id: 's' }));
+    const groups = groupTasks([mine!, theirs!], 'list', { ...look, lists });
+    expect(entering(mine!, groups[0], groups)).toEqual({});
+    expect(entering(mine!, groups[1], groups)).toEqual({ list_id: 'y', section_id: null });
   });
   it('sorts pinned tasks first', () => {
     expect(

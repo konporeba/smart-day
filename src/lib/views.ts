@@ -162,6 +162,17 @@ export function sortTasks(tasks: Task[], by: SortBy, look: Lookup): Task[] {
   return [...tasks].sort((a, b) => Number(b.pinned) - Number(a.pinned) || compare[by](a, b) || manual(a, b));
 }
 
+/**
+ * What a task takes on when it is dragged to a group: nothing within its own. Of its tags, only that of the group it
+ * leaves makes way for the new one. "No tags" is the one that takes all of them.
+ */
+export function entering(t: Task, to: Group | undefined, groups: Group[]): Partial<Task> {
+  const from = groups.find((g) => g.tasks.some((x) => x.id === t.id));
+  if (!to?.drop || to === from) return {};
+  const tag = to.drop.tag_ids?.[0];
+  if (!tag) return to.drop;
+  return { tag_ids: [tag, ...t.tag_ids.filter((x) => x !== tag && x !== from?.key)] };
+}
 export function groupTasks(
   tasks: Task[],
   by: GroupBy,
