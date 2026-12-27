@@ -866,22 +866,47 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   overflow-y: auto;
 }
 /* The hours of a day. A finger that rests there takes hold, and must not select the words. */
-.hours {
+.time-grid {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
 /* The lower end of a task, to make it longer. Of a short one the upper part is left to move it by. */
-.hours .end {
+.time-grid .end {
   position: absolute;
   inset: auto 0 0;
   height: min(7px, 40%);
   cursor: ns-resize;
 }
 @media (pointer: coarse) {
-  .hours .end {
+  .time-grid .end {
     height: min(14px, 40%);
   }
+}
+/* Around a task that was held and let go. Lies over it, so only its grips are for the finger. */
+.time-grid .marked {
+  position: absolute;
+  z-index: 4;
+  border-radius: var(--r-block);
+  box-shadow: 0 0 0 2px var(--brand);
+  pointer-events: none;
+}
+/* Larger than the dot. In opposite corners, so those of a short task do not meet. */
+.time-grid .grip {
+  position: absolute;
+  left: 0;
+  bottom: -20px;
+  width: min(44px, 50%);
+  height: 40px;
+  cursor: ns-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.time-grid .grip.up {
+  inset: -20px 0 auto auto;
+}
+.time-grid .grip::after {
+  top: 13px;
 }
 /* The time a finger drags to, beside it: the finger covers the task itself. */
 .held-at {
@@ -1995,10 +2020,10 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .plan .grip.up {
   inset: -6px 0 auto;
 }
-.plan .grip::after {
+.plan .grip::after,
+.time-grid .grip::after {
   content: '';
   position: absolute;
-  top: 0;
   left: 10px;
   width: 11px;
   height: 11px;
@@ -2006,8 +2031,12 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   border-radius: 50%;
   background: var(--card);
 }
+.plan .grip::after {
+  top: 0;
+}
 /* In opposite corners, clear of the time. */
-.plan .grip.up::after {
+.plan .grip.up::after,
+.time-grid .grip.up::after {
   left: auto;
   right: 10px;
 }
@@ -5422,7 +5451,7 @@ label.change {
   .card.low .detail {
     min-height: 0;
   }
-  .grip {
+  button.grip {
     flex: none;
     position: relative;
     height: 34px;
@@ -5430,13 +5459,13 @@ label.change {
     justify-items: center;
     padding-top: 9px;
   }
-  .grip svg {
+  button.grip svg {
     position: absolute;
     right: 17px;
     top: 12px;
     color: var(--soft);
   }
-  .grip::before {
+  button.grip::before {
     content: '';
     width: 40px;
     height: 4px;
