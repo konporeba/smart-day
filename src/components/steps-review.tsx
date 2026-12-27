@@ -53,10 +53,13 @@ type Open = {
 /** The next steps of a meeting, gone through and saved together. */
 export function StepsReview({
   source,
+  load,
   onClose,
   onSaved,
 }: {
   source: Source;
+  /** Gets the notes, when they are not in `source` yet. */
+  load?: (signal: AbortSignal) => Promise<string>;
   onClose: () => void;
   /** After everything is stored, as the last step to undo. */
   onSaved: () => void;
@@ -68,7 +71,8 @@ export function StepsReview({
   const [found, setFound] = useState<Found | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const help = useHelp(async (signal) => {
-    const got = await readSteps(source, live.current, signal);
+    const notes = load ? await load(signal) : source.notes;
+    const got = await readSteps({ ...source, notes }, live.current, signal);
     setFound(got);
     return got;
   });

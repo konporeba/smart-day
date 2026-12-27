@@ -24,6 +24,7 @@ import type { Task } from '@/lib/types';
 import type { Span } from '@/lib/when';
 import { at, Menu, type Point, toast } from '@/ui';
 import { letGo } from './finish';
+import { NoMeetings } from '@/lib/wispr';
 import { Markdown } from './markdown';
 
 export const troubleOf = (e: unknown): NoAnswer['trouble'] => {
@@ -51,7 +52,8 @@ export function useHelp<T>(ask: (signal: AbortSignal) => Promise<T>) {
       const got = await ask(own.signal);
       if (!own.signal.aborted) setState({ is: 'here', got });
     } catch (e) {
-      if (!own.signal.aborted) setState({ is: 'trouble', why: TROUBLES[troubleOf(e)] });
+      const why = e instanceof NoMeetings ? e.message : TROUBLES[troubleOf(e)];
+      if (!own.signal.aborted) setState({ is: 'trouble', why });
     }
   };
   return { state, begin, end };

@@ -182,7 +182,12 @@ const KEPT = 300;
 /** Remembers that a meeting was gone through; the oldest are forgotten in the end. */
 export function seen(was: Prefs['meetings'] | undefined, id: string, day: string): Prefs['meetings'] {
   const read = Object.entries(was?.read ?? {}).filter(([k]) => k !== id);
-  return { me: was?.me ?? '', read: Object.fromEntries([...read.slice(1 - KEPT), [id, day]]) };
+  return { me: '', ...was, read: Object.fromEntries([...read.slice(1 - KEPT), [id, day]]) };
+}
+
+/** Takes that back, along with the steps. */
+export function unseen(was: Prefs['meetings'], id: string): Prefs['meetings'] {
+  return { ...was, read: Object.fromEntries(Object.entries(was.read).filter(([k]) => k !== id)) };
 }
 
 /** Whom the notes only number: the owner says who that was. */

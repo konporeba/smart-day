@@ -3,6 +3,7 @@ import type { Ask as Assist, Filed, Improved, Noted, Place, Smaller, Tidied } fr
 import type { Block, Message, Reply } from '@/lib/chat';
 import { addDays, allDayIso, fromDay, today, weekday } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
+import type { Listing, Meeting, Wish } from '@/lib/notetaker';
 import type { Ask, Guessed, Heard } from '@/lib/planning';
 import type { Reading } from '@/lib/screenshot';
 import type { Priority, Task } from '@/lib/types';
@@ -612,4 +613,54 @@ function demoSteps(ask: Extract<Assist, { kind: 'steps' }>): Noted {
       .filter((s) => /insurance/.test(s.title) && /insurance is (signed|confirmed)/i.test(notes))
       .map((s) => ({ task: s.task, why: 'The insurance is confirmed' })),
   };
+}
+
+/** Made-up meetings, connected with one click. */
+let joined = false;
+export async function demoWispr(
+  wish: Wish,
+): Promise<Listing | (Meeting & { notes: string }) | { url: string }> {
+  await new Promise((done) => setTimeout(done, 700));
+  const at = (days: number, h: number) => {
+    const d = fromDay(addDays(today(), -days));
+    d.setHours(h);
+    return d.toISOString();
+  };
+  const { NoMeetings } = await import('@/lib/wispr');
+  const all: Meeting[] = [
+    ['Garden day', at(0, 9), false],
+    ['Catalogue and exhibition', at(1, 13), true],
+    ['Studio round', at(3, 10), true],
+    ['Yearly slides', at(12, 11), true],
+    ['Talk with the printer', at(20, 15), true],
+  ].map(([title, start, ready], i) => ({
+    ...{ id: `m${i}`, title: String(title), start: String(start), ready: !!ready },
+    link: `https://notes.wisprflow.ai/shared/demo-${i}`,
+  }));
+  if (wish.do === 'connect') {
+    joined = true;
+    return { url: '/meetings?wispr=yes&demo' };
+  }
+  if (wish.do === 'disconnect') joined = false;
+  if (wish.do === 'meetings') {
+    // Coming back loads the page anew.
+    joined ||= /wispr|demo/.test(location.search) || sessionStorage.getItem('demo') === '1';
+    if (!joined) throw new NoMeetings('not-connected');
+    return { meetings: all, me: 'Jo Miller' };
+  }
+  if (wish.do === 'notes')
+    return {
+      ...all.find((m) => m.id === wish.id)!,
+      notes: [
+        'The insurance is confirmed. Two print sizes are possible.',
+        '### Next steps',
+        '- (Speaker 1) Ask the printer for a quote for the catalogue.',
+        '- (Austin) Send the floor plan.',
+        '- (Austin) Measure the big wall for the posters.',
+        '- (Jo Miller) Check the texts of the catalogue.',
+        '- (Ela) Bring coffee for the next meeting.',
+        '- (Jo Miller) Bring back the ladder from the attic.',
+      ].join('\n'),
+    };
+  return { url: '' };
 }

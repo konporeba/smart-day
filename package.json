@@ -12,6 +12,7 @@
     "build:outlook": "esbuild server/outlook.ts --bundle --format=esm --platform=neutral --target=es2022 --alias:@anthropic-ai/sdk=npm:@anthropic-ai/sdk@1.25.0 --external:npm:* --charset=utf8 --outfile=supabase/functions/outlook/index.js",
     "build:ask": "esbuild server/ask.ts --bundle --format=esm --platform=neutral --target=es2022 --alias:@anthropic-ai/sdk=npm:@anthropic-ai/sdk@1.25.0 --external:npm:* --charset=utf8 --outfile=supabase/functions/ask/index.js",
     "build:plan": "esbuild server/plan.ts --bundle --format=esm --platform=neutral --target=es2022 --alias:@anthropic-ai/sdk=npm:@anthropic-ai/sdk@1.25.0 --external:npm:* --charset=utf8 --outfile=supabase/functions/plan/index.js",
+    "build:wispr": "esbuild server/wispr.ts --bundle --format=esm --platform=neutral --target=es2022 --external:npm:* --charset=utf8 --outfile=supabase/functions/wispr/index.js",
     "build:assist": "esbuild server/assist.ts --bundle --format=esm --platform=neutral --target=es2022 --alias:@anthropic-ai/sdk=npm:@anthropic-ai/sdk@1.25.0 --external:npm:* --charset=utf8 --outfile=supabase/functions/assist/index.js",
     "deploy": "npm run build && wrangler deploy"
   },

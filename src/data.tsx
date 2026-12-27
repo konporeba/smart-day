@@ -78,8 +78,11 @@ export type Prefs = {
   /** When to remind the owner to plan the next day. */
   evening: string | null;
   habitNudges: boolean;
-  /** The owner's name in the notes of meetings, and which meetings were gone through, with the day. */
-  meetings: { me: string; read: Record<string, string> };
+  /**
+   * The owner's name in the notes of meetings, and which meetings were gone through, with the day. `wispr` is there
+   * while Wispr Flow is connected: the first day of which meetings count as new.
+   */
+  meetings: { me: string; read: Record<string, string>; wispr?: string };
 };
 export const DEFAULT_PREFS: Prefs = {
   text: 'normal',
