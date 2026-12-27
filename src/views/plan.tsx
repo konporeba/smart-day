@@ -23,7 +23,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Select } from '@/components/fields';
+import { DayCount, Select } from '@/components/fields';
 import { PriorityFlag } from '@/components/item-icon';
 import { Meters } from '@/components/meters';
 import { OutlookModal, picturesIn } from '@/components/outlook';
@@ -65,6 +65,7 @@ const COUNTS: [string, string][] = [
   ['1', 'Tomorrow'],
   ['3', '3 days'],
   ['7', '7 days'],
+  ['custom', 'Custom'],
 ];
 const TAGS: Record<Kind, string> = {
   late: 'Overdue',
@@ -136,8 +137,9 @@ export function PlanPage() {
   const d = useData();
   const { prefs, look, putOffs, today } = d;
   const phone = useMedia('(max-width: 760px)');
-  // A phone always opens on tomorrow; a computer on what was looked at last.
-  const [count, setCount] = useState(() => (!phone && localStorage.getItem('sd-plan-days')) || '1');
+  // It always opens on tomorrow.
+  const [choice, setChoice] = useState('1');
+  const count = choice === 'custom' ? prefs.daysToPlan : Number(choice);
   const [{ answers, requests, left }, say] = useSaid(today);
   /** Back to the suggestions, also for what was left today. */
   const clear = () => say((s) => ({ answers: {}, left: keep(s.left, (_, day) => day < today) }));
@@ -177,7 +179,7 @@ export function PlanPage() {
     return makePlan({
       tasks: d.tasks,
       now,
-      days: planDays(Number(count), now, prefs.plan),
+      days: planDays(count, now, prefs.plan),
       rules: prefs.plan,
       areaOf: areaBy(prefs.plan, look.lists),
       putOffs,
@@ -315,16 +317,22 @@ export function PlanPage() {
     kicker: first === last ? weekdayText(first) : `${weekdayText(first)} – ${weekdayText(last)}`,
   };
   const span = (
-    <Seg
-      label="Days to plan"
-      fill={phone}
-      value={count}
-      options={COUNTS}
-      onChange={(v) => {
-        setCount(v);
-        if (!phone) localStorage.setItem('sd-plan-days', v);
-      }}
-    />
+    <>
+      <Seg
+        label="Days to plan"
+        fill={phone}
+        value={choice}
+        options={COUNTS.filter(([v]) => !phone || v !== 'custom' || v === choice)}
+        onChange={setChoice}
+      />
+      {choice === 'custom' && (
+        <DayCount
+          label="Number of days to plan"
+          value={prefs.daysToPlan}
+          onChange={(daysToPlan) => void d.setPrefs({ daysToPlan })}
+        />
+      )}
+    </>
   );
   const options = (
     <button

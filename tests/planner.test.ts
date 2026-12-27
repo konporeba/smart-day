@@ -100,6 +100,7 @@ describe('which days to plan', () => {
     expect(planDays(3, at(MON, 9), DEFAULT_RULES)).toEqual([MON, TUE, WED]);
     expect(planDays(3, at(MON, 17), DEFAULT_RULES)).toEqual([TUE, WED, THU]);
     expect(planDays(1, at(MON, 9), DEFAULT_RULES)).toEqual([TUE]);
+    expect(planDays(2, at(MON, 9), DEFAULT_RULES)).toEqual([MON, TUE]);
   });
 });
 describe('what a list holds', () => {

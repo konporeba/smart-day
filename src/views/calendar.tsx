@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Repeat, SlidersHorizontal } from 'lucide-react';
 import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Select } from '@/components/fields';
+import { DayCount, Select } from '@/components/fields';
 import { HabitIcon, PriorityFlag } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
 import { TaskCard, useDraftTask } from '@/components/task-card';
@@ -33,6 +33,7 @@ const VIEWS: [string, string][] = [
   ['day', 'Day'],
   ['three', '3 days'],
   ['week', 'Week'],
+  ['custom', 'Custom'],
   ['month', 'Month'],
   ['agenda', 'Agenda'],
   ['year', 'Year'],
@@ -75,13 +76,15 @@ export function CalendarPage() {
       ? [day, 1]
       : view === 'three'
         ? [day, 3]
-        : view === 'week'
-          ? [startOfWeek(day, prefs.weekStart), 7]
-          : view === 'agenda'
-            ? [day, 30]
-            : view === 'year'
-              ? [`${day.slice(0, 4)}-01-01`, 366]
-              : [startOfWeek(month, prefs.weekStart), 42];
+        : view === 'custom'
+          ? [day, prefs.calendar.days]
+          : view === 'week'
+            ? [startOfWeek(day, prefs.weekStart), 7]
+            : view === 'agenda'
+              ? [day, 30]
+              : view === 'year'
+                ? [`${day.slice(0, 4)}-01-01`, 366]
+                : [startOfWeek(month, prefs.weekStart), 42];
   const to = addDays(from, count - 1);
   const step = (n: number) => {
     if (view === 'month') {
@@ -181,7 +184,20 @@ export function CalendarPage() {
           title={title}
           mark={title.split(' ')[0]}
         />
-        <Select label="View" value={view} options={VIEWS} onChange={setView} />
+        <Select
+          label="View"
+          value={view}
+          // Several days next to each other do not fit on a phone.
+          options={VIEWS.filter(([v]) => !phone || v !== 'custom' || v === view)}
+          onChange={setView}
+        />
+        {view === 'custom' && (
+          <DayCount
+            label="Days shown"
+            value={prefs.calendar.days}
+            onChange={(days) => void d.setPrefs({ calendar: { ...prefs.calendar, days } })}
+          />
+        )}
         <button className="icon-btn" aria-label="Earlier" onClick={() => step(-1)}>
           <ChevronLeft size={19} />
         </button>
@@ -195,7 +211,7 @@ export function CalendarPage() {
           <SlidersHorizontal size={18} />
         </button>
       </header>
-      {['day', 'three', 'week'].includes(view) ? (
+      {['day', 'three', 'week', 'custom'].includes(view) ? (
         <Grid days={days} blocks={blocks} bars={bars} extras={extras} {...act} />
       ) : view === 'month' ? (
         <Month days={days} month={month} blocks={blocks} bars={bars} {...act} />

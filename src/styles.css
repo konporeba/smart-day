@@ -564,6 +564,24 @@ mark {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.day-count {
+  flex: none;
+  gap: 6px;
+}
+/* A narrow window: the days to plan go on a row of their own. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .planner-head {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .planner-head::after {
+    content: '';
+    flex-basis: 100%;
+  }
+  .planner-head > :is(.seg, .day-count) {
+    order: 1;
+  }
+}
 /* The arrow at the end of a field that opens a list. */
 .field.select {
   display: inline-flex;
