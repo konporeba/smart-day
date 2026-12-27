@@ -23,7 +23,7 @@ import { Palette } from './components/palette';
 import { QuickAdd } from './components/quick-add';
 import { NewTaskPage, placeOf, useNewTaskPage } from './components/new-task-page';
 import { finishNew } from './components/new-task-help';
-import { ReminderCards } from './components/reminder-cards';
+import { Reminders } from './components/reminders';
 import { DataProvider, useData } from './data';
 import { toggleScheme, useAppearance } from './lib/appearance-store';
 import { openOf } from './lib/filing';
@@ -67,7 +67,7 @@ export function App() {
               </Route>
             </Routes>
             <FocusEngine />
-            <ReminderCards />
+            <Reminders />
             <Toaster />
             <Asker />
           </DataProvider>

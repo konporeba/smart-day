@@ -350,14 +350,14 @@ function Tasks() {
   );
 }
 const PUSH: Record<PushState, string> = {
-  on: 'This device gets reminders even when SmartDay is closed.',
-  off: 'Turn this on to get reminders when SmartDay is closed.',
+  on: 'This device gets your reminders, also when SmartDay is closed.',
+  off: 'Turn this on to get reminders on this device. Without it, none appear here.',
   denied:
     'Notifications for SmartDay are blocked in this browser. Allow them in the browser or phone settings, then come back.',
   install:
     'On an iPhone or iPad, first add SmartDay to the Home Screen: tap Share, then “Add to Home Screen”. Open it from there and turn reminders on here.',
   unsupported:
-    'This browser cannot show reminders when SmartDay is closed. They still appear while it is open.',
+    'This browser cannot show notifications, so no reminders appear here. Turn them on on another device.',
 };
 function Reminders() {
   const { prefs, setPrefs } = useData();
