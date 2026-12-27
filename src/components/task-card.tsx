@@ -1,13 +1,13 @@
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Data, useData } from '@/data';
-import { build, newId } from '@/lib/db';
-import { openOf } from '@/lib/filing';
+import { build, db, newId } from '@/lib/db';
+import { openOf, SETTLE } from '@/lib/filing';
 import { addNew, dropAside, type NewTask, readNew, setAside } from '@/lib/new-task';
 import { commit, update } from '@/lib/store';
 import type { Task } from '@/lib/types';
 import { type Point, toast, useEscape, usePlaced } from '@/ui';
-import { putAway } from './new-task-help';
+import { finishNew } from './new-task-help';
 import { TaskDetail } from './task-detail';
 
 /** A new task that is still being written. */
@@ -29,10 +29,13 @@ export function useDraftTask(): {
   drawn: Task | null;
   begin: (preset: Partial<Task>) => void;
   end: () => void;
+  /** Lets go of it without adding it. */
+  drop: () => void;
 } {
   const data = useData();
   const [now, setNow] = useState<Now | null>(null);
   const live = useRef<Now | null>(null);
+  const added = useRef<Added | null>(null);
   const ground = useRef<Data>(data);
   ground.current = data;
   const put = (x: Now | null) => {
@@ -51,28 +54,39 @@ export function useDraftTask(): {
     const made = written(n);
     if (!made) return false;
     put({ ...n, kept: true });
-    const now = ground.current;
-    void commit('Added', made.changes).then(() => putAway([openOf(made.row, made.listed, now.prefs)], now));
-    toast('Added', true);
+    added.current = { ...made, stored: commit('Added', made.changes) };
+    toast(ground.current.prefs.autoWord ? 'Added. Claude is polishing it…' : 'Added', true);
     return true;
+  };
+  /** Adds what is there. Claude gets it only now that it is left, so with all that was written. */
+  const leaveIt = () => {
+    const there = keep();
+    const made = added.current;
+    added.current = null;
+    if (made) void finish(made, ground.current);
+    return there;
   };
   const aside = () => {
     const n = live.current;
     const made = n && !n.kept && written(n);
     if (made) setAside(data.userId, made.changes);
   };
-  const leave = useRef({ keep, aside });
-  leave.current = { keep, aside };
+  const leave = useRef({ leaveIt, aside });
+  leave.current = { leaveIt, aside };
   useEffect(() => {
     const hide = () => leave.current.aside();
+    // A phone may end an app that is not in view, and says nothing then.
+    const turn = () => (document.hidden ? hide() : dropAside());
     // Back from the browser's memory, with the card still open.
     const show = (e: PageTransitionEvent) => e.persisted && dropAside();
     addEventListener('pagehide', hide);
     addEventListener('pageshow', show);
+    document.addEventListener('visibilitychange', turn);
     return () => {
       removeEventListener('pagehide', hide);
       removeEventListener('pageshow', show);
-      leave.current.keep();
+      document.removeEventListener('visibilitychange', turn);
+      leave.current.leaveIt();
     };
   }, []);
   const { lists, prefs, today } = data;
@@ -101,8 +115,19 @@ export function useDraftTask(): {
           }
         : null,
     begin: (preset) => put({ id: newId(), text: '', preset, own: {}, kept: false, left: false }),
-    end: () => put(keep() ? { ...live.current!, left: true } : null),
+    end: () => put(leaveIt() ? { ...live.current!, left: true } : null),
+    drop: () => put(null),
   };
+}
+type Added = { row: Task; listed: boolean; stored: Promise<void> };
+/** What was chosen by hand after it was added, such as with a comment, is no longer for Claude to choose. */
+async function finish({ row, listed, stored }: Added, data: Data) {
+  await stored;
+  await new Promise((done) => setTimeout(done, SETTLE));
+  const [open, now] = [openOf(row, listed, data.prefs), await db.rows('tasks').get(row.id)];
+  if (!open || !now) return;
+  const list = open.list && now.list_id === row.list_id;
+  await finishNew([{ ...open, list, tags: open.tags && now.tag_ids.join() === row.tag_ids.join() }], data);
 }
 /** A task beside its place on the page. A click on another task turns to it, any other click closes the card. */
 export function TaskCard({

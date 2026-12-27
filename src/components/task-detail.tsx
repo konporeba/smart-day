@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronsRight,
   CircleCheck,
+  FileText,
   Flag,
   Hash,
   History,
@@ -29,7 +30,7 @@ import { useData } from '@/data';
 import { dateText, isOverdue } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { forgetTask } from '@/lib/ask';
-import { isVague, onVague, vagueOnes } from '@/lib/filing';
+import { holdNotes, isVague, onPolishing, onVague, polishing, vagueOnes } from '@/lib/filing';
 import { displayName } from '@/lib/list-icons';
 import { type Move, putOffLevel, putOffText } from '@/lib/postpone';
 import { commit, create, remove, update, write } from '@/lib/store';
@@ -44,6 +45,7 @@ import { ListIcon } from './item-icon';
 import { Markdown } from './markdown';
 import { Twins } from './new-task-help';
 import { ProgressLine } from './progress-line';
+import { fromTemplate, useTemplates } from './quick-add';
 import { saveDates, type Spot } from './reach';
 import { ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
 import type { Draft } from './task-card';
@@ -106,6 +108,8 @@ type Place = {
   card?: boolean;
   /** The task is new and not stored yet. */
   draft?: Draft | null;
+  /** Leaves a new task without adding it. Any other way out adds it. */
+  onCancel?: () => void;
 };
 export function TaskDetail({ id, draft, ...place }: Place & { id: string }) {
   const { onClose } = place;
@@ -124,10 +128,15 @@ export function TaskDetail({ id, draft, ...place }: Place & { id: string }) {
     );
   return <Editor key={id} task={task} draft={stored ? null : draft} {...place} />;
 }
-function Editor({ task: t, day, draft, card, onClose, onOpen }: Place & { task: Task }) {
+function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place & { task: Task }) {
   const { today, now, look, listOf, putOffs, prefs } = useData();
   const [open, setOpen] = useState<Open>(null);
   const fresh = (useLocation().state as { fresh?: string } | null)?.fresh === t.id;
+  useEffect(() => (fresh ? holdNotes(t.id) : undefined), [fresh, t.id]);
+  const polished = useSyncExternalStore(onPolishing, polishing).has(t.id);
+  const templates = useTemplates();
+  /** A new task with a page of its own, on a phone. */
+  const page = !!draft && !card;
   /** The part just chosen under Add: shown while still empty, with the caret in it. */
   const [adding, setAdding] = useState<Part | null>(null);
   const formats = useRef<((p: Point) => void) | null>(null);
@@ -187,7 +196,11 @@ function Editor({ task: t, day, draft, card, onClose, onOpen }: Place & { task: 
   return (
     <aside className="detail" aria-label="Task">
       <div className="head" style={{ borderBottom: '1px solid var(--line)' }}>
-        {draft ? (
+        {page ? (
+          <button className="icon-btn" aria-label="Cancel" onClick={onCancel}>
+            <X size={20} />
+          </button>
+        ) : draft ? (
           <span className="tick" style={{ ['--c' as string]: pColor(t.priority) }} />
         ) : (
           <Tick task={then} onDone={later ? onClose : undefined} />
@@ -216,7 +229,12 @@ function Editor({ task: t, day, draft, card, onClose, onOpen }: Place & { task: 
         <button className="icon-btn" aria-label="Priority" onClick={show('priority')}>
           <Flag size={18} style={{ color: pColor(t.priority) }} fill={t.priority ? 'currentColor' : 'none'} />
         </button>
-        {!card && (
+        {page && (
+          <button className="btn main small" onClick={() => stored(onClose)}>
+            Add
+          </button>
+        )}
+        {!card && !draft && (
           <>
             <button className="icon-btn" aria-label="More" onClick={show('more')}>
               <MoreHorizontal size={18} />
@@ -270,7 +288,7 @@ function Editor({ task: t, day, draft, card, onClose, onOpen }: Place & { task: 
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
               e.preventDefault();
-              if (draft) onClose();
+              if (draft && card) onClose();
               else e.currentTarget.blur();
             }}
           />
@@ -296,8 +314,14 @@ function Editor({ task: t, day, draft, card, onClose, onOpen }: Place & { task: 
             }}
           />
         )}
+        {polished && (
+          <p className="busy small" role="status">
+            <i />
+            Claude is polishing it…
+          </p>
+        )}
         {alive && help.state && <Improvement task={t} help={help} />}
-        {alive && unclear && !help.state && (
+        {alive && unclear && !help.state && !polished && (
           <p className="vague small">
             Will you know what this means in a week?
             <button className="link" onClick={() => void help.begin()}>
@@ -385,7 +409,7 @@ function Editor({ task: t, day, draft, card, onClose, onOpen }: Place & { task: 
           {alive && (
             <button
               className={`chip${card ? ' add' : ''}`}
-              title="Suggests a clearer title, a description and a checklist"
+              title="Suggests a clearer title, a description, key words and a checklist"
               disabled={!!help.state}
               onClick={() => void help.begin()}
             >
@@ -475,24 +499,26 @@ function Editor({ task: t, day, draft, card, onClose, onOpen }: Place & { task: 
             </button>
           </>
         ) : (
-          <>
-            <button
-              className="icon-btn"
-              aria-label="Task options"
-              title="Task options"
-              onClick={show('options')}
-            >
-              <SlidersHorizontal size={17} />
-            </button>
-            <button
-              className={`icon-btn${showLog ? ' on' : ''}`}
-              aria-label="Activity"
-              title="Activity"
-              onClick={() => setShowLog(!showLog)}
-            >
-              <History size={17} />
-            </button>
-          </>
+          !draft && (
+            <>
+              <button
+                className="icon-btn"
+                aria-label="Task options"
+                title="Task options"
+                onClick={show('options')}
+              >
+                <SlidersHorizontal size={17} />
+              </button>
+              <button
+                className={`icon-btn${showLog ? ' on' : ''}`}
+                aria-label="Activity"
+                title="Activity"
+                onClick={() => setShowLog(!showLog)}
+              >
+                <History size={17} />
+              </button>
+            </>
+          )
         )}
       </div>
       {open?.kind === 'date' && (
@@ -575,6 +601,20 @@ function Editor({ task: t, day, draft, card, onClose, onOpen }: Place & { task: 
               icon: <MessageSquare size={16} />,
               onPick: () => stored(() => setAdding('comment')),
             },
+            ...(page && templates.length > 0
+              ? [
+                  'line' as const,
+                  ...templates.map((x) => ({
+                    label: x.title,
+                    icon: <FileText size={16} />,
+                    onPick: () => {
+                      const { title, tag_ids = [], ...rest } = fromTemplate(x);
+                      draft.setText(title!);
+                      draft.set({ ...rest, tag_ids: [...new Set([...t.tag_ids, ...tag_ids])] });
+                    },
+                  })),
+                ]
+              : []),
           ]}
         />
       )}

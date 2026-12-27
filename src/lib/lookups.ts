@@ -19,6 +19,7 @@ import {
 import { db, newId } from './db';
 import { sessionMinutes } from './focus';
 import { habitStats } from './habits';
+import { ownNotes } from './keywords';
 import { displayName } from './list-icons';
 import { effects, groundOf, offerName, PRIORITY, readOffers, type Suggestion } from './offers';
 import { overlap, percent, type Hours, type Load } from './planner';
@@ -96,7 +97,7 @@ export function describe(t: Task, data: Data, nameFor: (id: string) => string) {
       : undefined,
     part_of: t.parent_id ? nameFor(t.parent_id) : undefined,
     checklist: t.items.length ? `${t.items.filter((i) => i.done).length} of ${t.items.length}` : undefined,
-    has_notes: !!t.content || undefined,
+    has_notes: !!ownNotes(t.content) || undefined,
   };
 }
 

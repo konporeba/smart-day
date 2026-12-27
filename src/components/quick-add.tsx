@@ -8,13 +8,27 @@ import { displayName } from '@/lib/list-icons';
 import { openOf } from '@/lib/filing';
 import { addNew, readNew } from '@/lib/new-task';
 import { commit } from '@/lib/store';
-import type { Priority, Task } from '@/lib/types';
+import type { Priority, Task, Template } from '@/lib/types';
 import { ask, at, Menu, type Point, toast } from '@/ui';
 import { DatePicker, type When } from './date-picker';
 import { ListIcon } from './item-icon';
-import { putAway, Twins } from './new-task-help';
+import { finishNew, Twins } from './new-task-help';
 import { ListPicker, pColor, whenText } from './task-bits';
 
+export const useTemplates = () =>
+  useLiveQuery(
+    () =>
+      db
+        .rows('templates')
+        .filter((t) => !t.deleted_at)
+        .sortBy('sort_order'),
+    [],
+  ) ?? [];
+/** What a new task gets from a template. */
+export const fromTemplate = (t: Template): Partial<Task> => ({
+  ...{ title: t.title, content: t.content, kind: t.kind, tag_ids: t.tag_ids },
+  items: t.items.map((i) => ({ ...i, id: newId(), done: false })),
+});
 export function QuickAdd({
   preset = {},
   autoFocus,
@@ -39,15 +53,7 @@ export function QuickAdd({
     null,
   );
   const input = useRef<HTMLInputElement>(null);
-  const templates =
-    useLiveQuery(
-      () =>
-        db
-          .rows('templates')
-          .filter((t) => !t.deleted_at)
-          .sortBy('sort_order'),
-      [],
-    ) ?? [];
+  const templates = useTemplates();
   useEffect(() => {
     if (autoFocus) input.current?.focus();
   }, [autoFocus]);
@@ -72,7 +78,7 @@ export function QuickAdd({
     setList(undefined);
     input.current?.focus();
     onAdded?.(row);
-    void putAway([openOf(row, listed, data.prefs)], data);
+    void finishNew([openOf(row, listed, data.prefs)], data);
   };
   const paste = async (lines: string[]) => {
     const rows = lines.map((title, i) =>
@@ -83,7 +89,7 @@ export function QuickAdd({
       rows.map((r) => ({ table: 'tasks', id: r.id, patch: r })),
     );
     toast(`${rows.length} tasks added`, true);
-    void putAway(
+    void finishNew(
       rows.map((r) => openOf(r, listed, data.prefs)),
       data,
     );
@@ -214,14 +220,7 @@ export function QuickAdd({
           items={templates.map((t) => ({
             label: t.title,
             icon: <FileText size={16} />,
-            onPick: () =>
-              void save({
-                title: t.title,
-                content: t.content,
-                kind: t.kind,
-                tag_ids: t.tag_ids,
-                items: t.items.map((i) => ({ ...i, id: newId(), done: false })),
-              }),
+            onPick: () => void save(fromTemplate(t)),
           }))}
         />
       )}

@@ -6,6 +6,7 @@ import { assist, shelvesOf } from './assistant';
 import { addDays, dayKey } from './dates';
 import { db } from './db';
 import { pastOf } from './filing';
+import { ownNotes } from './keywords';
 import { describe, named } from './lookups';
 import { type Change, commit } from './store';
 import { closing, movingToList } from './tasks';
@@ -77,7 +78,7 @@ export async function tidy(
           const { when, postponed } = describe(t, data, () => '');
           const like = first(t)?.title;
           return {
-            ...{ task: `t${i + 1}`, title: t.title, notes: t.content.slice(0, 300) || undefined },
+            ...{ task: `t${i + 1}`, title: t.title, notes: ownNotes(t.content).slice(0, 300) || undefined },
             ...{ list: shelves.listName(t.list_id), tags: shelves.tagNames(t.tag_ids) },
             ...{ added: named(dayKey(new Date(t.created_at))), when, postponed, like },
           };

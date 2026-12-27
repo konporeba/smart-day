@@ -21,13 +21,17 @@ import { AuthGate } from './auth';
 import { FocusEngine } from './components/focus-run';
 import { Palette } from './components/palette';
 import { QuickAdd } from './components/quick-add';
+import { NewTaskPage, placeOf, useNewTaskPage } from './components/new-task-page';
+import { finishNew } from './components/new-task-help';
 import { ReminderCards } from './components/reminder-cards';
 import { DataProvider, useData } from './data';
 import { toggleScheme, useAppearance } from './lib/appearance-store';
+import { openOf } from './lib/filing';
 import { takeAside } from './lib/new-task';
 import { commit, redo, undo } from './lib/store';
 import { getSyncState, onSyncState, sync } from './lib/sync';
 import { Asker, isTyping, layersOpen, Modal, toast, Toaster } from './ui';
+import type { Task } from './lib/types';
 import type { Arrival } from './views/ask';
 import { TasksPage } from './views/tasks';
 
@@ -76,16 +80,28 @@ const HOLDS_TASKS = /^\/(tasks|calendar|matrix)/;
 /** The matrix only sorts what is there. */
 const ADDS_TASKS = /^\/(tasks|calendar)/;
 function Shell() {
-  const { prefs, userId } = useData();
+  const data = useData();
+  const { prefs, userId } = data;
   useEffect(() => {
     const left = takeAside(userId);
-    if (left.length) void commit('Added', left).then(() => toast('Added', true));
+    if (!left.length) return;
+    const rows = left.flatMap((c) => (c.table === 'tasks' ? [c.patch as Task] : []));
+    void commit('Added', left).then(() => {
+      toast('Added', true);
+      const listed = (t: Task) => t.list_id !== prefs.defaultList;
+      return finishNew(
+        rows.map((t) => openOf(t, listed(t), prefs)),
+        data,
+      );
+    });
   }, [userId]);
   const go = useNavigate();
   const place = useLocation();
   const path = place.pathname;
   const [find, setFind] = useState(false);
   const [add, setAdd] = useState(false);
+  const toPage = useNewTaskPage();
+  const addOne = () => (toPage ? toPage() : setAdd(true));
   const s = useSyncExternalStore(onSyncState, getSyncState);
   const { scheme } = useAppearance();
   const f = prefs.features;
@@ -251,7 +267,7 @@ function Shell() {
         </button>
       </nav>
       {ADDS_TASKS.test(path) && (
-        <button className="fab" aria-label="New task" onClick={() => setAdd(true)}>
+        <button className="fab" aria-label="New task" onClick={addOne}>
           <Plus size={26} />
         </button>
       )}
@@ -264,9 +280,10 @@ function Shell() {
             ['/settings', 'Settings', <Settings key="i" size={18} />, true],
           ]}
           status={status}
-          onAdd={() => setAdd(true)}
+          onAdd={addOne}
         />
       )}
+      <NewTaskPage />
       {add && (
         <Modal title="New task" onClose={() => setAdd(false)}>
           <QuickAdd
@@ -279,7 +296,7 @@ function Shell() {
             }}
             onOpen={(id) => {
               setAdd(false);
-              go(HOLDS_TASKS.test(path) ? { search: `?task=${id}` } : `/tasks/all?task=${id}`);
+              go(placeOf(path, id));
             }}
           />
         </Modal>

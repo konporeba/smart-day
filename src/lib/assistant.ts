@@ -1,9 +1,10 @@
 /** Has Claude help with a single task or with many. Whatever comes back is checked here before anyone sees it. */
 import type { Data } from '@/data';
 import { NoAnswer, reasonOf } from './ask';
-import type { Ask, Improved, Place, Smaller, Told } from './assist';
+import type { Ask, Improved, Place, Smaller, Told, Worded } from './assist';
 import { STEPS } from './assist';
 import { db, demo, newId } from './db';
+import { cleanWords, joinNotes, keepsFacts, ownNotes, splitNotes } from './keywords';
 import { displayName } from './list-icons';
 import { describe, named } from './lookups';
 import { dayKey } from './dates';
@@ -47,7 +48,7 @@ export function shelvesOf({ lists, tags }: Pick<Data, 'lists' | 'tags'>) {
 export type Shelves = ReturnType<typeof shelvesOf>;
 
 /** In characters: a longer description is not rewritten. */
-const LONG = 6000;
+export const LONG = 6000;
 async function tell(t: Task, data: Data): Promise<Told> {
   const kids = (await db.rows('tasks').where('parent_id').equals(t.id).toArray()).filter(
     (k) => !k.deleted_at,
@@ -55,7 +56,8 @@ async function tell(t: Task, data: Data): Promise<Told> {
   const { list, tags, when } = describe(t, data, () => '');
   return {
     ...{ title: t.title, list, tags, when },
-    notes: t.content.slice(0, LONG) || undefined,
+    notes: ownNotes(t.content).slice(0, LONG) || undefined,
+    keywords: splitNotes(t.content).words.join(', ') || undefined,
     checklist: t.items.length ? t.items.map((i) => part(i.title, i.done)) : undefined,
     subtasks: kids.length ? kids.map((k) => part(k.title, k.status !== 0)) : undefined,
   };
@@ -63,14 +65,29 @@ async function tell(t: Task, data: Data): Promise<Told> {
 const part = (title: string, done: boolean) => ({ title, ...(done && { done: true as const }) });
 const line = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : '');
 
+const links = (s: string): string[] => s.match(/https?:\/\/[^\s)>\]]+/g) ?? [];
 /** What would make a task clearer. A part that is good enough is not there. */
-export type Better = { title?: string; notes?: string; items: string[] };
-const links = (s: string) => s.match(/https?:\/\/[^\s)>\]]+/g) ?? [];
+export type Better = { title?: string; notes?: string; words?: string[]; items: string[] };
+/** The wording Claude has for a new task, as far as nothing gets lost by it. A description is only improved, never made up. */
+export function worded(t: Task, said: Worded): Pick<Partial<Task>, 'title' | 'content'> {
+  const { own, words } = splitNotes(t.content);
+  const title = line(said.title);
+  const notes = typeof said.notes === 'string' ? splitNotes(said.notes.trim()).own : '';
+  const better = own.trim() && notes && own.length <= LONG && keepsFacts(own, notes);
+  const found = cleanWords(said.keywords);
+  const content = joinNotes(better ? notes : own, found.length ? found : words);
+  return {
+    ...(title && title.length <= 200 && title !== t.title && keepsFacts(t.title, title) && { title }),
+    ...(content !== t.content && { content }),
+  };
+}
 export async function improve(t: Task, data: Data, signal?: AbortSignal): Promise<Better> {
   const task = await tell(t, data);
   const said = await assist<Improved>({ kind: 'improve', task }, signal);
   const title = line(said?.title);
-  const notes = typeof said?.notes === 'string' ? said.notes.trim() : '';
+  const { own, words } = splitNotes(t.content);
+  const notes = typeof said?.notes === 'string' ? splitNotes(said.notes.trim()).own : '';
+  const found = cleanWords(said?.keywords);
   const have = new Set([...(task.checklist ?? []), ...(task.subtasks ?? [])].map((x) => fold(x.title)));
   const items: string[] = [];
   for (const x of Array.isArray(said?.checklist) ? said.checklist : []) {
@@ -82,10 +99,10 @@ export async function improve(t: Task, data: Data, signal?: AbortSignal): Promis
   return {
     ...(title && title.length <= 200 && title !== t.title.trim() && { title }),
     ...(notes &&
-      notes !== t.content.trim() &&
-      t.content.length <= LONG &&
-      // A new description that lost a link is worth less than the old one.
-      links(t.content).every((x) => notes.includes(x)) && { notes }),
+      notes !== own.trim() &&
+      own.length <= LONG &&
+      links(own).every((x) => notes.includes(x)) && { notes }),
+    ...(found.length > 0 && found.join() !== words.join() && { words: found }),
     items,
   };
 }
@@ -97,7 +114,9 @@ export function bettering(t: Task, b: Better): Partial<Task> {
   ];
   return {
     ...(b.title && { title: b.title }),
-    ...(b.notes && { content: b.notes }),
+    ...((b.notes || b.words) && {
+      content: joinNotes(b.notes ?? ownNotes(t.content), b.words ?? splitNotes(t.content).words),
+    }),
     ...(b.items.length && {
       items,
       progress: Math.round((100 * items.filter((i) => i.done).length) / items.length),

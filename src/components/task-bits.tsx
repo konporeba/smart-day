@@ -40,6 +40,7 @@ import {
   toLocal,
 } from '@/lib/dates';
 import { build, db } from '@/lib/db';
+import { ownNotes } from '@/lib/keywords';
 import { displayName } from '@/lib/list-icons';
 import { tagNamed } from '@/lib/new-task';
 import { putOffLevel, putOffNudge } from '@/lib/postpone';
@@ -219,13 +220,14 @@ export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boole
     const tag = look.tags.get(id);
     if (tag) bits.push(<TagChip key={id} tag={tag} />);
   }
-  if (prefs.showDetails && t.content)
+  const notes = prefs.showDetails && preview(ownNotes(t.content));
+  if (notes)
     bits.push(
       <span
         key="d"
         style={{ flexBasis: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}
       >
-        <AlignLeft size={12} style={{ verticalAlign: -1 }} /> {preview(t.content)}
+        <AlignLeft size={12} style={{ verticalAlign: -1 }} /> {notes}
       </span>,
     );
   return bits.length ? <div className="meta">{bits}</div> : null;

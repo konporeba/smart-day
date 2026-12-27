@@ -41,7 +41,7 @@ export function examplesOf(tasks: Task[], data: Pick<Data, 'look' | 'prefs' | 'n
     if (out.size >= EXAMPLES) break;
     const s = spanOf(t);
     const length = (s?.clock && lengthOf(s)) || t.estimate_minutes || 0;
-    const key = fold(t.title.trim());
+    const key = fold(displayName(t.title));
     if (!key || out.has(key) || t.kind === 'note' || t.deleted_at || length < 5 || length > 720) continue;
     if (areaOf(t) !== 'meeting') out.set(key, { title: t.title, list: listName(t, data), minutes: length });
   }

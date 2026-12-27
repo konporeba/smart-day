@@ -29,6 +29,7 @@ import { PutOffBit, TagChip, TaskMenu, Tick, whenText } from '@/components/task-
 import { useData } from '@/data';
 import { isOverdue } from '@/lib/dates';
 import { db } from '@/lib/db';
+import { ownNotes } from '@/lib/keywords';
 import { displayName } from '@/lib/list-icons';
 import type { Priority, Task, TaskRule } from '@/lib/types';
 import {
@@ -156,7 +157,7 @@ function Line({ t, kids, hasFile }: { t: Task } & Pick<RowProps, 'kids' | 'hasFi
         {hasFile && <Paperclip size={12} aria-label="Has files" />}
         {!!kids && <ListTree size={12} aria-label={`${kids} subtasks`} />}
         {t.items.length > 0 && <ListChecks size={12} aria-label="Has a checklist" />}
-        {t.content.trim() && <AlignLeft size={12} aria-label="Has notes" />}
+        {ownNotes(t.content).trim() && <AlignLeft size={12} aria-label="Has notes" />}
         {t.repeat_rule && <Repeat size={12} aria-label="Repeats" />}
         {t.reminders.length > 0 && <AlarmClock size={12} aria-label="Has a reminder" />}
         {t.progress > 0 && t.progress < 100 && (
