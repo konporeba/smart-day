@@ -17,6 +17,7 @@ import {
   Sun,
   Sunrise,
   Trash2,
+  UserRoundClock,
 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import { NavLink } from 'react-router-dom';
@@ -38,6 +39,7 @@ const ICONS: Record<SmartId, ReactNode> = {
   week: <CalendarDays size={18} />,
   all: <Layers size={18} />,
   inbox: <Inbox size={18} />,
+  waiting: <UserRoundClock size={18} />,
   summary: <NotebookText size={18} />,
   completed: <CheckCircle2 size={18} />,
   wontdo: <Ban size={18} />,
@@ -90,7 +92,7 @@ export function Sidebar({ shown }: { shown: boolean }) {
   const counts = useMemo(() => {
     const out: Record<string, number> = {};
     const todo = tasks.filter((t) => t.kind !== 'note');
-    for (const id of ['today', 'tomorrow', 'week', 'all', 'inbox'])
+    for (const id of ['today', 'tomorrow', 'week', 'all', 'inbox', 'waiting'])
       out[id] = todo.filter((t) => inScope(t, id, d)).length;
     for (const t of tasks) {
       if (t.list_id) out[t.list_id] = (out[t.list_id] ?? 0) + 1;
@@ -158,7 +160,7 @@ export function Sidebar({ shown }: { shown: boolean }) {
   const row = menu?.edit.row as (List & Tag) | undefined;
   return (
     <nav className={`side${shown ? ' shown' : ''}`} aria-label="Lists">
-      {(['today', 'tomorrow', 'week', 'all', 'inbox', 'summary'] as const).map(smart)}
+      {(['today', 'tomorrow', 'week', 'all', 'inbox', 'waiting', 'summary'] as const).map(smart)}
       {pinned.length > 0 && (
         <>
           <div className="title">

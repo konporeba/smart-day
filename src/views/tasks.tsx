@@ -27,12 +27,13 @@ import {
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { ListFilter, NameModal } from '@/components/fields';
+import { finish } from '@/components/finish';
 import { QuickAdd, presetDay } from '@/components/quick-add';
 import { ListIcon, TagIcon } from '@/components/item-icon';
 import { inScope } from '@/components/scope';
 import { Sidebar } from '@/components/sidebar';
 import { saveDates } from '@/components/reach';
-import { confirmDate, finish, Meta, TaskMenu, Tick } from '@/components/task-bits';
+import { confirmDate, Meta, TaskMenu, Tick } from '@/components/task-bits';
 import { purge, TaskDetail } from '@/components/task-detail';
 import { TidyUp } from '@/components/tidy-up';
 import { SMART, type SmartId, useData } from '@/data';
@@ -63,6 +64,7 @@ const GROUPS: [GroupBy, string][] = [
   ['priority', 'Priority'],
   ['list', 'List'],
   ['tag', 'Tag'],
+  ['person', 'Person'],
   ['none', 'Nothing'],
 ];
 const SORTS: [SortBy, string][] = [
@@ -125,7 +127,7 @@ function Row({ task: t, kids, ...p }: RowProps) {
         <Tick task={t} />
         <div className="grow">
           <div className="t">{t.title || 'Untitled'}</div>
-          <Meta task={t} hideList={p.hideList} kids={mine} />
+          <Meta task={t} hideList={p.hideList} act />
         </div>
         {mine.length > 0 && (
           <button
@@ -231,7 +233,8 @@ export function TasksPage() {
     document.title = `${title} · SmartDay`;
   }, [title]);
   const saved: Partial<ViewOptions> = row ?? prefs.views[scope] ?? {};
-  const group = (saved.group_by ?? (kind === 'list' || scope === 'inbox' ? 'section' : 'date')) as GroupBy;
+  const group = (saved.group_by ??
+    (kind === 'list' || scope === 'inbox' ? 'section' : scope === 'waiting' ? 'person' : 'date')) as GroupBy;
   const sort = (saved.sort_by ?? (kind === 'list' || scope === 'inbox' ? 'manual' : 'date')) as SortBy;
   const view: ViewMode = saved.view_mode ?? 'list';
   const setView = (p: Partial<ViewOptions>) => {
@@ -529,9 +532,12 @@ export function TasksPage() {
             <Closed scope={scope} onOpen={open} openId={openId} />
           ) : (
             <>
-              <div className="adder">
-                <QuickAdd key={scope} preset={preset} onAdded={(t) => open(t.id, true)} onOpen={open} />
-              </div>
+              {/* A task added here would wait for nobody yet, so it would not show. */}
+              {scope !== 'waiting' && (
+                <div className="adder">
+                  <QuickAdd key={scope} preset={preset} onAdded={(t) => open(t.id, true)} onOpen={open} />
+                </div>
+              )}
               {view === 'timeline' ? (
                 <Timeline tasks={list} onOpen={open} />
               ) : view === 'board' ? (
@@ -550,9 +556,17 @@ export function TasksPage() {
                   {!list.length && (
                     <Empty
                       icon={<Sunrise size={40} />}
-                      title={scope === 'today' ? 'Your day is clear' : 'Nothing here yet'}
+                      title={
+                        scope === 'today'
+                          ? 'Your day is clear'
+                          : scope === 'waiting'
+                            ? 'You wait for nobody'
+                            : 'Nothing here yet'
+                      }
                     >
-                      Type above to add something. Try "Call Anna tomorrow 15:00 !high".
+                      {scope === 'waiting'
+                        ? 'Open a task and choose "Waiting for" when someone else does it.'
+                        : 'Type above to add something. Try "Call Anna tomorrow 15:00 !high".'}
                     </Empty>
                   )}
                   {done.length > 0 && (

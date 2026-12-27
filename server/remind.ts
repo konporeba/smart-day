@@ -44,7 +44,7 @@ const plain = (rows: Iterable<Row>) =>
 async function watched(user: string): Promise<Watched> {
   const [prefs, tasks, habits, checkins, lists] = await Promise.all([
     sql`select data from public.preferences where user_id = ${user}`,
-    sql`select t.id, t.title, t.start_at, t.due_at, t.all_day, t.floating, t.reminders, t.status, t.kind, t.priority, t.repeat_rule, t.list_id from public.tasks t left join public.lists l on l.id = t.list_id
+    sql`select t.id, t.title, t.start_at, t.due_at, t.all_day, t.floating, t.reminders, t.status, t.kind, t.priority, t.repeat_rule, t.list_id, t.waiting_for from public.tasks t left join public.lists l on l.id = t.list_id
         where t.user_id = ${user} and t.status = 0 and t.deleted_at is null and t.start_at is not null and l.archived_at is null`,
     sql`select id, name, quote, reminders, repeat_rule, start_date::text from public.habits where user_id = ${user} and deleted_at is null and archived_at is null and cardinality(reminders) > 0`,
     sql`select habit_id, day::text, status from public.habit_checkins where user_id = ${user} and deleted_at is null and day > current_date - 10`,

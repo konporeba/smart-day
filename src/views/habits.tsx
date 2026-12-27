@@ -17,7 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { chime } from '@/components/task-bits';
+import { chime } from '@/components/finish';
 import { useData } from '@/data';
 import { addDays, dayLabel, fromDay } from '@/lib/dates';
 import { build, db, stableId } from '@/lib/db';

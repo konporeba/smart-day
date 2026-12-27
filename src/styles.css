@@ -1093,6 +1093,95 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 .line .put-off {
   font-size: 0.76rem;
 }
+/* Who has a task instead of the owner. */
+.wait {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 8px 1px 6px;
+  border-radius: 6px;
+  background: var(--q4-soft);
+  color: var(--q4);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+}
+.wait > svg,
+.wait button {
+  flex: none;
+}
+.wait button {
+  display: flex;
+}
+.wait .asked {
+  flex: none;
+  padding-left: 6px;
+  border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  font-weight: 500;
+}
+button.wait:hover {
+  background: color-mix(in srgb, var(--q4) 16%, var(--q4-soft));
+}
+.chip-row .wait {
+  padding: 3px 10px;
+}
+.task.done .wait {
+  background: none;
+  padding-inline: 0;
+  color: inherit;
+}
+.all-closed {
+  color: var(--brand);
+  font-weight: 600;
+}
+/* On an open follow-up: who has it, and the three things that can come of asking. */
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 6px;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--r);
+  background: var(--q4-soft);
+  color: var(--q4);
+}
+.waiting > svg {
+  flex: none;
+}
+.waiting > button.grow {
+  display: grid;
+  min-width: 9em;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.waiting b {
+  font-weight: 650;
+}
+.waiting > .row {
+  gap: 6px;
+}
+.detail h3 .steps {
+  font: inherit;
+  font-weight: 500;
+  margin-left: 8px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.all-done {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 6px 0 2px;
+  padding: 7px 8px 7px 12px;
+  border-radius: var(--r-btn);
+  background: var(--tint);
+  color: var(--brand);
+  font-weight: 600;
+}
 .put-offs .put-off {
   gap: 6px;
   text-align: left;

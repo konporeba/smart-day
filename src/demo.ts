@@ -70,7 +70,20 @@ export async function seedDemo() {
     tag_ids: [tags[1]!.id],
     progress: 25,
   });
+  /** A topic from several meetings, with steps that other people do. */
+  const topic = t('Autumn exhibition', work.id, null, 3, { tag_ids: [tags[1]!.id] });
+  const step = (title: string, who: string | null, day: string | null, more: Partial<Task> = {}) =>
+    t(title, work.id, day, 0, { parent_id: topic.id, ...(who && { waiting_for: who }), ...more });
   const tasks = [
+    topic,
+    step('Send the floor plan', 'Austin', now),
+    step('Confirm the insurance for the paintings', 'Marta', addDays(now, 2)),
+    step('Choose the opening date', null, addDays(now, 1)),
+    step('Ask three printers for a price', 'Austin', null, {
+      status: 2,
+      completed_at: at(addDays(now, -1), 12),
+    }),
+    t('Bring back the ladder', home.id, workday(3), 0, { waiting_for: 'Tomek' }),
     parent,
     t('Write the invitation', work.id, addDays(now, 1), 3, { parent_id: parent.id }),
     t('Book the room', work.id, now, 5, { parent_id: parent.id }),
@@ -139,14 +152,14 @@ export async function seedDemo() {
     ),
   ];
   /** Put off by one day on each of the last days before today. */
-  const postponed = (title: string, times: number) => {
+  const postponed = (title: string, times: number, ask?: string) => {
     const task = tasks.find((x) => x.title === title)!;
     const due = task.due_at!.slice(0, 10);
     return Array.from({ length: times }, (_, i) =>
       build('task_events', {
         task_id: task.id,
         action: 'date',
-        detail: { from: addDays(due, i - times), to: addDays(due, i + 1 - times) },
+        detail: { from: addDays(due, i - times), to: addDays(due, i + 1 - times), ...(ask && { ask }) },
         created_at: at(addDays(now, i - times), 18),
       }),
     );
@@ -202,6 +215,7 @@ export async function seedDemo() {
           ...postponed('Book the room', 3),
           ...postponed('Sketch the poster', 6),
           ...postponed('Pack for the mountains', 1),
+          ...postponed('Send the floor plan', 2, 'Austin'),
         ]),
       db.rows('habit_sections').add(evening),
       db.rows('habits').bulkAdd(habits),

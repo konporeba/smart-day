@@ -5,6 +5,7 @@ import { type Action, focusTitle } from './planner';
 import { advance, daysWithin, isSnooze, movedRule, nextDay, splitAt, without } from './recurrence';
 import { type Change, commit } from './store';
 import type { ChecklistItem, Task } from './types';
+import { asksBy, askedOf, askedText, isWaiting, personOf } from './waiting';
 import { datesOf, type Span } from './when';
 
 const T = (id: string, patch: Partial<Task>): Change => ({ table: 'tasks', id, patch });
@@ -111,11 +112,17 @@ const afresh = (t: Task): Task => ({
 });
 /** For the first hour a new task is still being planned, and a note is never put off. */
 const planning = (t: Task) => t.kind === 'note' || Date.now() - Date.parse(t.created_at) < 3_600_000;
-/** Notes a change of the day a task is due. How often it was postponed is read from these. */
+/**
+ * Notes a change of the day a task is due. How often it was postponed is read from these, or how often someone
+ * was asked while the task was theirs.
+ */
 function dateEvent(t: Task, patch: Partial<Task>, plan = planning(t)): Change[] {
   const from = lastDay(t);
   const to = lastDay({ ...t, ...patch });
-  return from === to ? [] : [event(t.id, 'date', { from, to, ...(plan && { plan: true }) })];
+  const ask = personOf({ ...t, ...patch });
+  return from === to
+    ? []
+    : [event(t.id, 'date', { from, to, ...(plan && { plan: true }), ...(ask && { ask }) })];
 }
 /** What changing a task takes. Every change of a date goes through here, so that none is missing from the activity. */
 export const changing = (t: Task, patch: Partial<Task>): Change[] => [T(t.id, patch), ...dateEvent(t, patch)];
@@ -156,9 +163,29 @@ export const postpone = (tasks: Task[], now = new Date()) => setDay(tasks, dayKe
 export async function putOffNote(before: Task): Promise<string | null> {
   const t = await db.rows('tasks').get(before.id);
   const [from, to] = [lastDay(before), t ? lastDay(t) : null];
-  if (!from || !to || to <= from) return null;
-  const { now } = putOffs(await db.rows('task_events').where('task_id').equals(before.id).toArray());
+  if (!t || !from || !to || to <= from) return null;
+  const events = await db.rows('task_events').where('task_id').equals(before.id).toArray();
+  if (isWaiting(t)) {
+    const n = askedOf(asksBy(events), t);
+    return n ? askedText(n, personOf(t)) : null;
+  }
+  const { now } = putOffs(events);
   return now.length ? putOffNudge(now) : null;
+}
+
+/** Someone was asked, and it is not done yet: other dates to check on. It counts as asked whatever they are. */
+export const askAgain = (t: Task, patch: Partial<Task>) => {
+  const detail = { from: lastDay(t), to: lastDay({ ...t, ...patch }), ask: personOf(t), asked: true };
+  return commit('Asked again', [T(t.id, patch), event(t.id, 'date', detail)]);
+};
+/** The open steps that closing these tasks would close along with them. A repeating task leaves its own open. */
+export async function stillOpen(tasks: Task[]): Promise<Task[]> {
+  const going = new Set(tasks.map((t) => t.id));
+  const out = new Map<string, Task>();
+  for (const t of tasks)
+    if (!t.repeat_rule)
+      for (const k of await descendants(t.id)) if (k.status === 0 && !going.has(k.id)) out.set(k.id, k);
+  return [...out.values()];
 }
 
 /** What moving tasks to a list takes, with everything under them; section and parent no longer apply. */

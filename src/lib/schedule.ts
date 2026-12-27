@@ -13,6 +13,7 @@ import {
   type PlanRules,
 } from './planner';
 import type { Task } from './types';
+import { isWaiting } from './waiting';
 import { beginAt, lengthOf, SNAP, type Span } from './when';
 
 export type Ground = {
@@ -36,8 +37,10 @@ const minuteOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
 
 export function daysNow(from: string, to: string, { tasks, rules, areaOf, usual, now }: Ground): Today[] {
   const there = spread(
-    // Meetings that take the whole day do not take up time.
-    tasks.filter((t) => t.kind !== 'note' && t.status === 0 && !(t.all_day && areaOf(t) === 'meeting')),
+    // Meetings that take the whole day do not take up time, and neither does what someone else does.
+    tasks.filter(
+      (t) => t.kind !== 'note' && t.status === 0 && !isWaiting(t) && !(t.all_day && areaOf(t) === 'meeting'),
+    ),
     from,
     to,
   );

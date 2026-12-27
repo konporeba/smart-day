@@ -39,6 +39,9 @@ describe('reminders', () => {
     expect(around({ tasks: [t] }, '2026-12-25T13:55:00Z')).toMatchObject([
       { title: 'Call', body: 'Today at 15:00', taskId: t.id },
     ]);
+    expect(around({ tasks: [{ ...t, waiting_for: 'Austin' }] }, '2026-12-25T13:55:00Z')).toMatchObject([
+      { body: 'Waiting for Austin. Today at 15:00' },
+    ]);
     expect(around({ tasks: [t] }, '2026-12-25T13:56:00Z')).toEqual([]);
     expect(around({ tasks: [t] }, '2026-12-25T13:54:00Z')).toEqual([]);
     expect(around({ tasks: [{ ...t, status: 2 }] }, '2026-12-25T13:55:00Z')).toEqual([]);
@@ -129,6 +132,7 @@ describe('reminders', () => {
       t('Day off', '2026-12-28', { list_id: 'm' }),
       t('Next week', '2027-01-04'),
       t('A note', '2026-12-28', { kind: 'note' }),
+      t('Someone else does it', '2026-12-27', { waiting_for: 'Austin' }),
     ];
     expect(at8(quiet)).toEqual([]);
     const busy = [

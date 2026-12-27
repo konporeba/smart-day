@@ -22,6 +22,7 @@ import {
   StickyNote,
   Trash2,
   Type,
+  UserRoundClock,
   X,
 } from 'lucide-react';
 import { lazy, type RefObject, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -38,9 +39,11 @@ import { supabase } from '@/lib/sync';
 import { comesOn, moveToList, onDay, setMany, withItems } from '@/lib/tasks';
 import type { Priority, Task } from '@/lib/types';
 import { PRIORITIES, sortTasks } from '@/lib/views';
+import { allClosed, isWaiting, personOf, stepsBy, stepsText } from '@/lib/waiting';
 import { at, Menu, type Point, toast } from '@/ui';
 import { Checklist } from './checklist';
 import { DatePicker } from './date-picker';
+import { finish } from './finish';
 import { ListIcon } from './item-icon';
 import { Markdown } from './markdown';
 import { Twins } from './new-task-help';
@@ -51,12 +54,13 @@ import { ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from
 import type { Draft } from './task-card';
 import { Improvement, Unstick, useImprove } from './task-help';
 import { TaskTalk } from './task-talk';
+import { handTo, PersonPicker, WaitingBanner, WaitingBit, waits } from './waiting';
 
 /** Loaded with the first opened task: the editor is a third of the app's code. */
 const Notes = lazy(() => import('./notes'));
 
 type Open = {
-  kind: 'date' | 'list' | 'tags' | 'more' | 'priority' | 'add' | 'options' | 'progress';
+  kind: 'date' | 'list' | 'tags' | 'who' | 'more' | 'priority' | 'add' | 'options' | 'progress';
   point: Point;
 } | null;
 /** A part of the task that shows only once it holds something. */
@@ -129,7 +133,8 @@ export function TaskDetail({ id, draft, ...place }: Place & { id: string }) {
   return <Editor key={id} task={task} draft={stored ? null : draft} {...place} />;
 }
 function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place & { task: Task }) {
-  const { today, now, look, listOf, putOffs, prefs } = useData();
+  const data = useData();
+  const { today, now, look, listOf, putOffs, prefs } = data;
   const [open, setOpen] = useState<Open>(null);
   const fresh = (useLocation().state as { fresh?: string } | null)?.fresh === t.id;
   useEffect(() => (fresh ? holdNotes(t.id) : undefined), [fresh, t.id]);
@@ -157,6 +162,7 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
         (await db.rows('tasks').where('parent_id').equals(t.id).toArray()).filter((k) => !k.deleted_at),
       [t.id],
     ) ?? [];
+  const steps = stepsBy(kids).get(t.id);
   const list = listOf(t);
   const later = !!day && comesOn(t, day);
   /** The task as it is on the day it was opened on. */
@@ -258,11 +264,15 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
             </button>
           </div>
         )}
-        {!draft && !later && moves && moves.length > 0 && <PutOffs moves={moves} />}
+        {alive && isWaiting(t) && (
+          <WaitingBanner task={then} onMoved={follow} onDone={later ? onClose : undefined} />
+        )}
+        {!draft && !later && moves && moves.length > 0 && !isWaiting(t) && <PutOffs moves={moves} />}
         {alive &&
           !later &&
           moves &&
           t.kind !== 'note' &&
+          !isWaiting(t) &&
           putOffLevel(moves.length) === 3 &&
           // A step that has its day is a start already.
           !kids.some((k) => k.status === 0 && k.start_at) && <Unstick task={t} onClose={onClose} />}
@@ -348,7 +358,10 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
         )}
         {(kids.length > 0 || adding === 'subtask') && (
           <section>
-            <h3>Subtasks</h3>
+            <h3>
+              Subtasks
+              {steps && <span className="muted small steps">{stepsText(steps)}</span>}
+            </h3>
             {sortTasks(kids, 'manual', look).map((k) => (
               <div
                 key={k.id}
@@ -360,9 +373,22 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
                 <span className="grow" style={{ textDecoration: k.status ? 'line-through' : undefined }}>
                   {k.title}
                 </span>
+                <WaitingBit task={k} act short />
                 <span className="small muted">{whenText(k, today)}</span>
               </div>
             ))}
+            {alive && allClosed(steps) && !t.repeat_rule && (
+              <div className="all-done" role="status">
+                <CircleCheck size={17} />
+                <span className="grow">Every step is closed</span>
+                <button
+                  className="btn small main"
+                  onClick={() => void finish([then], data).then((yes) => yes && later && onClose())}
+                >
+                  Close it
+                </button>
+              </div>
+            )}
             <LineInput
               placeholder="Add a subtask"
               onAdd={addKid}
@@ -371,7 +397,7 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
             />
           </section>
         )}
-        <div className="row wrap">
+        <div className="row wrap chip-row">
           {t.tag_ids
             .map((x) => look.tags.get(x))
             .filter((x) => !!x)
@@ -395,6 +421,29 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
               Tag
             </button>
           )}
+          {t.kind !== 'note' &&
+            !t.deleted_at &&
+            (draft && isWaiting(t) ? (
+              <span className="wait">
+                <UserRoundClock size={13} aria-hidden />
+                Waiting for {personOf(t)}
+                <button aria-label="Now mine" onClick={() => save({ waiting_for: null })}>
+                  <X size={12} />
+                </button>
+              </span>
+            ) : (
+              !isWaiting(t) &&
+              t.status === 0 && (
+                <button
+                  className={`chip${card ? ' add' : ''}`}
+                  title="Someone else does it, and you check that it gets done"
+                  onClick={show('who')}
+                >
+                  <UserRoundClock size={13} />
+                  Waiting for
+                </button>
+              )
+            ))}
           {alive && (
             <button
               className={`chip${card ? ' add' : ''}`}
@@ -537,6 +586,14 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
           value={t.tag_ids}
           onClose={close}
           onChange={(tag_ids) => save({ tag_ids }, 'Tags changed')}
+        />
+      )}
+      {open?.kind === 'who' && (
+        <PersonPicker
+          point={open.point}
+          value={isWaiting(t) ? personOf(t) : null}
+          onClose={close}
+          onPick={(who) => (draft ? draft.set(waits(t, who, data)) : void handTo([then], who, data))}
         />
       )}
       {open?.kind === 'more' && (
@@ -905,6 +962,7 @@ function Log({ task }: { task: Task }) {
           {typeof r.detail.day === 'string' &&
             ` ${dateText(r.detail.day, today)}${r.detail.on ? ' and all later ones' : ''}`}
           {r.action === 'date' && ` from ${r.detail.from ?? 'none'} to ${r.detail.to ?? 'none'}`}
+          {typeof r.detail.ask === 'string' && `, waiting for ${r.detail.ask}`}
         </p>
       ))}
       <p>{stamp(task.created_at)}: Created</p>

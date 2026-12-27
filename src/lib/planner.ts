@@ -19,6 +19,7 @@ import { type PutOff, RETHINK, times } from './postpone';
 import { advance, describeRule } from './recurrence';
 import type { List, Task } from './types';
 import { fold } from './views';
+import { isWaiting } from './waiting';
 import { beginAt, clockText, lengthOf, lengthText, SNAP, type Span, spanOf } from './when';
 
 /** What a list holds. Meetings are never moved; the others each have their own hours. */
@@ -373,7 +374,7 @@ export function makePlan(input: Input): Plan {
 }
 /** The plan by the rules, with what was asked for. */
 function propose({
-  tasks,
+  tasks: all,
   now,
   days,
   rules,
@@ -385,6 +386,8 @@ function propose({
   wishes = [],
   quiet,
 }: Input): Plan {
+  /** What someone else does takes none of the owner's time. */
+  const tasks = all.filter((t) => !isWaiting(t));
   const today = dayKey(now);
   const minute = now.getHours() * 60 + now.getMinutes();
   const [first, last] = [days[0]!, days.at(-1)!];

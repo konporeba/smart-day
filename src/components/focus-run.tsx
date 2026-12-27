@@ -8,7 +8,7 @@ import { play } from '@/lib/noise';
 import { showNotice } from '@/lib/notices';
 import { write } from '@/lib/store';
 import { toast } from '@/ui';
-import { chime } from './task-bits';
+import { chime } from './finish';
 
 export function useNow(ms: number, on = true) {
   const [now, setNow] = useState(Date.now());

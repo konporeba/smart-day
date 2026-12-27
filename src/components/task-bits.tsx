@@ -23,10 +23,11 @@ import {
   StickyNote,
   Trash2,
   Undo2,
+  UserRoundClock,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { type Data, useData } from '@/data';
+import { useData } from '@/data';
 import {
   addDays,
   dateText,
@@ -46,7 +47,6 @@ import { tagNamed } from '@/lib/new-task';
 import { putOffLevel, putOffNudge } from '@/lib/postpone';
 import { commit } from '@/lib/store';
 import {
-  close,
   comesOn,
   dayOf,
   duplicate,
@@ -59,14 +59,15 @@ import {
 } from '@/lib/tasks';
 import type { List, Priority, Tag, Task } from '@/lib/types';
 import { fold, PRIORITIES } from '@/lib/views';
+import { allClosed, isWaiting, personOf, samePerson, stepsText } from '@/lib/waiting';
 import { beside, Menu, type MenuItem, MenuItems, type Point, Popover, toast } from '@/ui';
 import { DatePicker, DayMore, quickDays } from './date-picker';
+import { finish, letGo } from './finish';
 import { ListIcon, TagIcon } from './item-icon';
 import { deleteTasks, saveDates, type Spot } from './reach';
+import { handTo, PersonPicker, WaitingBit } from './waiting';
 
 export const pColor = (p: Priority) => `var(--p${p})`;
-let audio: AudioContext | null = null;
-/** A short two-note chime made on the spot. */
 /** Notes as one plain line, without the marks that only make sense when formatted. */
 const preview = (text: string) =>
   text
@@ -78,31 +79,6 @@ const preview = (text: string) =>
     .replace(/[#*_>`\s]+/g, ' ')
     .trim()
     .slice(0, 140);
-export function chime(notes = [660, 880]) {
-  try {
-    audio ??= new AudioContext();
-    notes.forEach((f, i) => {
-      const o = audio!.createOscillator();
-      const g = audio!.createGain();
-      const t = audio!.currentTime + i * 0.09;
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.12, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-      o.connect(g).connect(audio!.destination);
-      o.start(t);
-      o.stop(t + 0.3);
-    });
-  } catch {
-    /* No sound is fine. */
-  }
-}
-export async function finish(tasks: Task[], data: Pick<Data, 'prefs'>) {
-  if (data.prefs.completionSound) chime();
-  await close(tasks);
-  toast(tasks.length > 1 ? `${tasks.length} tasks done` : 'Done', true);
-}
-
 export function Tick({ task, onDone }: { task: Task; onDone?: () => void }) {
   const data = useData();
   if (task.kind === 'note')
@@ -115,7 +91,7 @@ export function Tick({ task, onDone }: { task: Task; onDone?: () => void }) {
       aria-label={done ? `Reopen ${task.title}` : `Complete ${task.title}`}
       onClick={(e) => {
         e.stopPropagation();
-        void (done ? reopen(task) : finish([task], data).then(onDone));
+        void (done ? reopen(task) : finish([task], data).then((yes) => yes && onDone?.()));
       }}
     >
       {task.status === -1 ? <Ban size={13} /> : <Check size={14} strokeWidth={3} />}
@@ -189,11 +165,14 @@ function ParentBit({ id }: { id: string }) {
     </span>
   );
 }
-export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boolean; kids?: Task[] }) {
-  const { look, today, now, listOf, prefs, putOffs } = useData();
+/** `act`: in a row that is not a button itself, so that what is in it can be pressed. */
+export function Meta({ task: t, hideList, act }: { task: Task; hideList?: boolean; act?: boolean }) {
+  const { look, today, now, listOf, prefs, putOffs, steps: all } = useData();
+  const steps = all.get(t.id);
   const list = listOf(t);
   const bits: ReactNode[] = [];
   if (t.parent_id) bits.push(<ParentBit key="u" id={t.parent_id} />);
+  if (isWaiting(t)) bits.push(<WaitingBit key="f" task={t} act={act} />);
   if (t.start_at)
     bits.push(
       <span key="w" className={`row${isOverdue(t, new Date(now)) ? ' late' : ''}`} style={{ gap: 4 }}>
@@ -211,11 +190,15 @@ export function Meta({ task: t, hideList, kids }: { task: Task; hideList?: boole
         {t.items.filter((i) => i.done).length}/{t.items.length}
       </span>,
     );
-  if (kids?.length)
+  if (steps)
     bits.push(
-      <span key="k" className="row" style={{ gap: 4 }}>
+      <span
+        key="k"
+        className={`row${t.status === 0 && allClosed(steps) ? ' all-closed' : ''}`}
+        style={{ gap: 4 }}
+      >
         <ListTree size={13} aria-label="Subtasks" />
-        {kids.length}
+        {stepsText(steps)}
       </span>,
     );
   if (t.progress > 0 && (t.progress < 100 || (!t.status && !t.items.length)))
@@ -381,7 +364,7 @@ export function TaskMenu({
   const data = useData();
   const go = useNavigate();
   const [picking, setPicking] = useState(false);
-  const [sub, setSub] = useState<{ kind: 'list' | 'tags'; point: Point } | null>(null);
+  const [sub, setSub] = useState<{ kind: 'list' | 'tags' | 'who'; point: Point } | null>(null);
   const one = tasks.length === 1 ? tasks[0]! : null;
   const first = tasks[0];
   if (!first) return null;
@@ -420,7 +403,7 @@ export function TaskMenu({
       {icon}
     </button>
   );
-  const more = (kind: 'list' | 'tags', icon: ReactNode, label: string) => (
+  const more = (kind: NonNullable<typeof sub>['kind'], icon: ReactNode, label: string) => (
     <button
       className={`item${sub?.kind === kind ? ' shown' : ''}`}
       aria-haspopup="dialog"
@@ -433,6 +416,8 @@ export function TaskMenu({
     </button>
   );
   const pinned = tasks.every((t) => t.pinned);
+  /** Who has all of them, when it is one person. */
+  const who = tasks.every((t) => samePerson(personOf(t), personOf(first))) ? personOf(first) : '';
   const before: MenuItem[] = [
     {
       label: pinned ? 'Unpin' : 'Pin to top',
@@ -442,10 +427,7 @@ export function TaskMenu({
     {
       label: "Won't do",
       icon: <Ban size={17} />,
-      onPick: () => {
-        void close(tasks, -1).then(() => later && onMoved?.(null));
-        toast("Marked as won't do", true);
-      },
+      onPick: () => void letGo(tasks, data).then((yes) => yes && later && onMoved?.(null)),
     },
     !!one?.repeat_rule && {
       label: 'Skip this time',
@@ -548,6 +530,8 @@ export function TaskMenu({
           <MenuItems items={before} onClose={onClose} />
           {more('list', <FolderInput size={17} />, 'Move to')}
           {more('tags', <Hash size={17} />, 'Tags')}
+          {tasks.every((t) => t.kind !== 'note') &&
+            more('who', <UserRoundClock size={17} />, who ? `Waiting for ${who}` : 'Waiting for')}
           <MenuItems items={after} onClose={onClose} />
         </div>
       </Popover>
@@ -567,6 +551,14 @@ export function TaskMenu({
           onClose={onClose}
           value={tasks.map((t) => t.tag_ids).reduce((a, b) => a.filter((x) => b.includes(x)))}
           onChange={(_, tag, on) => void setTag(tasks, tag, on)}
+        />
+      )}
+      {sub?.kind === 'who' && (
+        <PersonPicker
+          point={sub.point}
+          onClose={onClose}
+          value={tasks.some(isWaiting) ? who : null}
+          onPick={(name) => void handTo(tasks, name, data)}
         />
       )}
     </>

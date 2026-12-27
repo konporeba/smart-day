@@ -6,6 +6,7 @@ import { DEFAULT_RULES, type PlanRules } from '@/lib/planner';
 import { putOffsByTask } from '@/lib/postpone';
 import type { Task } from '@/lib/types';
 import { beginAt, datesOf } from '@/lib/when';
+import { asksBy, stepsBy } from '@/lib/waiting';
 
 // 28 December 2026 is a Monday.
 export const [SAT, SUN, MON, TUE, WED] = [26, 27, 28, 29, 30].map((n) => `2026-12-${n}`) as [
@@ -42,6 +43,8 @@ export async function dataAt(now: number, rules: Partial<PlanRules> = {}): Promi
     prefs: { ...DEFAULT_PREFS, plan: { ...DEFAULT_RULES, ...rules } },
     ...{ sections: [], tags, tasks, taskById: new Map(tasks.map((t) => [t.id, t])) },
     putOffs: putOffsByTask(await db.rows('task_events').toArray()),
+    asks: asksBy(await db.rows('task_events').toArray()),
+    steps: stepsBy(await db.rows('tasks').toArray()),
     look: {
       lists: new Map(lists.map((l) => [l.id, l])),
       tags: new Map(tags.map((t) => [t.id, t])),
