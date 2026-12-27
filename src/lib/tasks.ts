@@ -128,6 +128,18 @@ export const setMany = (
     label,
     tasks.flatMap((t) => changing(t, typeof patch === 'function' ? patch(t) : patch)),
   );
+/** Puts one tag on tasks, or takes it off. Whatever other tags each of them has stay as they are. */
+export async function setTag(tasks: Task[], tag: string, on: boolean) {
+  // As they are now: a menu that stays open for several tags still holds the tasks from before the first one.
+  const rows = await db.rows('tasks').bulkGet(tasks.map((t) => t.id));
+  await commit(
+    'Tags changed',
+    rows.flatMap((t) => {
+      if (!t || t.tag_ids.includes(tag) === on) return [];
+      return [T(t.id, { tag_ids: on ? [...t.tag_ids, tag] : t.tag_ids.filter((x) => x !== tag) })];
+    }),
+  );
+}
 /** What another checklist changes in a task: how far along it is goes by its items. */
 export const withItems = (t: Task, items: ChecklistItem[]): Partial<Task> => ({
   items,
