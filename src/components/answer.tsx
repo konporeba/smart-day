@@ -44,6 +44,7 @@ import { lengthText } from '@/lib/when';
 import { at, Menu, type Point, toast } from '@/ui';
 import { DayChart } from './day-chart';
 import { ListIcon } from './item-icon';
+import { DetailParts, detailBits } from './offer-details';
 import { Meta, Tick, whenText } from './task-bits';
 
 type Open = (id: string) => void;
@@ -223,7 +224,7 @@ const whole = (s: string) => s.replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2');
 
 /** What a change does, in small labels: from when to when, which list, which priority. */
 function Facts({ o, was }: { o: Offer; was: Task | undefined }) {
-  const { today, look } = useData();
+  const { today, look, taskById } = useData();
   const when = (o.kind === 'move' || o.kind === 'add') && o.span;
   const listed = 'list' in o && o.list !== undefined;
   const list = listed && o.list ? look.lists.get(o.list) : undefined;
@@ -272,10 +273,13 @@ function Facts({ o, was }: { o: Offer; was: Task | undefined }) {
         {displayName(list?.name ?? 'Inbox')}
       </span>,
     );
+  const details = o.kind === 'edit' || o.kind === 'add' ? o : null;
+  if (details) bits.push(...detailBits(details, { look, taskById }));
   return (
     <>
       {bits.length > 0 && <span className="facts">{bits}</span>}
       {o.kind === 'add' && o.notes && <span className="more-text">{o.notes}</span>}
+      {details && <DetailParts d={details} />}
     </>
   );
 }
@@ -352,12 +356,12 @@ function Suggested({ s, open }: { s: Suggestion; open: Open }) {
     );
     if (!many)
       return (
-        <div className="change" key={o.task}>
+        <div className="change" key={o.kind + o.task}>
           {body}
         </div>
       );
     return (
-      <li key={o.task} className={out ? 'off' : ''}>
+      <li key={o.kind + o.task} className={out ? 'off' : ''}>
         <label className="change">
           <input
             type="checkbox"

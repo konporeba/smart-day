@@ -17,13 +17,14 @@ import {
   touches,
 } from './dates';
 import { db, newId } from './db';
+import { READS, reminderWords } from './edits';
 import { sessionMinutes } from './focus';
 import { habitStats } from './habits';
-import { ownNotes } from './keywords';
+import { ownNotes, splitNotes } from './keywords';
 import { displayName } from './list-icons';
 import { effects, groundOf, offerName, PRIORITY, readOffers, type Suggestion } from './offers';
 import { overlap, percent, type Hours, type Load } from './planner';
-import { describeRule, habitDue } from './recurrence';
+import { describeRule, habitDue, isSnooze, ruleParts, ruleText } from './recurrence';
 import { daysNow, freeOn } from './schedule';
 import { tally } from './stats';
 import type { Task } from './types';
@@ -221,10 +222,19 @@ export async function read(input: Input, data: Data, names: ReturnType<typeof na
       ]);
       const moves = data.putOffs.get(t.id)?.all ?? [];
       const on = (iso: string) => named(dayKey(new Date(iso)));
+      const { own, words } = splitNotes(t.content);
+      const { TT_EXCEPT: _, ...rule } = ruleParts(t.repeat_rule ?? '');
       return {
         ...describe(t, data, names.nameFor),
         created: on(t.created_at),
-        notes: t.content.slice(0, 4000) || undefined,
+        notes: own.slice(0, READS) || undefined,
+        notes_cut: own.length > READS || undefined,
+        search_words: words.length ? words.join(', ') : undefined,
+        reminders: t.reminders.some((r) => !isSnooze(r))
+          ? t.reminders.filter((r) => !isSnooze(r)).flatMap((r) => reminderWords(r, t.all_day) ?? [])
+          : undefined,
+        repeat_rule: t.repeat_rule ? ruleText(rule) : undefined,
+        repeat_from: t.repeat_rule && t.repeat_from === 'completion' ? 'done' : undefined,
         items: t.items.length
           ? t.items.map((i) => ({ title: i.title, done: i.done || undefined }))
           : undefined,

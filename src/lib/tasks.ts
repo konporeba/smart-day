@@ -4,7 +4,7 @@ import { putOffNudge, putOffs } from './postpone';
 import { type Action, focusTitle } from './planner';
 import { advance, daysWithin, isSnooze, movedRule, nextDay, splitAt, without } from './recurrence';
 import { type Change, commit } from './store';
-import type { Task } from './types';
+import type { ChecklistItem, Task } from './types';
 import { datesOf, type Span } from './when';
 
 const T = (id: string, patch: Partial<Task>): Change => ({ table: 'tasks', id, patch });
@@ -128,6 +128,24 @@ export const setMany = (
     label,
     tasks.flatMap((t) => changing(t, typeof patch === 'function' ? patch(t) : patch)),
   );
+/** Puts one tag on tasks, or takes it off. Whatever other tags each of them has stay as they are. */
+export async function setTag(tasks: Task[], tag: string, on: boolean) {
+  // As they are now: a menu that stays open for several tags still holds the tasks from before the first one.
+  const rows = await db.rows('tasks').bulkGet(tasks.map((t) => t.id));
+  await commit(
+    'Tags changed',
+    rows.flatMap((t) => {
+      if (!t || t.tag_ids.includes(tag) === on) return [];
+      return [T(t.id, { tag_ids: on ? [...t.tag_ids, tag] : t.tag_ids.filter((x) => x !== tag) })];
+    }),
+  );
+}
+/** What another checklist changes in a task: how far along it is goes by its items. */
+export const withItems = (t: Task, items: ChecklistItem[]): Partial<Task> => ({
+  items,
+  progress: items.length ? Math.round((100 * items.filter((i) => i.done).length) / items.length) : 0,
+  ...(t.kind !== 'note' && { kind: items.length ? ('checklist' as const) : ('text' as const) }),
+});
 /** The dates of a task on another day, or without one. */
 export const dayOf = (t: Task, day: string | null): Partial<Task> =>
   day ? moveToDay(t, day) : { start_at: null, due_at: null, all_day: true, reminders: [], repeat_rule: null };
@@ -198,23 +216,45 @@ export async function duplicate(t: Task): Promise<string> {
   await commit('Duplicated', changes);
   return id;
 }
-/** Makes a task a subtask, refusing loops, notes and more than five levels. */
-export async function setParent(t: Task, parent: Task | null): Promise<string | null> {
-  if (!parent) {
-    await commit('Moved out', [T(t.id, { parent_id: null })]);
-    return null;
-  }
+/** New subtasks below those a task has. */
+export async function branching(
+  parent: Pick<Task, 'id' | 'list_id' | 'section_id'>,
+  titles: string[],
+): Promise<Change[]> {
+  const kids = await db.rows('tasks').where('parent_id').equals(parent.id).toArray();
+  const last = Math.max(0, ...kids.filter((k) => !k.deleted_at).map((k) => k.sort_order));
+  return titles.map((title, i) => {
+    const { list_id, section_id } = parent;
+    const row = build('tasks', {
+      ...{ title, parent_id: parent.id, list_id, section_id },
+      sort_order: last + 1024 * (i + 1),
+    });
+    return T(row.id, row);
+  });
+}
+export const MOST_LEVELS = 5;
+/** What making a task a subtask takes, or why it cannot be one: loops, notes and more than five levels. */
+export async function nesting(t: Task, parent: Task): Promise<Change[] | string> {
   if (t.kind === 'note' || parent.kind === 'note') return 'Notes cannot hold or be subtasks.';
   const under = await descendants(t.id);
   if (parent.id === t.id || under.some((k) => k.id === parent.id)) return 'A task cannot sit inside itself.';
   let depth = 1;
   for (let up: Task | undefined = parent; up?.parent_id && depth < 10; depth += 1)
     up = await db.rows('tasks').get(up.parent_id);
-  if (depth >= 5) return 'Subtasks can go five levels deep.';
-  await commit('Moved', [
+  if (depth >= MOST_LEVELS) return 'Subtasks can go five levels deep.';
+  return [
     T(t.id, { parent_id: parent.id, list_id: parent.list_id, section_id: parent.section_id }),
     ...under.map((k) => T(k.id, { list_id: parent.list_id, section_id: parent.section_id })),
-  ]);
+  ];
+}
+export async function setParent(t: Task, parent: Task | null): Promise<string | null> {
+  if (!parent) {
+    await commit('Moved out', [T(t.id, { parent_id: null })]);
+    return null;
+  }
+  const changes = await nesting(t, parent);
+  if (typeof changes === 'string') return changes;
+  await commit('Moved', changes);
   return null;
 }
 /** Skips this occurrence of a repeating task without marking it done. */

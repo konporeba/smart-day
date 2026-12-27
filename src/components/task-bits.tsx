@@ -45,7 +45,18 @@ import { displayName } from '@/lib/list-icons';
 import { tagNamed } from '@/lib/new-task';
 import { putOffLevel, putOffNudge } from '@/lib/postpone';
 import { commit } from '@/lib/store';
-import { close, comesOn, dayOf, duplicate, moveToList, putOffNote, reopen, setMany, skip } from '@/lib/tasks';
+import {
+  close,
+  comesOn,
+  dayOf,
+  duplicate,
+  moveToList,
+  putOffNote,
+  reopen,
+  setMany,
+  setTag,
+  skip,
+} from '@/lib/tasks';
 import type { List, Priority, Tag, Task } from '@/lib/types';
 import { fold, PRIORITIES } from '@/lib/views';
 import { beside, Menu, type MenuItem, MenuItems, type Point, Popover, toast } from '@/ui';
@@ -288,22 +299,25 @@ export function TagPicker({
 }: {
   point: Point;
   value: string[];
-  onChange: (ids: string[]) => void;
+  /** All that are ticked now, and the one that was just clicked. */
+  onChange: (ids: string[], tag: string, on: boolean) => void;
   onClose: () => void;
 }) {
   const { tags } = useData();
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState(value);
-  const set = (ids: string[]) => {
+  const flip = (id: string) => {
+    const on = !picked.includes(id);
+    const ids = on ? [...picked, id] : picked.filter((x) => x !== id);
     setPicked(ids);
-    onChange(ids);
+    onChange(ids, id, on);
   };
   const name = q.trim().replace(/^#/, '');
   const hits = tags.filter((t) => fold(t.name).includes(fold(name)));
   const add = async () => {
     const row = build('tags', { name, sort_order: (tags.at(-1)?.sort_order ?? 0) + 1024 });
     await commit('Tag added', [{ table: 'tags', id: row.id, patch: row }]);
-    set([...picked, row.id]);
+    flip(row.id);
     setQ('');
   };
   const exact = tags.some((t) => tagNamed(t, name));
@@ -318,9 +332,7 @@ export function TagPicker({
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || !name) return;
           if (hits[0]) {
-            set(
-              picked.includes(hits[0].id) ? picked.filter((x) => x !== hits[0]!.id) : [...picked, hits[0].id],
-            );
+            flip(hits[0].id);
             setQ('');
           } else void add();
         }}
@@ -330,7 +342,7 @@ export function TagPicker({
           key={t.id}
           className={`item${picked.includes(t.id) ? ' on' : ''}`}
           aria-pressed={picked.includes(t.id)}
-          onClick={() => set(picked.includes(t.id) ? picked.filter((x) => x !== t.id) : [...picked, t.id])}
+          onClick={() => flip(t.id)}
         >
           <TagIcon tag={t} size={16} />
           <span className="grow">{displayName(t.name)}</span>
@@ -554,7 +566,7 @@ export function TaskMenu({
           point={sub.point}
           onClose={onClose}
           value={tasks.map((t) => t.tag_ids).reduce((a, b) => a.filter((x) => b.includes(x)))}
-          onChange={(ids) => void setMany(tasks, { tag_ids: ids }, 'Tags changed')}
+          onChange={(_, tag, on) => void setTag(tasks, tag, on)}
         />
       )}
     </>

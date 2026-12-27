@@ -4901,6 +4901,10 @@ label.change {
   background: none;
   padding-inline: 0;
 }
+.facts > .gone {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
 .facts > .new {
   background: var(--tint);
   color: var(--brand);
@@ -4912,6 +4916,39 @@ label.change {
   color: var(--soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* What a change writes into a task, below the name of the part. */
+.change .part {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  margin-top: 8px;
+  font-size: 0.93rem;
+  overflow-wrap: anywhere;
+}
+.change .part > b {
+  font-weight: 550;
+}
+.change .part > .md {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-radius: var(--r-small);
+  background: var(--sunk);
+}
+.change .item-line {
+  position: relative;
+  padding-left: 18px;
+}
+.change .item-line::before {
+  content: attr(data-sign);
+  position: absolute;
+  left: 2px;
+  color: var(--brand);
+  font-weight: 600;
+}
+.change s {
+  color: var(--soft);
 }
 .change .snag {
   display: flex;
@@ -5027,11 +5064,11 @@ label.change {
   border-radius: 99px;
   background: var(--brand);
 }
-.offer.parts .md :is(ul, ol) {
+.offer .md :is(ul, ol) {
   list-style: revert;
   padding-left: 20px;
 }
-.offer.parts .md li {
+.offer .md li {
   padding: 0;
   border: 0;
 }

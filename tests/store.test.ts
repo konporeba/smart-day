@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { expect, it } from 'vitest';
 import { db, stableId } from '@/lib/db';
 import { commit, create, redo, undo, update } from '@/lib/store';
+import { setTag } from '@/lib/tasks';
 
 it('saves, queues, undoes and redoes a change', async () => {
   const t = await create('tasks', { title: 'A' });
@@ -32,4 +33,27 @@ it('gives stable ids that are valid and distinct', () => {
     true,
   );
   expect(stableId('x')).toBe(stableId('x'));
+});
+it('tags several tasks without touching the other tags of each', async () => {
+  const made = [
+    await create('tasks', { title: '1', tag_ids: ['x'] }),
+    await create('tasks', { title: '2', tag_ids: ['y', 'new'] }),
+  ];
+  const tags = async () => (await db.rows('tasks').bulkGet(made.map((t) => t.id))).map((t) => t!.tag_ids);
+  // The menu stays open and goes on with the tasks as they were when it was opened.
+  await setTag(made, 'new', true);
+  await setTag(made, 'more', true);
+  expect(await tags()).toEqual([
+    ['x', 'new', 'more'],
+    ['y', 'new', 'more'],
+  ]);
+  await setTag(made, 'new', false);
+  expect(await tags()).toEqual([
+    ['x', 'more'],
+    ['y', 'more'],
+  ]);
+  await undo();
+  await undo();
+  await undo();
+  expect(await tags()).toEqual([['x'], ['y', 'new']]);
 });
