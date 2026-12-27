@@ -34,7 +34,7 @@ import { displayName } from '@/lib/list-icons';
 import { type Move, putOffLevel, putOffText } from '@/lib/postpone';
 import { commit, create, remove, update, write } from '@/lib/store';
 import { supabase } from '@/lib/sync';
-import { moveToList, setMany } from '@/lib/tasks';
+import { comesOn, moveToList, onDay, setMany } from '@/lib/tasks';
 import type { Priority, Task } from '@/lib/types';
 import { PRIORITIES, sortTasks } from '@/lib/views';
 import { at, Menu, type Point, toast } from '@/ui';
@@ -44,7 +44,8 @@ import { ListIcon } from './item-icon';
 import { Markdown } from './markdown';
 import { Twins } from './new-task-help';
 import { ProgressLine } from './progress-line';
-import { confirmDate, ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
+import { saveDates, type Spot } from './reach';
+import { ListPicker, pColor, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
 import type { Draft } from './task-card';
 import { Improvement, Unstick, useImprove } from './task-help';
 import { TaskTalk } from './task-talk';
@@ -97,7 +98,10 @@ function useDraft(value: string, save: (v: string) => void): [string, (v: string
 }
 type Place = {
   onClose: () => void;
-  onOpen: (id: string) => void;
+  /** `key` is a task's id and a day, as in the calendar. */
+  onOpen: (id: string, key?: string) => void;
+  /** The later day of a repeating task that it was opened on. */
+  day?: string;
   /** Laid out for a card beside the task, not for a panel. */
   card?: boolean;
   /** The task is new and not stored yet. */
@@ -120,7 +124,7 @@ export function TaskDetail({ id, draft, ...place }: Place & { id: string }) {
     );
   return <Editor key={id} task={task} draft={stored ? null : draft} {...place} />;
 }
-function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task }) {
+function Editor({ task: t, day, draft, card, onClose, onOpen }: Place & { task: Task }) {
   const { today, now, look, listOf, putOffs, prefs } = useData();
   const [open, setOpen] = useState<Open>(null);
   const fresh = (useLocation().state as { fresh?: string } | null)?.fresh === t.id;
@@ -145,6 +149,13 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
       [t.id],
     ) ?? [];
   const list = listOf(t);
+  const later = !!day && comesOn(t, day);
+  /** The task as it is on the day it was opened on. */
+  const then = later ? onDay(t, day) : t;
+  const follow = (to: Spot | null) => {
+    if (!to) onClose();
+    else if (to.id !== t.id || later) onOpen(to.id, `${to.id}/${to.day}`);
+  };
   /** Open, so that it can still be helped along. */
   const alive = !draft && t.status === 0 && !t.deleted_at;
   const flush = () => {
@@ -179,18 +190,18 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
         {draft ? (
           <span className="tick" style={{ ['--c' as string]: pColor(t.priority) }} />
         ) : (
-          <Tick task={t} />
+          <Tick task={then} onDone={later ? onClose : undefined} />
         )}
         {card ? (
           <>
             <span className="sep" />
             <button
-              className={`when-text${!draft && isOverdue(t, new Date(now)) ? ' late' : ''}`}
+              className={`when-text${!draft && isOverdue(then, new Date(now)) ? ' late' : ''}`}
               aria-label="Date"
               onClick={show('date')}
             >
               <CalendarDays size={17} />
-              <span className="clip">{whenText(t, today, true) || 'Add a date'}</span>
+              <span className="clip">{whenText(then, today, true) || 'Add a date'}</span>
               {t.repeat_rule && <Repeat size={14} aria-label="Repeats" />}
               {t.reminders.length > 0 && <AlarmClock size={14} aria-label="Has a reminder" />}
             </button>
@@ -198,7 +209,7 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
         ) : (
           <button className="chip" onClick={show('date')}>
             <CalendarDays size={14} />
-            {whenText(t, today) || 'Add a date'}
+            {whenText(then, today) || 'Add a date'}
           </button>
         )}
         <span className="grow" />
@@ -216,7 +227,7 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
           </>
         )}
       </div>
-      {!draft && t.status === 0 && t.kind !== 'note' && !t.deleted_at && (
+      {!draft && !later && t.status === 0 && t.kind !== 'note' && !t.deleted_at && (
         <ProgressLine value={t.progress} onChange={(progress) => save({ progress }, 'Progress changed')} />
       )}
       <div className="body stack" style={{ alignContent: 'start' }}>
@@ -229,8 +240,9 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
             </button>
           </div>
         )}
-        {!draft && moves && moves.length > 0 && <PutOffs moves={moves} />}
+        {!draft && !later && moves && moves.length > 0 && <PutOffs moves={moves} />}
         {alive &&
+          !later &&
           moves &&
           t.kind !== 'note' &&
           putOffLevel(moves.length) === 3 &&
@@ -486,12 +498,12 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
       {open?.kind === 'date' && (
         <DatePicker
           point={open.point}
-          value={t}
+          value={then}
           title={title}
           skip={[t.id]}
           onClose={close}
           onSave={(w) =>
-            draft ? draft.set(w) : void confirmDate(setMany([t], w, 'Date changed'), [t], 'Date changed')
+            draft ? draft.set(w) : void saveDates([then], w, 'Date changed').then((to) => to && follow(to))
           }
         />
       )}
@@ -512,10 +524,11 @@ function Editor({ task: t, draft, card, onClose, onOpen }: Place & { task: Task 
       )}
       {open?.kind === 'more' && (
         <TaskMenu
-          tasks={[t]}
+          tasks={[then]}
           point={open.point}
           onClose={close}
           onOpen={onOpen}
+          onMoved={follow}
           extra={[
             !!card && {
               label: 'More options',
@@ -837,8 +850,10 @@ const ACTIONS: Record<string, string> = {
   date: 'Date changed',
   moved: 'Moved',
   skipped: 'Skipped',
+  left_out: 'Taken out:',
 };
 function Log({ task }: { task: Task }) {
+  const { today } = useData();
   const rows =
     useLiveQuery(
       async () =>
@@ -856,6 +871,8 @@ function Log({ task }: { task: Task }) {
       {rows.slice(0, 50).map((r) => (
         <p key={r.id}>
           {stamp(r.created_at)}: {ACTIONS[r.action] ?? r.action}
+          {typeof r.detail.day === 'string' &&
+            ` ${dateText(r.detail.day, today)}${r.detail.on ? ' and all later ones' : ''}`}
           {r.action === 'date' && ` from ${r.detail.from ?? 'none'} to ${r.detail.to ?? 'none'}`}
         </p>
       ))}

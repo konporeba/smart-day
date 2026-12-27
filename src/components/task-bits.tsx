@@ -27,18 +27,30 @@ import {
 import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { type Data, useData } from '@/data';
-import { dayLabel, fromDay, hasDuration, isOverdue, lastDay, startDay, time, toLocal } from '@/lib/dates';
+import {
+  addDays,
+  dateText,
+  dayLabel,
+  fromDay,
+  hasDuration,
+  isOverdue,
+  lastDay,
+  startDay,
+  time,
+  toLocal,
+} from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { tagNamed } from '@/lib/new-task';
 import { putOffLevel, putOffNudge } from '@/lib/postpone';
 import { commit } from '@/lib/store';
-import { close, duplicate, moveToList, putOffNote, reopen, setDay, setMany, skip, trash } from '@/lib/tasks';
+import { close, comesOn, dayOf, duplicate, moveToList, putOffNote, reopen, setMany, skip } from '@/lib/tasks';
 import type { List, Priority, Tag, Task } from '@/lib/types';
 import { fold, PRIORITIES } from '@/lib/views';
 import { beside, Menu, type MenuItem, MenuItems, type Point, Popover, toast } from '@/ui';
-import { DatePicker, quickDays } from './date-picker';
+import { DatePicker, DayMore, quickDays } from './date-picker';
 import { ListIcon, TagIcon } from './item-icon';
+import { deleteTasks, saveDates, type Spot } from './reach';
 
 export const pColor = (p: Priority) => `var(--p${p})`;
 let audio: AudioContext | null = null;
@@ -79,7 +91,7 @@ export async function finish(tasks: Task[], data: Pick<Data, 'prefs'>) {
   toast(tasks.length > 1 ? `${tasks.length} tasks done` : 'Done', true);
 }
 
-export function Tick({ task }: { task: Task }) {
+export function Tick({ task, onDone }: { task: Task; onDone?: () => void }) {
   const data = useData();
   if (task.kind === 'note')
     return <StickyNote size={19} style={{ color: 'var(--sun)', flex: 'none', marginTop: 2 }} />;
@@ -91,7 +103,7 @@ export function Tick({ task }: { task: Task }) {
       aria-label={done ? `Reopen ${task.title}` : `Complete ${task.title}`}
       onClick={(e) => {
         e.stopPropagation();
-        void (done ? reopen(task) : finish([task], data));
+        void (done ? reopen(task) : finish([task], data).then(onDone));
       }}
     >
       {task.status === -1 ? <Ban size={13} /> : <Check size={14} strokeWidth={3} />}
@@ -339,12 +351,16 @@ export function TaskMenu({
   point,
   onClose,
   onOpen,
+  onMoved,
   extra = [],
 }: {
+  /** Of a repeating task it can be a later day: the task as it is then. */
   tasks: Task[];
   point: Point;
   onClose: () => void;
   onOpen?: (id: string) => void;
+  /** Hears where the task is after its dates changed, or null when that day of it is gone. */
+  onMoved?: (to: Spot | null) => void;
   /** Rows of the place it is opened from. */
   extra?: MenuItem[];
 }) {
@@ -363,14 +379,20 @@ export function TaskMenu({
         title={one ? one.title : `${tasks.length} tasks`}
         skip={tasks.map((t) => t.id)}
         onClose={onClose}
-        onSave={(w) => void confirmDate(setMany(tasks, w, 'Date changed'), tasks, 'Date changed')}
+        onSave={(w) => void saveDates(tasks, w, 'Date changed').then((to) => to && onMoved?.(to))}
       />
     );
   const { today } = data;
-  const move = (d: string | null) => {
-    void confirmDate(setDay(tasks, d), tasks, d ? `Moved to ${dayLabel(d, today)}` : 'Date cleared');
+  const change = (to: (t: Task) => string | null, text: string) => {
+    void saveDates(tasks, (t) => dayOf(t, to(t)), text).then((spot) => spot && onMoved?.(spot));
     onClose();
   };
+  const move = (d: string | null) => change(() => d, d ? `Moved to ${dayLabel(d, today)}` : 'Date cleared');
+  /** From the day each task is on; one without a date counts from today. */
+  const dayOn = (t: Task) => addDays(startDay(t) ?? today, 1);
+  const stored = one && data.taskById.get(one.id);
+  /** A later day of a repeating task. */
+  const later = !!stored && !!one.start_at && comesOn(stored, startDay(one)!);
   const dateButton = (name: string, icon: ReactNode, onPick: () => void, on = false, disabled = false) => (
     <button
       key={name}
@@ -407,7 +429,7 @@ export function TaskMenu({
       label: "Won't do",
       icon: <Ban size={17} />,
       onPick: () => {
-        void close(tasks, -1);
+        void close(tasks, -1).then(() => later && onMoved?.(null));
         toast("Marked as won't do", true);
       },
     },
@@ -415,8 +437,8 @@ export function TaskMenu({
       label: 'Skip this time',
       icon: <SkipForward size={17} />,
       onPick: () => {
-        void skip(one);
-        toast('Skipped to the next date', true);
+        void skip(one).then(() => later && onMoved?.(null));
+        toast(later ? `${dateText(startDay(one)!, today)} skipped` : 'Skipped to the next date', true);
       },
     },
   ];
@@ -452,8 +474,7 @@ export function TaskMenu({
       icon: <Trash2 size={17} />,
       bad: true,
       onPick: () => {
-        void trash(tasks);
-        toast('Moved to Trash', true);
+        void deleteTasks(tasks).then((gone) => gone && gone !== 'all' && onMoved?.(null));
       },
     },
   ];
@@ -471,6 +492,9 @@ export function TaskMenu({
                 () => move(d),
                 tasks.every((t) => startDay(t) === d),
               ),
+            )}
+            {dateButton('+1 day', <DayMore />, () =>
+              change(dayOn, one ? `Moved to ${dayLabel(dayOn(one), today)}` : 'Moved one day on'),
             )}
             {dateButton('Pick a date', <CalendarDays size={19} />, () => setPicking(true))}
             {dateButton(

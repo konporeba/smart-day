@@ -198,8 +198,11 @@ type Question = {
   no?: string;
   /** Something is lost: the button is red, and Enter does not press it. */
   bad?: boolean;
+  /** One of these is chosen first; the first one is until then. */
+  options?: { value: string; name: string; hint?: string }[];
 };
-let asked: (Question & { answer: (yes: boolean) => void }) | null = null;
+/** Answered with what was chosen, or null for no. */
+let asked: (Question & { answer: (choice: string | null) => void }) | null = null;
 const askers = new Set<() => void>();
 const setAsked = (q: typeof asked) => {
   asked = q;
@@ -208,10 +211,18 @@ const setAsked = (q: typeof asked) => {
 /** Asks before something is done, in a window of the app. */
 export const ask = (q: Question) =>
   new Promise<boolean>((answer) => {
-    asked?.answer(false);
-    setAsked({ ...q, answer });
+    asked?.answer(null);
+    setAsked({ ...q, answer: (choice) => answer(choice !== null) });
   });
-/** Shows what `ask` asks. */
+/** Asks for one of several ways to do something. */
+export const choose = <T extends string>(
+  q: Question & { options: { value: T; name: string; hint?: string }[] },
+) =>
+  new Promise<T | null>((answer) => {
+    asked?.answer(null);
+    setAsked({ ...q, answer: (choice) => answer(choice as T | null) });
+  });
+/** Shows what `ask` and `choose` ask. */
 export function Asker() {
   const q = useSyncExternalStore(
     (fn) => {
@@ -222,22 +233,46 @@ export function Asker() {
     },
     () => asked,
   );
+  const [choice, setChoice] = useState('');
+  useLayoutEffect(() => setChoice(q?.options?.[0]?.value ?? ''), [q]);
   if (!q) return null;
   const done = (yes: boolean) => {
     setAsked(null);
-    q.answer(yes);
+    q.answer(yes ? choice : null);
   };
   return (
     <Modal small title={q.title} onClose={() => done(false)}>
       {q.text && <p className="muted">{q.text}</p>}
+      {q.options && (
+        <div
+          className="choices"
+          role="radiogroup"
+          aria-label={q.title}
+          onKeyDown={(e) => e.key === 'Enter' && !e.repeat && done(true)}
+        >
+          {q.options.map((o) => (
+            <label key={o.value}>
+              <input
+                type="radio"
+                name="choice"
+                autoFocus={o === q.options![0]}
+                checked={choice === o.value}
+                onChange={() => setChoice(o.value)}
+              />
+              <span className="grow">{o.name}</span>
+              <span className="muted small">{o.hint}</span>
+            </label>
+          ))}
+        </div>
+      )}
       <div className="row answers">
-        <button type="button" className="btn" autoFocus={q.bad} onClick={() => done(false)}>
+        <button type="button" className="btn" autoFocus={q.bad && !q.options} onClick={() => done(false)}>
           {q.no ?? 'Cancel'}
         </button>
         <button
           type="button"
           className={`btn main${q.bad ? ' bad' : ''}`}
-          autoFocus={!q.bad}
+          autoFocus={!q.bad && !q.options}
           onClick={() => done(true)}
         >
           {q.yes}

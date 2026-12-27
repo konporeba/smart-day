@@ -4,6 +4,8 @@ import type { Task } from './types';
 
 export type Block = { key: string; task: Task; day: string; from: number; to: number; ghost: boolean };
 export type Bar = { key: string; task: Task; from: string; to: string; ghost: boolean };
+/** The shortest a task is, in minutes, and what times snap to when it is dragged. */
+export const SNAP = 15;
 const minutes = (d: Date) => d.getHours() * 60 + d.getMinutes();
 
 /** Timed tasks as blocks within a day; all-day and several-day tasks as bars. Repeats show as ghosts. */
@@ -26,7 +28,7 @@ export function spread(tasks: Task[], from: string, to: string): { blocks: Block
         const s = minutes(toLocal(t.start_at, t));
         // Within one day, an end at 0 is the midnight that closes it.
         const e = hasDuration(t) ? minutes(toLocal(t.due_at, t)) || 1440 : s;
-        blocks.push({ key, task: t, day, from: s, to: Math.max(e, s + 20), ghost });
+        blocks.push({ key, task: t, day, from: s, to: Math.max(e, s + SNAP), ghost });
       }
     }
   }

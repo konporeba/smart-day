@@ -1,14 +1,23 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Repeat, SlidersHorizontal } from 'lucide-react';
-import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Plus, Repeat, SlidersHorizontal } from 'lucide-react';
+import {
+  type CSSProperties,
+  type PointerEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { DayCount, Select } from '@/components/fields';
 import { HabitIcon, PriorityFlag } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
 import { TaskCard, useDraftTask } from '@/components/task-card';
 import { QuickAdd, presetDay } from '@/components/quick-add';
-import { confirmDate, Meta, TaskMenu, Tick } from '@/components/task-bits';
+import { saveDates } from '@/components/reach';
+import { Meta, TaskMenu, Tick } from '@/components/task-bits';
 import { useData } from '@/data';
-import { atMinute, type Bar, type Block, colorOf, columns, spread, stack, tint } from '@/lib/calendar';
+import { atMinute, type Bar, type Block, colorOf, columns, SNAP, spread, stack, tint } from '@/lib/calendar';
 import {
   addDays,
   dayKey,
@@ -25,7 +34,7 @@ import {
 import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import { habitDue } from '@/lib/recurrence';
-import { setMany } from '@/lib/tasks';
+import { onDay } from '@/lib/tasks';
 import type { Habit, Task } from '@/lib/types';
 import { at, Menu, Modal, type Point, Title, toast, useMedia } from '@/ui';
 
@@ -38,7 +47,6 @@ const VIEWS: [string, string][] = [
   ['agenda', 'Agenda'],
   ['year', 'Year'],
 ];
-const SNAP = 15;
 type Drag = {
   mode: 'new' | 'move' | 'end';
   block?: Block;
@@ -141,6 +149,8 @@ export function CalendarPage() {
     if (id !== peeked) peek(id);
   };
   const cardId = draft?.task.id ?? peeked;
+  /** The day it was opened on, which for a repeating task can be a later one. */
+  const onThat = cardId && spot?.startsWith(`${cardId}/`) ? spot.slice(cardId.length + 1) : undefined;
   const shown = [...blocks, ...bars].filter((b) => b.task.id === cardId);
   const chosen = (shown.find((b) => b.key === spot) ?? shown.find((b) => !b.ghost))?.key;
   /** The card beside a task. It stays there while the task's date is changed in it. */
@@ -161,7 +171,11 @@ export function CalendarPage() {
   }, [cardId, spot, chosen]);
   const act: Act = {
     open,
-    onMenu: (b, point) => setMenu({ task: b.task, point, key: b.key }),
+    onMenu: (b, point) => {
+      // As it is stored, and as it is on that day.
+      const task = tasks.find((t) => t.id === b.task.id);
+      if (task) setMenu({ task: b.ghost ? onDay(task, dayIn(b)) : task, point, key: b.key });
+    },
     onAdd: phone
       ? setAdding
       : (preset) => {
@@ -210,6 +224,12 @@ export function CalendarPage() {
         <button className="icon-btn" aria-label="Calendar options" onClick={(e) => setOpts(at(e))}>
           <SlidersHorizontal size={18} />
         </button>
+        {!phone && (
+          <button className="btn main new-task" title="New task (N)" onClick={() => setAdding({})}>
+            <Plus size={16} />
+            <span>New task</span>
+          </button>
+        )}
       </header>
       {['day', 'three', 'week', 'custom'].includes(view) ? (
         <Grid days={days} blocks={blocks} bars={bars} extras={extras} {...act} />
@@ -285,10 +305,17 @@ export function CalendarPage() {
         />
       )}
       {phone ? (
-        <Peek />
+        <Peek day={onThat} onOpen={open} />
       ) : (
         cardId && (
-          <TaskCard id={cardId} draft={draft} point={point} onClose={() => open(null)} onOpen={open} />
+          <TaskCard
+            id={cardId}
+            day={onThat}
+            draft={draft}
+            point={point}
+            onClose={() => open(null)}
+            onOpen={open}
+          />
         )
       )}
     </>
@@ -372,6 +399,15 @@ type Act = {
   lit: string | undefined;
 };
 
+/** The day a block or a bar is on; one that is longer begins there. */
+const dayIn = (b: Block | Bar) => ('day' in b ? b.day : b.from);
+/** Puts what was dropped on a day there. */
+function dropOn(day: string, key: string, all: (Block | Bar)[]) {
+  const b = all.find((x) => x.key === key);
+  if (!b || dayIn(b) === day) return;
+  const task = onDay(b.task, dayIn(b));
+  void saveDates([task], moveToDay(task, day), 'Moved');
+}
 function BarStrip({
   days,
   bars,
@@ -404,8 +440,8 @@ function BarStrip({
             key={b.key}
             data-task={b.task.id}
             data-key={b.key}
-            draggable={!b.ghost}
-            onDragStart={(e) => e.dataTransfer.setData('text/task', b.task.id)}
+            draggable
+            onDragStart={(e) => e.dataTransfer.setData('text/task', b.key)}
             onClick={(e) => {
               e.stopPropagation();
               open(b.task.id, b.key);
@@ -454,6 +490,13 @@ function BarStrip({
         })}
     </div>
   );
+}
+/** As tall as a task is long. A short one has room for one line, in smaller letters where it must. */
+function sizeOf(minutes: number, hour: number): CSSProperties {
+  const height = Math.max(11, (minutes / 60) * hour - 2);
+  return height < 22
+    ? { height, padding: '0 6px', lineHeight: `${height}px`, fontSize: height < 16 ? '.66rem' : '.8rem' }
+    : { height, padding: '2px 6px', fontSize: '.8rem' };
 }
 function Grid({
   days,
@@ -512,7 +555,7 @@ function Grid({
     from.current = { clientX: e.clientX, clientY: e.clientY };
     // Also for a block that stays put: the time under it is not for a new task.
     e.stopPropagation();
-    if (e.button || touch.current || block?.ghost || block?.task.status) return;
+    if (e.button || touch.current || block?.task.status) return;
     e.preventDefault();
     grid.current!.setPointerCapture(e.pointerId);
     const s = spot(e);
@@ -582,22 +625,19 @@ function Grid({
       open(t.id, g.block!.key);
       return;
     }
-    const point = t.start_at === t.due_at && g.mode === 'move';
+    // Moved, it lasts as long as it did: also when that is too short to be drawn so.
+    const lasts = (Date.parse(t.due_at!) - Date.parse(t.start_at!)) / 60_000;
     const patch = {
       start_at: fromLocal(atMinute(g.day, g.from), t),
-      due_at: fromLocal(atMinute(g.day, point ? g.from : g.to), t),
+      due_at: fromLocal(atMinute(g.day, g.mode === 'move' ? g.from + lasts : g.to), t),
     };
-    void confirmDate(setMany([t], patch, 'Moved'), [t], 'Moved');
+    void saveDates([onDay(t, g.block!.day)], patch, g.mode === 'move' ? 'Moved' : 'Length changed');
   };
   const n = new Date(now);
   const nowM = n.getHours() * 60 + n.getMinutes();
   const top = (m: number) => ((m - h0 * 60) / 60) * hour;
   /** A task stays where it is while it is only pressed: that may be a click. */
   const held = drag?.moved ? drag.block : undefined;
-  const dropAll = (day: string, id: string) => {
-    const t = [...bars, ...blocks].find((b) => b.task.id === id)?.task;
-    if (t) void confirmDate(setMany([t], moveToDay(t, day), 'Moved'), [t], 'Moved');
-  };
   return (
     <div className="sheet" style={{ display: 'flex', flexDirection: 'column' }}>
       <div
@@ -621,7 +661,7 @@ function Grid({
                 key={day}
                 onClick={() => onAdd(presetDay(day))}
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => dropAll(day, e.dataTransfer.getData('text/task'))}
+                onDrop={(e) => dropOn(day, e.dataTransfer.getData('text/task'), bars)}
                 style={{ padding: 6, fontWeight: 700 }}
               >
                 {fromDay(day).toLocaleDateString('en-GB', { weekday: 'short' })}{' '}
@@ -730,7 +770,7 @@ function Grid({
                           const beside =
                             from.current.clientX > e.currentTarget.getBoundingClientRect().right + 2;
                           if (touch.current && beside) tap();
-                          else if (touch.current || b.ghost || b.task.status) open(b.task.id, b.key);
+                          else if (touch.current || b.task.status) open(b.task.id, b.key);
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault();
@@ -743,10 +783,8 @@ function Grid({
                           left: `calc((100% - var(--room)) * ${c.col / c.of} + 2px)`,
                           width: `calc((100% - var(--room)) / ${c.of} - 3px)`,
                           top: top(b.from),
-                          height: Math.max(20, ((b.to - b.from) / 60) * hour - 2),
+                          ...sizeOf(b.to - b.from, hour),
                           borderRadius: 'var(--r-block)',
-                          padding: '2px 6px',
-                          fontSize: '.8rem',
                           overflow: 'hidden',
                           ...(b.to - b.from < 45 && {
                             whiteSpace: 'nowrap' as const,
@@ -769,7 +807,7 @@ function Grid({
                         {b.to - b.from >= 45 && (
                           <div className="muted small">{time(atMinute(day, b.from))}</div>
                         )}
-                        {!b.ghost && !b.task.status && (
+                        {!b.task.status && (
                           <span
                             onPointerDown={(e) => down(e, b, 'end')}
                             style={{
@@ -777,7 +815,8 @@ function Grid({
                               left: 0,
                               right: 0,
                               bottom: 0,
-                              height: 7,
+                              // Of a short one the upper part is left to move it by.
+                              height: 'min(7px, 40%)',
                               cursor: 'ns-resize',
                             }}
                           />
@@ -796,16 +835,15 @@ function Grid({
                             : 2,
                         right: 2,
                         top: top(drag.from),
-                        height: ((drag.to - drag.from) / 60) * hour,
+                        ...sizeOf(drag.to - drag.from, hour),
                         // Green is for a new task; one that is moved keeps its own colours.
                         ...(held
                           ? { ...tint(held.task, look.lists, true), boxShadow: 'var(--shadow)' }
                           : { background: 'var(--brand)', color: 'var(--brand-ink)' }),
                         borderRadius: 'var(--r-block)',
-                        padding: '2px 8px',
-                        fontSize: '.8rem',
                         opacity: 0.9,
                         overflow: 'hidden',
+                        ...(drag.to - drag.from < 45 && { whiteSpace: 'nowrap' as const }),
                         zIndex: 3,
                       }}
                     >
@@ -857,10 +895,6 @@ function Month({
       ghost: b.ghost,
     })),
   ];
-  const drop = (day: string, id: string) => {
-    const t = [...bars, ...blocks].find((b) => b.task.id === id)?.task;
-    if (t) void confirmDate(setMany([t], moveToDay(t, day), 'Moved'), [t], 'Moved');
-  };
   return (
     <div
       className="sheet month"
@@ -885,7 +919,7 @@ function Month({
                 data-day={day}
                 onClick={() => onAdd(presetDay(day))}
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => drop(day, e.dataTransfer.getData('text/task'))}
+                onDrop={(e) => dropOn(day, e.dataTransfer.getData('text/task'), [...bars, ...blocks])}
                 style={{
                   borderLeft: day === week[0] ? undefined : '1px solid var(--line)',
                   padding: '3px 8px',

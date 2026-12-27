@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { PriorityFlag } from '@/components/item-icon';
-import { confirmDate } from '@/components/task-bits';
+import { saveDates } from '@/components/reach';
 import { useData } from '@/data';
 import { colorOf } from '@/lib/calendar';
 import {
@@ -15,7 +15,6 @@ import {
   startOfWeek,
   weekday,
 } from '@/lib/dates';
-import { setMany } from '@/lib/tasks';
 import type { Task } from '@/lib/types';
 import { groupTasks } from '@/lib/views';
 
@@ -40,8 +39,7 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
       onOpen(t.id);
       return;
     }
-    if (d.mode === 'move')
-      void confirmDate(setMany([t], moveToDay(t, addDays(startDay(t)!, d.days)), 'Moved'), [t], 'Moved');
+    if (d.mode === 'move') void saveDates([t], moveToDay(t, addDays(startDay(t)!, d.days)), 'Moved');
     else {
       const last = addDays(lastDay(t)!, d.days);
       const day = last < startDay(t)! ? startDay(t)! : last;
@@ -55,7 +53,7 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
               ),
             ).toISOString(),
           };
-      void confirmDate(setMany([t], patch, 'Length changed'), [t], 'Length changed');
+      void saveDates([t], patch, 'Length changed');
     }
   };
   return (

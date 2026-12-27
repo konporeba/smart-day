@@ -18,17 +18,28 @@ export function usePeek(): [string | null, (id: string | null, fresh?: boolean) 
       ),
   ];
 }
-export function Peek() {
+type Place = {
+  /** The later day of a repeating task that it was opened on. */
+  day?: string;
+  /** Instead of only the address. */
+  onOpen?: (id: string, key?: string) => void;
+};
+export function Peek(place: Place) {
   const [id, open] = usePeek();
-  return id && <Panel id={id} open={open} />;
+  return id && <Panel id={id} open={open} {...place} />;
 }
-function Panel({ id, open }: { id: string; open: (id: string | null) => void }) {
+function Panel({ id, open, day, onOpen }: Place & { id: string; open: (id: string | null) => void }) {
   useEscape(() => open(null));
   return (
     <>
       <div className="veil clear" style={{ zIndex: 39 }} onClick={() => open(null)} />
       <div className="peek">
-        <TaskDetail id={id} onClose={() => open(null)} onOpen={open} />
+        <TaskDetail
+          id={id}
+          day={day}
+          onClose={() => open(null)}
+          onOpen={(to, key) => (onOpen ? onOpen(to, key) : open(to))}
+        />
       </div>
     </>
   );

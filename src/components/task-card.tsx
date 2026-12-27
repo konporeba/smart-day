@@ -107,6 +107,7 @@ export function useDraftTask(): {
 /** A task beside its place on the page. A click on another task turns to it, any other click closes the card. */
 export function TaskCard({
   id,
+  day,
   draft,
   point,
   low,
@@ -114,6 +115,8 @@ export function TaskCard({
   onOpen,
 }: {
   id: string;
+  /** The later day of a repeating task that it was opened on. */
+  day?: string;
   draft: Draft | null;
   point: Point;
   /** At the bottom of a small screen, instead of beside its place. */
@@ -153,7 +156,7 @@ export function TaskCard({
             <X size={20} aria-hidden />
           </button>
         )}
-        <TaskDetail id={id} draft={draft} card onClose={onClose} onOpen={onOpen} />
+        <TaskDetail id={id} day={day} draft={draft} card onClose={onClose} onOpen={onOpen} />
       </div>
     </>
   );

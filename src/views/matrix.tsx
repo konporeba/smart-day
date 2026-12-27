@@ -24,11 +24,11 @@ import {
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { ListIcon } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
-import { confirmDate, PutOffBit, TagChip, TaskMenu, Tick, whenText } from '@/components/task-bits';
+import { saveDates } from '@/components/reach';
+import { PutOffBit, TagChip, TaskMenu, Tick, whenText } from '@/components/task-bits';
 import { useData } from '@/data';
 import { isOverdue } from '@/lib/dates';
 import { db } from '@/lib/db';
-import { setMany } from '@/lib/tasks';
 import { displayName } from '@/lib/list-icons';
 import type { Priority, Task, TaskRule } from '@/lib/types';
 import {
@@ -289,7 +289,7 @@ export function MatrixPage() {
         if (place(t) === to) return;
         const box = prefs.quadrants[to]!;
         const patch = fit(t, box.rule, today, (x) => place(x) === to);
-        if (patch) void confirmDate(setMany([t], patch, 'Moved'), [t], `Moved to ${box.name}`);
+        if (patch) void saveDates([t], patch, `Moved to ${box.name}`);
         else toast(`This task does not fit the rule of ${box.name}`);
       }}
     >

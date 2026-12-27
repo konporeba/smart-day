@@ -60,6 +60,12 @@ const WeekAhead = ({ size = 18 }: { size?: number }) => (
     <path d="M3 9h18M8 2v4M16 2v4M6.5 15.5h4M8.5 13.5v4M13.5 13h4l-2.3 5.5" />
   </svg>
 );
+/** Counts from the day a task is on, not from today: so it is no calendar page. */
+export const DayMore = () => (
+  <b className="day-more" aria-hidden>
+    +1
+  </b>
+);
 /** The days picked most, each with its own icon. */
 export const quickDays = (today: string): [name: string, day: string, icon: ReactNode][] => [
   ['Today', today, <Sun size={19} key="i" />],
@@ -261,6 +267,15 @@ export function DatePicker({
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="+1 day"
+                    title="+1 day, from the date it has"
+                    onClick={() => put(moveSpan(s, addDays(s.from, 1)))}
+                  >
+                    <DayMore />
+                  </button>
                 </div>
                 <MonthGrid from={w.start_at ? s.from : null} onPick={(day) => put(moveSpan(s, day))} />
               </>

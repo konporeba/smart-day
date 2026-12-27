@@ -1,12 +1,11 @@
-import { atMinute, type Block, spread } from './calendar';
+import { atMinute, type Block, SNAP, spread } from './calendar';
 import { addDays, dayKey, daysBetween, fromLocal, hasDuration, toLocal } from './dates';
 import type { Task } from './types';
 
 type Dated = Pick<Task, 'start_at' | 'due_at' | 'all_day' | 'floating'>;
 /** When a task happens, the way its pop-up edits it: days, and minutes after midnight unless it lasts all day. */
 export type Span = { from: string; to: string; clock: [start: number, end: number] | null };
-/** Times snap to this many minutes while dragging. */
-export const SNAP = 15;
+export { SNAP };
 
 export function spanOf(t: Dated): Span | null {
   if (!t.start_at || !t.due_at) return null;
@@ -34,17 +33,22 @@ export const moveSpan = (s: Span, day: string): Span => ({
   from: day,
   to: addDays(day, daysBetween(s.from, s.to)),
 });
+/** Never shorter than a task can be. */
+const longEnough = (s: Span): Span =>
+  s.clock && s.from === s.to && lengthOf(s) >= 0 && lengthOf(s) < SNAP
+    ? beginAt(s.from, s.clock[0], SNAP)
+    : s;
 /** Another end time. Within a day of the start it is the first such time after it, so 01:00 can be the next day. */
 export function endAt(s: Span, end: number): Span {
   if (!s.clock) return s;
   const [start] = s.clock;
   const to = lengthOf(s) < 1440 ? addDays(s.from, end < start ? 1 : 0) : s.to;
-  return { ...s, to, clock: [start, end] };
+  return longEnough({ ...s, to, clock: [start, end] });
 }
 /** Another last day. A day before the first one moves the first one too. */
 export function endOn(s: Span, day: string, length: number): Span {
   const next = { ...s, from: day < s.from ? day : s.from, to: day };
-  return next.clock && lengthOf(next) < 0 ? beginAt(next.from, next.clock[0], length) : next;
+  return next.clock && lengthOf(next) < 0 ? beginAt(next.from, next.clock[0], length) : longEnough(next);
 }
 
 /** Reads a typed time: 6, 615, 06:15, 6.15 or 6:15 pm. */
@@ -73,7 +77,7 @@ export function dayLoad(tasks: Task[], day: string, skip: string[] = []) {
     day,
   );
 }
-/** Blocks are drawn at least 20 minutes tall; this is when one really ends. */
+/** Blocks are drawn at least 15 minutes tall; this is when one really ends. */
 const ends = ({ task: t, from }: Block) =>
   hasDuration(t) ? from + (Date.parse(t.due_at!) - Date.parse(t.start_at!)) / 60_000 : from;
 export const clashes = (blocks: Block[], from: number, to: number) =>
