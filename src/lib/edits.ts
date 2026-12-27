@@ -24,6 +24,7 @@ import {
 import { withItems } from './tasks';
 import type { Task } from './types';
 import { fold } from './views';
+import { isWaiting, personOf, samePerson, waitingFor } from './waiting';
 import { clockText, parseClock } from './when';
 
 export type Details = {
@@ -45,6 +46,8 @@ export type Details = {
   /** All it should have, in minutes from its start, or from midnight when it has no time of day. */
   reminders?: { minutes: number[]; allDay: boolean };
   repeat?: { rule: string | null; from: Task['repeat_from'] };
+  /** Who it waits for from now on, with a day to check when it had none. Null: the owner does it. */
+  waiting?: Partial<Task>;
 };
 export type Raw = Record<string, unknown>;
 /** Why a wish cannot be carried out, for Claude to read. */
@@ -151,7 +154,11 @@ function readRepeat(x: Raw, t: Task): Details['repeat'] {
 
 // --- Reading what Claude asks for ----------------------------------------------------------------
 /** The details a wish names, without those the task has already. `t` is the task as it would be by then. */
-export function readDetails(x: Raw, t: Task, { tags }: Pick<Data, 'tags'>): Details {
+export function readDetails(
+  x: Raw,
+  t: Task,
+  { tags, prefs, look }: Pick<Data, 'tags' | 'prefs' | 'look'>,
+): Details {
   const out: Details = {};
   const { own } = splitNotes(t.content);
   if (x.title != null) {
@@ -209,6 +216,18 @@ export function readDetails(x: Raw, t: Task, { tags }: Pick<Data, 'tags'>): Deta
   if (subtasks.length && t.kind === 'note') no('A note cannot have subtasks.');
   if (subtasks.length) out.subtasks = subtasks;
 
+  if (x.waiting_for != null) {
+    const said = line(x.waiting_for);
+    const who = /^none$/i.test(said) ? '' : said;
+    if (who.length > 80) no('waiting_for is a name.');
+    if (who && t.kind === 'note') no('A note cannot wait for someone.');
+    if (!samePerson(who, personOf(t)))
+      out.waiting = waitingFor(t, who, {
+        workDays: prefs.plan.workDays,
+        today: look.today,
+        reminders: prefs.allDayReminders,
+      });
+  }
   if (x.reminders != null) {
     if (!t.start_at) no('Only a task with a date can have reminders.');
     const wrong = t.all_day
@@ -234,8 +253,10 @@ export function readDetails(x: Raw, t: Task, { tags }: Pick<Data, 'tags'>): Deta
 export function detailing(t: Task, d: Details): Partial<Task> {
   const { own, words } = splitNotes(t.content);
   const text = d.content ? d.content.now : own;
-  const { items, tags, reminders, repeat } = d;
+  const { items, tags, reminders, repeat, waiting } = d;
   return {
+    // It may have got a date since, which then is the day to check.
+    ...(waiting && (t.start_at ? { waiting_for: waiting.waiting_for } : waiting)),
     ...(d.name && { title: d.name }),
     ...((d.content || d.more) && {
       content: joinNotes(d.more ? [text.trimEnd(), d.more].filter(Boolean).join('\n\n') : text, words),
@@ -273,6 +294,8 @@ export function repeatName({ rule, from }: NonNullable<Details['repeat']>): stri
   const end = UNTIL || COUNT ? `, ${describeEnd(rule).replace(/^U/, 'u')}` : '';
   return `${describeRule(splitEnd(rule).rule)}${end}${from === 'completion' ? ', from the day it is done' : ''}`;
 }
+export const waitingName = (w: Partial<Task>) =>
+  isWaiting(w as Task) ? `waiting for ${personOf(w as Task)}` : 'yours to do';
 /** In words, for the middle of a sentence. */
 export function detailNames(d: Details, { look, taskById }: Pick<Data, 'look' | 'taskById'>): string[] {
   const tagged = (ids: string[]) => ids.map((id) => displayName(look.tags.get(id)?.name ?? '?')).join(', ');
@@ -301,6 +324,7 @@ export function detailNames(d: Details, { look, taskById }: Pick<Data, 'look' | 
     d.parent && `a subtask of “${taskById.get(d.parent)?.title ?? 'Untitled'}”`,
     d.parent === null && 'no longer a subtask',
     d.reminders && (d.reminders.minutes.length ? `reminders ${reminderNames(d.reminders)}` : 'no reminders'),
+    d.waiting && waitingName(d.waiting),
     d.repeat && (d.repeat.rule ? `repeats ${repeatName(d.repeat)}` : 'no longer repeats'),
   ];
   return out.filter((x): x is string => !!x);

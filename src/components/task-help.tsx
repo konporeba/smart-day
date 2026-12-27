@@ -20,10 +20,11 @@ import { db } from '@/lib/db';
 import { ownNotes } from '@/lib/keywords';
 import { spanName } from '@/lib/offers';
 import { update } from '@/lib/store';
-import { close } from '@/lib/tasks';
 import type { Task } from '@/lib/types';
 import type { Span } from '@/lib/when';
 import { at, Menu, type Point, toast } from '@/ui';
+import { letGo } from './finish';
+import { NoMeetings } from '@/lib/wispr';
 import { Markdown } from './markdown';
 
 export const troubleOf = (e: unknown): NoAnswer['trouble'] => {
@@ -51,7 +52,8 @@ export function useHelp<T>(ask: (signal: AbortSignal) => Promise<T>) {
       const got = await ask(own.signal);
       if (!own.signal.aborted) setState({ is: 'here', got });
     } catch (e) {
-      if (!own.signal.aborted) setState({ is: 'trouble', why: TROUBLES[troubleOf(e)] });
+      const why = e instanceof NoMeetings ? e.message : TROUBLES[troubleOf(e)];
+      if (!own.signal.aborted) setState({ is: 'trouble', why });
     }
   };
   return { state, begin, end };
@@ -206,12 +208,9 @@ export function Unstick({ task: t, onClose }: { task: Task; onClose: () => void 
   });
   const drop = () => {
     end();
-    void close([t], -1).then(() => {
-      toast("Marked as won't do", true);
-      onClose();
-    });
+    void letGo([t], live.current).then((yes) => yes && onClose());
   };
-  const letGo = (main: boolean) => (
+  const letGoButton = (main: boolean) => (
     <button className={`btn${main ? ' main' : ''}`} onClick={drop}>
       <Ban size={16} />
       Let it go
@@ -229,7 +228,7 @@ export function Unstick({ task: t, onClose }: { task: Task; onClose: () => void 
               <Sparkles size={16} />
               Find a 15-minute start
             </button>
-            {letGo(false)}
+            {letGoButton(false)}
           </div>
         )}
       </div>
@@ -267,13 +266,13 @@ export function Unstick({ task: t, onClose }: { task: Task; onClose: () => void 
       <div className="row">
         {first.letGo ? (
           <>
-            {letGo(true)}
+            {letGoButton(true)}
             {step}
           </>
         ) : (
           <>
             {step}
-            {letGo(false)}
+            {letGoButton(false)}
           </>
         )}
         <button className="btn plain" onClick={end}>

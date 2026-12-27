@@ -8,6 +8,7 @@ import {
   ListTodo,
   MessageCircle,
   Moon,
+  NotebookPen,
   Plus,
   RefreshCw,
   Search,
@@ -33,6 +34,8 @@ import { getSyncState, onSyncState, sync } from './lib/sync';
 import { Asker, isTyping, layersOpen, Modal, toast, Toaster } from './ui';
 import type { Task } from './lib/types';
 import type { Arrival } from './views/ask';
+import { useWispr, waitingMeetings, watchMeetings } from './lib/wispr';
+import { ConnectedPage } from './views/connected';
 import { TasksPage } from './views/tasks';
 
 const AskPage = lazy(async () => ({ default: (await import('./views/ask')).AskPage }));
@@ -42,37 +45,44 @@ const MatrixPage = lazy(async () => ({ default: (await import('./views/matrix'))
 const HabitsPage = lazy(async () => ({ default: (await import('./views/habits')).HabitsPage }));
 const FocusPage = lazy(async () => ({ default: (await import('./views/focus')).FocusPage }));
 const StatsPage = lazy(async () => ({ default: (await import('./views/stats')).StatsPage }));
+const MeetingsPage = lazy(async () => ({ default: (await import('./views/meetings')).MeetingsPage }));
 const SettingsPage = lazy(async () => ({ default: (await import('./views/settings')).SettingsPage }));
 export function App() {
   const { scheme } = useAppearance();
+  const alone = useLocation().pathname === '/connected';
   return (
     <>
       {/* A new element with each scheme: iOS may not notice that only the colour changed. */}
       <div key={scheme} className="top-edge" aria-hidden="true" />
-      <AuthGate>
-        {(userId) => (
-          <DataProvider userId={userId}>
-            <Routes>
-              <Route element={<Shell />}>
-                <Route path="/tasks/:scope" element={<TasksPage />} />
-                <Route path="/calendar" element={<CalendarPage />} />
-                <Route path="/plan" element={<PlanPage />} />
-                <Route path="/ask" element={<AskPage />} />
-                <Route path="/matrix" element={<MatrixPage />} />
-                <Route path="/habits" element={<HabitsPage />} />
-                <Route path="/focus" element={<FocusPage />} />
-                <Route path="/stats" element={<StatsPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="*" element={<Navigate to="/tasks/today" replace />} />
-              </Route>
-            </Routes>
-            <FocusEngine />
-            <Reminders />
-            <Toaster />
-            <Asker />
-          </DataProvider>
-        )}
-      </AuthGate>
+      {alone ? (
+        <ConnectedPage />
+      ) : (
+        <AuthGate>
+          {(userId) => (
+            <DataProvider userId={userId}>
+              <Routes>
+                <Route element={<Shell />}>
+                  <Route path="/tasks/:scope" element={<TasksPage />} />
+                  <Route path="/calendar" element={<CalendarPage />} />
+                  <Route path="/plan" element={<PlanPage />} />
+                  <Route path="/ask" element={<AskPage />} />
+                  <Route path="/meetings" element={<MeetingsPage />} />
+                  <Route path="/matrix" element={<MatrixPage />} />
+                  <Route path="/habits" element={<HabitsPage />} />
+                  <Route path="/focus" element={<FocusPage />} />
+                  <Route path="/stats" element={<StatsPage />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="*" element={<Navigate to="/tasks/today" replace />} />
+                </Route>
+              </Routes>
+              <FocusEngine />
+              <Reminders />
+              <Toaster />
+              <Asker />
+            </DataProvider>
+          )}
+        </AuthGate>
+      )}
     </>
   );
 }
@@ -110,12 +120,16 @@ function Shell() {
       ['/tasks/today', 'Tasks', <ListTodo key="i" size={21} />, true],
       ['/calendar', 'Calendar', <CalendarDays key="i" size={21} />, f.calendar],
       ['/plan', 'Plan', <CalendarCheck2 key="i" size={21} />, f.plan],
+      ['/meetings', 'Meetings', <NotebookPen key="i" size={21} />, f.meetings],
       ['/matrix', 'Matrix', <Grid2x2 key="i" size={21} />, f.matrix],
       ['/habits', 'Habits', <Leaf key="i" size={21} />, f.habits],
       ['/focus', 'Focus', <Hourglass key="i" size={21} />, f.focus],
       ['/stats', 'Progress', <TrendingUp key="i" size={21} />, true],
     ] as [string, string, ReactNode, boolean][]
   ).filter((l) => l[3]);
+  const linked = f.meetings && !!prefs.meetings.wispr;
+  useEffect(() => (linked ? watchMeetings() : undefined), [linked]);
+  const fresh = waitingMeetings(useWispr(), prefs.meetings);
   const askLink: (typeof links)[number] = ['/ask', 'Ask', <MessageCircle key="i" size={21} />, f.ask];
   /** What Ask is told about where it was opened. */
   const here: Arrival = {
@@ -173,6 +187,7 @@ function Shell() {
             w: '/tasks/week',
             c: '/calendar',
             l: '/plan',
+            n: '/meetings',
             m: '/matrix',
             h: '/habits',
             f: '/focus',
@@ -212,6 +227,11 @@ function Shell() {
     >
       {icon}
       {name}
+      {to === '/meetings' && fresh > 0 && (
+        <span className="tally" title={`${fresh} new`}>
+          {fresh}
+        </span>
+      )}
     </NavLink>
   );
   return (
@@ -263,7 +283,7 @@ function Shell() {
         {f.ask && link(askLink)}
         <button onClick={() => setFind(true)}>
           <Search size={21} />
-          {s.phase === 'error' && <span className="dot bad" />}More
+          {s.phase === 'error' ? <span className="dot bad" /> : fresh > 0 && <span className="dot new" />}More
         </button>
       </nav>
       {ADDS_TASKS.test(path) && (
@@ -275,7 +295,9 @@ function Shell() {
         <Palette
           onClose={() => setFind(false)}
           links={[
-            ...links,
+            ...links.map((l): typeof l =>
+              l[0] === '/meetings' && fresh ? [l[0], `Meetings, ${fresh} new`, l[2], l[3]] : l,
+            ),
             ...(f.ask ? [askLink] : []),
             ['/settings', 'Settings', <Settings key="i" size={18} />, true],
           ]}

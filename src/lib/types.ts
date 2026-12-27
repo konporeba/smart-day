@@ -21,6 +21,8 @@ export type List = Base &
     hidden_from_smart: boolean;
     archived_at: string | null;
     sort_order: number;
+    /** What belongs here, in the owner's words. Only there once something was written, like a tag's icon. */
+    about?: string | null;
   };
 export type Section = Base & { list_id: string | null; name: string; sort_order: number };
 export type Tag = Base &
@@ -76,6 +78,8 @@ export type Task = Base & {
   estimate_minutes: number | null;
   estimate_pomos: number | null;
   sort_order: number;
+  /** Who does it instead of the owner, whose own part is to check on its date. Only there once someone was named. */
+  waiting_for?: string | null;
 };
 export type Comment = Base & { task_id: string; body: string };
 export type TaskEvent = Base & { task_id: string; action: string; detail: Record<string, unknown> };

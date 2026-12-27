@@ -95,10 +95,12 @@ import {
   WineOff,
   Wrench,
   Zap,
+  UserRoundClock,
 } from 'lucide-react';
 import { ICON_NAMES, iconFor, type IconName } from '@/lib/list-icons';
 import type { Habit, List, Tag, Task } from '@/lib/types';
 import { PRIORITIES } from '@/lib/views';
+import { personOf } from '@/lib/waiting';
 
 const SHAPES: Record<IconName, LucideIcon> = {
   list: ListLines,
@@ -212,23 +214,28 @@ export function TagIcon({ tag, size = 18 }: { tag: Pick<Tag, 'name' | 'icon' | '
   const Shape = SHAPES[iconFor(tag, 'tag')];
   return <Shape size={size} className="glyph" style={{ color: tag.color ?? undefined }} aria-hidden />;
 }
-/** A task's priority where its block has the colour of its list. Nothing for a task without one. */
+/** Where a task's block has the colour of its list: its priority, and whether someone else has it. */
 export function PriorityFlag({
-  task: { priority },
+  task: t,
   size = 11,
 }: {
-  task: Pick<Task, 'priority'>;
+  task: Pick<Task, 'priority' | 'waiting_for'>;
   size?: number;
 }) {
-  if (!priority) return null;
+  const who = personOf(t);
   return (
-    <Flag
-      size={size}
-      className="flagged"
-      style={{ color: `var(--p${priority})` }}
-      fill="currentColor"
-      aria-label={`${PRIORITIES.find((p) => p.value === priority)!.name} priority`}
-    />
+    <>
+      {who && <UserRoundClock size={size} className="flagged" aria-label={`Waiting for ${who}`} />}
+      {t.priority > 0 && (
+        <Flag
+          size={size}
+          className="flagged"
+          style={{ color: `var(--p${t.priority})` }}
+          fill="currentColor"
+          aria-label={`${PRIORITIES.find((p) => p.value === t.priority)!.name} priority`}
+        />
+      )}
+    </>
   );
 }
 /** A habit's icon, on a tile of its colour when `tile` gives the tile's size. */

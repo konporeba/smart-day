@@ -1,8 +1,9 @@
 // Development only: made-up data for trying the interface without an account (open /?demo).
-import type { Ask as Assist, Filed, Improved, Place, Smaller, Tidied } from '@/lib/assist';
+import type { Ask as Assist, Filed, Improved, Noted, Place, Smaller, Tidied } from '@/lib/assist';
 import type { Block, Message, Reply } from '@/lib/chat';
 import { addDays, allDayIso, fromDay, today, weekday } from '@/lib/dates';
 import { build, db, newId } from '@/lib/db';
+import type { Listing, Meeting, Wish } from '@/lib/notetaker';
 import type { Ask, Guessed, Heard } from '@/lib/planning';
 import type { Reading } from '@/lib/screenshot';
 import type { Priority, Task } from '@/lib/types';
@@ -70,7 +71,20 @@ export async function seedDemo() {
     tag_ids: [tags[1]!.id],
     progress: 25,
   });
+  /** A topic from several meetings, with steps that other people do. */
+  const topic = t('Autumn exhibition', work.id, null, 3, { tag_ids: [tags[1]!.id] });
+  const step = (title: string, who: string | null, day: string | null, more: Partial<Task> = {}) =>
+    t(title, work.id, day, 0, { parent_id: topic.id, ...(who && { waiting_for: who }), ...more });
   const tasks = [
+    topic,
+    step('Send the floor plan', 'Austin', now),
+    step('Confirm the insurance for the paintings', 'Marta', addDays(now, 2)),
+    step('Choose the opening date', null, addDays(now, 1)),
+    step('Ask three printers for a price', 'Austin', null, {
+      status: 2,
+      completed_at: at(addDays(now, -1), 12),
+    }),
+    t('Bring back the ladder', home.id, workday(3), 0, { waiting_for: 'Tomek' }),
     parent,
     t('Write the invitation', work.id, addDays(now, 1), 3, { parent_id: parent.id }),
     t('Book the room', work.id, now, 5, { parent_id: parent.id }),
@@ -139,14 +153,14 @@ export async function seedDemo() {
     ),
   ];
   /** Put off by one day on each of the last days before today. */
-  const postponed = (title: string, times: number) => {
+  const postponed = (title: string, times: number, ask?: string) => {
     const task = tasks.find((x) => x.title === title)!;
     const due = task.due_at!.slice(0, 10);
     return Array.from({ length: times }, (_, i) =>
       build('task_events', {
         task_id: task.id,
         action: 'date',
-        detail: { from: addDays(due, i - times), to: addDays(due, i + 1 - times) },
+        detail: { from: addDays(due, i - times), to: addDays(due, i + 1 - times), ...(ask && { ask }) },
         created_at: at(addDays(now, i - times), 18),
       }),
     );
@@ -202,6 +216,7 @@ export async function seedDemo() {
           ...postponed('Book the room', 3),
           ...postponed('Sketch the poster', 6),
           ...postponed('Pack for the mountains', 1),
+          ...postponed('Send the floor plan', 2, 'Austin'),
         ]),
       db.rows('habit_sections').add(evening),
       db.rows('habits').bulkAdd(habits),
@@ -364,6 +379,13 @@ export async function demoReply(
       `**${name} is the fullest day,** at ${share(top)}% of your work time. ${more}\n\n[[days ${now} ${to}]]\n\nThree tasks keep slipping:\n\n${rows(result(1).tasks)}`,
     );
   }
+  if (/wait/.test(question)) {
+    if (!step) return ask(call('find_tasks', { waiting: true, limit: 7 }));
+    const { tasks, total } = result(0);
+    return say(
+      `**${total} tasks wait for others.** Ask ${tasks[0].waiting_for} first: that one is due for a check.\n\n${rows(tasks)}`,
+    );
+  }
   if (/slip|postpon/.test(question)) {
     if (!step) return ask(call('find_tasks', { postponed: true, limit: 3 }));
     const { tasks } = result(0);
@@ -501,8 +523,9 @@ export async function demoHelp(ask: Ask): Promise<Heard | Guessed> {
 }
 
 /** Made-up help with tasks. It knows a few words, in English and in Polish. */
-export async function demoAssist(ask: Assist): Promise<Filed | Improved | Smaller | Tidied> {
+export async function demoAssist(ask: Assist): Promise<Filed | Improved | Smaller | Tidied | Noted> {
   await new Promise((done) => setTimeout(done, 1100));
+  if (ask.kind === 'steps') return demoSteps(ask);
   const text = fold(ask.kind === 'file' || ask.kind === 'tidy' ? ask.tasks[0]!.title : ask.task.title);
   if (/fail/.test(text)) throw new TypeError('demo');
   const emoji = (title: string) => {
@@ -566,4 +589,78 @@ export async function demoAssist(ask: Assist): Promise<Filed | Improved | Smalle
         : keep;
     }),
   };
+}
+/** Takes the lines that name someone in brackets, as meeting recorders write them. */
+function demoSteps(ask: Extract<Assist, { kind: 'steps' }>): Noted {
+  const { notes } = ask.meeting;
+  const known = ask.topics.find((t) => t.title === 'Autumn exhibition');
+  const lines = [...notes.matchAll(/^\s*[-*]\s*\(([^)]+)\)\s*(.+?)\.?\s*$/gm)];
+  const own = (who: string) => fold(who) === fold(ask.me);
+  const alone = (title: string) => /ladder|dentist|holiday/i.test(title);
+  return {
+    topics: [
+      { id: 'n1', title: '🖨️ New catalogue', list: ask.lists.find((l) => l.name === 'Studio')?.id ?? null },
+    ],
+    steps: lines.map(([, who, title]) => ({
+      ...{ who: own(who!) ? 'me' : who!, title: title!, tags: [], due: null, list: null },
+      topic: alone(title!) ? null : /catalogue|print/i.test(title!) ? 'n1' : (known?.task ?? 'n1'),
+      notes: /quote|price/i.test(title!) ? 'Two sizes were discussed: A4 and A5.' : null,
+      checklist: /check/i.test(title!) ? ['The cover', 'The prices'] : [],
+      matters: !/coffee/i.test(title!),
+      same: known?.steps?.find((s) => fold(s.title) === fold(title!))?.task ?? null,
+    })),
+    done: (known?.steps ?? [])
+      .filter((s) => /insurance/.test(s.title) && /insurance is (signed|confirmed)/i.test(notes))
+      .map((s) => ({ task: s.task, why: 'The insurance is confirmed' })),
+  };
+}
+
+/** Made-up meetings, connected with one click. */
+let joined = false;
+export async function demoWispr(
+  wish: Wish,
+): Promise<Listing | (Meeting & { notes: string }) | { url: string }> {
+  await new Promise((done) => setTimeout(done, 700));
+  const at = (days: number, h: number) => {
+    const d = fromDay(addDays(today(), -days));
+    d.setHours(h);
+    return d.toISOString();
+  };
+  const { NoMeetings } = await import('@/lib/wispr');
+  const all: Meeting[] = [
+    ['Garden day', at(0, 9), false],
+    ['Catalogue and exhibition', at(1, 13), true],
+    ['Studio round', at(3, 10), true],
+    ['Yearly slides', at(12, 11), true],
+    ['Talk with the printer', at(20, 15), true],
+  ].map(([title, start, ready], i) => ({
+    ...{ id: `m${i}`, title: String(title), start: String(start), ready: !!ready },
+    link: `https://notes.wisprflow.ai/shared/demo-${i}`,
+  }));
+  if (wish.do === 'connect') {
+    joined = true;
+    return { url: '/meetings?wispr=yes&demo' };
+  }
+  if (wish.do === 'disconnect') joined = false;
+  if (wish.do === 'meetings') {
+    // Coming back loads the page anew.
+    joined ||= /wispr|demo/.test(location.search) || sessionStorage.getItem('demo') === '1';
+    if (!joined) throw new NoMeetings('not-connected');
+    return { meetings: all, me: 'Jo Miller' };
+  }
+  if (wish.do === 'notes')
+    return {
+      ...all.find((m) => m.id === wish.id)!,
+      notes: [
+        'The insurance is confirmed. Two print sizes are possible.',
+        '### Next steps',
+        '- (Speaker 1) Ask the printer for a quote for the catalogue.',
+        '- (Austin) Send the floor plan.',
+        '- (Austin) Measure the big wall for the posters.',
+        '- (Jo Miller) Check the texts of the catalogue.',
+        '- (Ela) Bring coffee for the next meeting.',
+        '- (Jo Miller) Bring back the ladder from the attic.',
+      ].join('\n'),
+    };
+  return { url: '' };
 }

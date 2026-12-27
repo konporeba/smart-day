@@ -8,6 +8,7 @@ import { write } from '@/lib/store';
 import type { Run } from '@/lib/focus';
 import type { Folder, List, Priority, Section, Tag, Task, ViewOptions } from '@/lib/types';
 import { DEFAULT_QUADRANTS, type Lookup, type Quadrant } from '@/lib/views';
+import { type Asks, asksBy, type Steps, stepsBy } from '@/lib/waiting';
 
 export type Show = 'show' | 'hide' | 'auto';
 export const SMART = {
@@ -16,6 +17,7 @@ export const SMART = {
   week: 'Next 7 days',
   all: 'Everything',
   inbox: 'Inbox',
+  waiting: 'Waiting',
   completed: 'Done',
   wontdo: "Won't do",
   trash: 'Trash',
@@ -35,6 +37,7 @@ export type Prefs = {
     matrix: boolean;
     focus: boolean;
     habits: boolean;
+    meetings: boolean;
   };
   defaultList: string | null;
   defaultDate: 'none' | 'today' | 'tomorrow';
@@ -75,6 +78,11 @@ export type Prefs = {
   /** When to remind the owner to plan the next day. */
   evening: string | null;
   habitNudges: boolean;
+  /**
+   * The owner's name in the notes of meetings, and which meetings were gone through, with the day. `wispr` is there
+   * while Wispr Flow is connected: the first day of which meetings count as new.
+   */
+  meetings: { me: string; read: Record<string, string>; wispr?: string };
 };
 export const DEFAULT_PREFS: Prefs = {
   text: 'normal',
@@ -87,12 +95,21 @@ export const DEFAULT_PREFS: Prefs = {
     week: 'show',
     all: 'hide',
     inbox: 'show',
+    waiting: 'auto',
     completed: 'show',
     wontdo: 'auto',
     trash: 'show',
     summary: 'show',
   },
-  features: { calendar: true, plan: true, ask: true, matrix: true, focus: true, habits: true },
+  features: {
+    calendar: true,
+    plan: true,
+    ask: true,
+    matrix: true,
+    focus: true,
+    habits: true,
+    meetings: true,
+  },
   defaultList: null,
   defaultDate: 'none',
   defaultMinutes: 30,
@@ -120,6 +137,7 @@ export const DEFAULT_PREFS: Prefs = {
   daily: null,
   evening: null,
   habitNudges: true,
+  meetings: { me: '', read: {} },
 };
 let saving: Promise<unknown> = Promise.resolve();
 /** One at a time, so two quick changes never overwrite each other. */
@@ -155,6 +173,10 @@ export type Data = {
   taskById: Map<string, Task>;
   /** Tasks that were postponed, by id. */
   putOffs: Map<string, PutOff>;
+  /** How often people were asked about their tasks. */
+  asks: Asks;
+  /** How far along tasks with subtasks are, by id. */
+  steps: Map<string, Steps>;
   look: Lookup;
   childTags: (id: string) => string[];
   listOf: (t: Pick<Task, 'list_id'>) => List | undefined;
@@ -190,6 +212,9 @@ export function DataProvider({ userId, children }: { userId: string; children: R
   const open = useLiveQuery(async () => live(await db.rows('tasks').where('status').equals(0).toArray()), []);
   const events = useLiveQuery(() => db.rows('task_events').toArray(), []);
   const putOffs = useMemo(() => putOffsByTask(events ?? []), [events]);
+  const asks = useMemo(() => asksBy(events ?? []), [events]);
+  const kids = useLiveQuery(() => db.rows('tasks').where('parent_id').above('').toArray(), []);
+  const steps = useMemo(() => stepsBy(kids ?? []), [kids]);
   const today = todayKey(new Date(now));
   const value = useMemo<Data | null>(() => {
     if (!small || !open) return null;
@@ -203,13 +228,14 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       pomo: { ...D.pomo, ...saved.pomo },
       calendar: { ...D.calendar, ...saved.calendar },
       plan: { ...D.plan, ...saved.plan },
+      meetings: { ...D.meetings, ...saved.meetings },
     };
     const byId = new Map(allLists.map((l) => [l.id, l]));
     const taskById = new Map(open.map((t) => [t.id, t]));
     const shut = new Set(allLists.filter((l) => l.archived_at).map((l) => l.id));
-    const kids = new Map<string, string[]>();
+    const under = new Map<string, string[]>();
     for (const t of rest.tags)
-      if (t.parent_id) kids.set(t.parent_id, [...(kids.get(t.parent_id) ?? []), t.id]);
+      if (t.parent_id) under.set(t.parent_id, [...(under.get(t.parent_id) ?? []), t.id]);
     return {
       ...rest,
       allLists,
@@ -217,16 +243,18 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       tasks: open.filter((t) => !shut.has(t.list_id ?? '')),
       taskById,
       putOffs,
+      asks,
+      steps,
       userId,
       today,
       now,
       prefs,
       setPrefs: (p) => savePrefs(userId, p),
       look: { lists: byId, tags: new Map(rest.tags.map((t) => [t.id, t])), sections: rest.sections, today },
-      childTags: (id) => kids.get(id) ?? [],
+      childTags: (id) => under.get(id) ?? [],
       listOf: (t) => byId.get(t.list_id ?? ''),
     };
-  }, [small, open, putOffs, userId, today, now]);
+  }, [small, open, putOffs, asks, steps, userId, today, now]);
   useEffect(() => {
     if (value) document.documentElement.dataset.text = value.prefs.text;
   }, [value?.prefs.text]);

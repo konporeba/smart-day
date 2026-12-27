@@ -11,6 +11,7 @@ import type { Ask, Heard } from './planning';
 import { isDay, minutes } from './screenshot';
 import { supabase } from './sync';
 import type { Task } from './types';
+import { isWaiting } from './waiting';
 import { clockText, lengthText, SNAP } from './when';
 
 /** One thing that was asked for. Its text goes without the day, when it is about one. */
@@ -224,7 +225,9 @@ export function tellPlan(data: Data, plan: Plan, earlier: Request[], names: stri
   const asks = new Map(plan.decisions.map((d) => [d.task.id, ASKS[d.kind]]));
   const inside = data.tasks.filter((t) => at.has(t.id) || asks.has(t.id));
   const others = data.tasks
-    .filter((t) => t.kind !== 'note' && !at.has(t.id) && !asks.has(t.id) && !isFixed(t, areaOf(t)))
+    .filter(
+      (t) => t.kind !== 'note' && !isWaiting(t) && !at.has(t.id) && !asks.has(t.id) && !isFixed(t, areaOf(t)),
+    )
     .sort(
       (a, b) =>
         (a.start_at ?? '9').localeCompare(b.start_at ?? '9') || b.created_at.localeCompare(a.created_at),

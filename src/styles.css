@@ -329,6 +329,23 @@ mark {
 .dot.bad {
   background: var(--late);
 }
+.dot.new {
+  background: var(--brand);
+}
+/* How many new meetings there are. */
+.tally {
+  position: absolute;
+  top: 3px;
+  right: 9px;
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--brand);
+  color: var(--card);
+  font-size: 0.66rem;
+  line-height: 17px;
+  text-align: center;
+}
 .page {
   min-width: 0;
   height: 100%;
@@ -1092,6 +1109,95 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 }
 .line .put-off {
   font-size: 0.76rem;
+}
+/* Who has a task instead of the owner. */
+.wait {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 8px 1px 6px;
+  border-radius: 6px;
+  background: var(--q4-soft);
+  color: var(--q4);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+}
+.wait > svg,
+.wait button {
+  flex: none;
+}
+.wait button {
+  display: flex;
+}
+.wait .asked {
+  flex: none;
+  padding-left: 6px;
+  border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  font-weight: 500;
+}
+button.wait:hover {
+  background: color-mix(in srgb, var(--q4) 16%, var(--q4-soft));
+}
+.chip-row .wait {
+  padding: 3px 10px;
+}
+.task.done .wait {
+  background: none;
+  padding-inline: 0;
+  color: inherit;
+}
+.all-closed {
+  color: var(--brand);
+  font-weight: 600;
+}
+/* On an open follow-up: who has it, and the three things that can come of asking. */
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 6px;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--r);
+  background: var(--q4-soft);
+  color: var(--q4);
+}
+.waiting > svg {
+  flex: none;
+}
+.waiting > button.grow {
+  display: grid;
+  min-width: 9em;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.waiting b {
+  font-weight: 650;
+}
+.waiting > .row {
+  gap: 6px;
+}
+.detail h3 .steps {
+  font: inherit;
+  font-weight: 500;
+  margin-left: 8px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.all-done {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 6px 0 2px;
+  padding: 7px 8px 7px 12px;
+  border-radius: var(--r-btn);
+  background: var(--tint);
+  color: var(--brand);
+  font-weight: 600;
 }
 .put-offs .put-off {
   gap: 6px;
@@ -5159,6 +5265,196 @@ label.change {
   /* Down to the edge of the window. */
   box-shadow: 0 40px 0 var(--card);
 }
+.about {
+  gap: 5px;
+}
+.meetings {
+  max-width: 720px;
+  gap: 16px;
+}
+.meetings label.stack {
+  gap: 5px;
+  font-weight: 550;
+}
+.meetings textarea {
+  min-height: 190px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.meetings + .meetings {
+  margin-top: 16px;
+}
+.meetings .paste {
+  justify-self: start;
+}
+.wispr {
+  display: grid;
+  gap: 12px;
+}
+.wispr h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+.wispr h2 > svg {
+  flex: none;
+  color: var(--brand);
+}
+.wispr h3 {
+  margin: 4px 0 -6px;
+}
+.wispr p {
+  margin: 0;
+}
+.wispr ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.wispr li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+}
+.wispr .open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+  text-align: left;
+}
+.wispr .open:disabled {
+  opacity: 0.6;
+}
+.wispr .open > svg {
+  flex: none;
+  color: var(--faint);
+}
+.wispr .what {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.wispr .name {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.wispr .rest .name {
+  font-weight: 450;
+  color: var(--soft);
+}
+.wispr small {
+  font-size: 0.84rem;
+  color: var(--soft);
+}
+.turning {
+  animation: turn 1s linear infinite;
+}
+/* The next steps of a meeting, by topic. */
+.steps-review,
+.steps-review li {
+  grid-template-columns: minmax(0, 1fr);
+}
+.steps-review .topic > header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+}
+.steps-review .topic > header > svg {
+  flex: none;
+  color: var(--brand);
+}
+.steps-review .topic > header b {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.steps-review .topic > header input,
+.steps-review textarea.name {
+  min-width: 0;
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.steps-review .topic > header input {
+  margin-right: 0;
+  font-weight: 650;
+}
+.steps-review textarea.name {
+  display: block;
+  width: calc(100% + 16px);
+  field-sizing: content;
+  resize: none;
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .steps-review :is(.topic > header input, textarea.name):hover {
+    border-color: var(--line);
+  }
+}
+.steps-review :is(.topic > header input, textarea.name):focus {
+  outline: 0;
+  border-color: var(--brand);
+  background: var(--card);
+}
+.steps-review li {
+  display: grid;
+  gap: 8px;
+  padding: 11px 0;
+}
+.steps-review li.off .what {
+  opacity: 0.6;
+}
+.steps-review li.off {
+  opacity: 1;
+}
+.steps-review .what {
+  gap: 4px;
+}
+.steps-review .to {
+  justify-content: flex-start;
+  align-items: center;
+  margin: 0;
+}
+.steps-review .seg button {
+  padding: 3px 10px;
+  font-size: 0.86rem;
+}
+.steps-review .parts {
+  display: flex;
+  gap: 6px;
+}
+.steps-review .parts svg {
+  flex: none;
+  margin-top: 3px;
+}
+.steps-review .same {
+  color: var(--sun);
+}
+.chip.need {
+  background: var(--q3-soft);
+  color: var(--q3);
+  font-weight: 600;
+}
+.speakers {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r);
+  background: var(--q4-soft);
+}
+.speakers small {
+  display: block;
+}
 .vague {
   display: flex;
   flex-wrap: wrap;
@@ -5380,6 +5676,9 @@ label.change {
   }
 }
 @media (max-width: 760px) {
+  .steps-review footer .grow {
+    flex-basis: 100%;
+  }
   .send,
   .chat .send {
     width: 44px;

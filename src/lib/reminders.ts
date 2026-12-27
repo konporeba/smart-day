@@ -4,6 +4,7 @@ import type { Notice } from './notices';
 import type { Area } from './planner';
 import { habitDue, reminderMinutes, reminderText, ruleParts } from './recurrence';
 import type { Checkin, Habit, Task } from './types';
+import { isWaiting, personOf } from './waiting';
 
 // Shared by the app and the server, so every time zone is named: nothing here reads the machine's own.
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -100,6 +101,7 @@ export type Watched = {
     | 'priority'
     | 'repeat_rule'
     | 'list_id'
+    | 'waiting_for'
   >[];
   habits: Pick<Habit, 'id' | 'name' | 'quote' | 'reminders' | 'repeat_rule' | 'start_date'>[];
   checkins: Pick<Checkin, 'habit_id' | 'day' | 'status'>[];
@@ -145,7 +147,7 @@ export function due(w: Watched, from: number, to: number): Notice[] {
       out.push({
         at,
         title: t.title || 'Untitled',
-        body: word + clock,
+        body: `${isWaiting(t) ? `Waiting for ${personOf(t)}. ` : ''}${word}${clock}`,
         tag: `task-${t.id}`,
         url: `/tasks/today?task=${t.id}`,
         taskId: t.id,
@@ -212,7 +214,7 @@ export function due(w: Watched, from: number, to: number): Notice[] {
       if (!hit(at)) continue;
       const next = addDays(day, 1);
       // What Plan would ask about, or give a time.
-      const mine = open.filter((t) => !t.repeat_rule && w.areaOf(t) !== 'meeting');
+      const mine = open.filter((t) => !t.repeat_rule && !isWaiting(t) && w.areaOf(t) !== 'meeting');
       const left = mine.filter((t) => {
         if (dayOf(t, t.due_at!) > day) return false;
         const clock = t.due_at!.slice(11, 16);

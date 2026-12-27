@@ -12,6 +12,7 @@ import { type Change, commit } from './store';
 import { closing, movingToList } from './tasks';
 import { twinsOf } from './twins';
 import type { Task } from './types';
+import { isWaiting } from './waiting';
 
 /** So many days without a date make a task an old one. */
 const OLD = 60;
@@ -31,7 +32,7 @@ export function oldTasks({ tasks, today, look }: Pick<Data, 'tasks' | 'today' | 
   const seen = seenOnes();
   return tasks
     .filter((t) => {
-      if (t.kind === 'note' || t.parent_id || t.pinned || !t.title.trim()) return false;
+      if (t.kind === 'note' || t.parent_id || t.pinned || isWaiting(t) || !t.title.trim()) return false;
       if (!t.list_id) return true;
       const long = !t.start_at && dayKey(new Date(t.created_at)) < before;
       return long && look.lists.get(t.list_id)?.kind !== 'note' && !((seen[t.id] ?? '') > before);

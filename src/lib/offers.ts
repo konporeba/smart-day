@@ -141,10 +141,22 @@ export function effects(offers: Offer[], desk: Desk): Effect[] {
   });
 }
 
-/** What the owner should know before agreeing to a time. */
+/** How many open steps would close along with a task, besides those that are closed on their own. */
+export function leftUnder(o: Offer, { tasks }: Pick<Desk, 'tasks'>, others: Offer[] = []): number {
+  const count = (id: string): number =>
+    tasks.reduce((n, t) => {
+      const own = t.parent_id === id && !others.some((x) => x.kind === 'close' && x.task === t.id);
+      return n + (own ? 1 + count(t.id) : 0);
+    }, 0);
+  return count(o.task);
+}
+/** What the owner should know before agreeing to it. */
 export function snags(o: Offer, desk: Desk, others: Offer[] = []): string[] {
   const t = desk.taskById.get(o.task);
   const out: string[] = [];
+  const steps = o.kind === 'close' ? leftUnder(o, desk, others) : 0;
+  if (steps)
+    out.push(steps === 1 ? 'A step under it is still open' : `${steps} steps under it are still open`);
   if (t?.repeat_rule && o.kind === 'move' && o.span) out.push('Repeats: later dates follow the new one');
   if (t && o.kind === 'edit' && o.content) {
     const own = ownNotes(t.content);

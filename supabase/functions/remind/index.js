@@ -55,6 +55,10 @@ function reminderMinutes(trigger) {
 var fold = (s) => s.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/\p{M}/gu, "");
 var text = new Intl.Collator("pl", { numeric: true, sensitivity: "base" });
 
+// src/lib/waiting.ts
+var personOf = (t) => t.waiting_for?.trim() ?? "";
+var isWaiting = (t) => !!personOf(t);
+
 // src/lib/planner.ts
 var DEFAULT_RULES = {
   workDays: [0, 1, 2, 3, 4],
@@ -92,6 +96,7 @@ var short = once(
   (day) => fromDay(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })
 );
 var long = once((day) => fromDay(day).toLocaleDateString("en-GB", { weekday: "long" }));
+var dayOfWeek = once(weekday);
 
 // src/lib/focus.ts
 var MIN = 6e4;
@@ -174,7 +179,7 @@ function due(w, from, to) {
       out.push({
         at,
         title: t.title || "Untitled",
-        body: word + clock,
+        body: `${isWaiting(t) ? `Waiting for ${personOf(t)}. ` : ""}${word}${clock}`,
         tag: `task-${t.id}`,
         url: `/tasks/today?task=${t.id}`,
         taskId: t.id
@@ -226,7 +231,7 @@ function due(w, from, to) {
       const at = instant(day, toMinutes(w.evening), w.zone);
       if (!hit(at)) continue;
       const next = addDays(day, 1);
-      const mine = open.filter((t) => !t.repeat_rule && w.areaOf(t) !== "meeting");
+      const mine = open.filter((t) => !t.repeat_rule && !isWaiting(t) && w.areaOf(t) !== "meeting");
       const left = mine.filter((t) => {
         if (dayOf(t, t.due_at) > day) return false;
         const clock = t.due_at.slice(11, 16);
@@ -378,7 +383,7 @@ var plain = (rows) => [...rows].map(
 async function watched(user) {
   const [prefs, tasks, habits, checkins, lists] = await Promise.all([
     sql`select data from public.preferences where user_id = ${user}`,
-    sql`select t.id, t.title, t.start_at, t.due_at, t.all_day, t.floating, t.reminders, t.status, t.kind, t.priority, t.repeat_rule, t.list_id from public.tasks t left join public.lists l on l.id = t.list_id
+    sql`select t.id, t.title, t.start_at, t.due_at, t.all_day, t.floating, t.reminders, t.status, t.kind, t.priority, t.repeat_rule, t.list_id, t.waiting_for from public.tasks t left join public.lists l on l.id = t.list_id
         where t.user_id = ${user} and t.status = 0 and t.deleted_at is null and t.start_at is not null and l.archived_at is null`,
     sql`select id, name, quote, reminders, repeat_rule, start_date::text from public.habits where user_id = ${user} and deleted_at is null and archived_at is null and cardinality(reminders) > 0`,
     sql`select habit_id, day::text, status from public.habit_checkins where user_id = ${user} and deleted_at is null and day > current_date - 10`,

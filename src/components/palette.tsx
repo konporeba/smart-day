@@ -7,6 +7,7 @@ import { db } from '@/lib/db';
 import { displayName } from '@/lib/list-icons';
 import type { Task } from '@/lib/types';
 import { fold } from '@/lib/views';
+import { personOf } from '@/lib/waiting';
 import { Modal } from '@/ui';
 import { ListIcon, TagIcon } from './item-icon';
 import { Meta, Tick } from './task-bits';
@@ -49,7 +50,9 @@ export function Palette({
         !x.deleted_at &&
         (said.has(x.id) ||
           words.every((w) =>
-            fold(`${x.title} ${x.content} ${x.items.map((i) => i.title).join(' ')}`).includes(w),
+            fold(`${x.title} ${x.content} ${personOf(x)} ${x.items.map((i) => i.title).join(' ')}`).includes(
+              w,
+            ),
           ));
       const open = await db.rows('tasks').where('status').equals(0).filter(match).limit(60).toArray();
       const done = closed

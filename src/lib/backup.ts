@@ -76,6 +76,7 @@ export async function makeCsv(): Promise<string> {
     'Created',
     'Notes',
     'Checklist',
+    'Waiting for',
   ];
   const rows = tasks
     .filter((t) => !t.deleted_at)
@@ -99,6 +100,7 @@ export async function makeCsv(): Promise<string> {
         t.created_at,
         t.content,
         t.items.map((i) => `${i.done ? '[x]' : '[ ]'} ${i.title}`).join('\n'),
+        t.waiting_for,
       ];
     });
   return `\uFEFF${[head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}`;

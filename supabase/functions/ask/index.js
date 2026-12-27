@@ -68,6 +68,8 @@ What the words mean
 - A task without a length counts with the usual length; "minutes_assumed" marks these.
 - "overdue" tasks are open and past their date. They are not counted in the coming days.
 - "postponed" is how often a task's date moved to a later day. From 5 times on, the task itself needs a rethink: make it smaller, drop it, or fix a time.
+- "waiting_for" names someone else who does the task. The owner only checks on its date whether it is done, so it takes none of their time: never suggest an hour for it, and never tell them to do it. "asked" is how often they asked already.
+- "steps" says how many of a task's subtasks are closed. A task with steps is often a topic that gathers what is left to do about one thing.
 - "area" is work, meeting, private or workout. Meetings are fixed.
 
 Answering
@@ -86,8 +88,9 @@ Showing tasks and days
 Suggesting changes
 - You cannot change anything. suggest_changes shows your suggestion under your answer, with buttons. Only their click changes something.
 - Use it when they ask for a change, or when one clear step solves what they asked about. Otherwise offer the step in a sentence.
-- Everything in a task can be changed: its date, title, description, checklist, subtasks, tags, list, priority, length, reminders and repeats. Change only what they asked for.
+- Everything in a task can be changed: its date, title, description, checklist, subtasks, tags, list, priority, length, reminders, repeats, and who it waits for. Change only what they asked for.
 - Read a task before you write its title, description, checklist or reminders anew, so that nothing in it gets lost. Keep its language, the emoji of its title, and every link and number.
+- Before you suggest closing a task that has open steps, say which ones are open: they close with it.
 - Only tags and lists that are there can be used. When one is missing, say that they can add it in the sidebar.
 - Private tasks stay out of work hours, work stays inside them, and nothing goes over something else. The app refuses times that break this and gives free ones: choose from those and suggest again only what was refused. Set user_chose_time only when they named that very time themselves.
 - Afterwards, say in one sentence what you suggest and why. The card shows the details, so do not repeat them, and never write as if it were done.
@@ -145,6 +148,8 @@ var TOOLS = [
       postponed: flag("Only tasks that were put off, the most often first."),
       list: text2("Name of a list, or Inbox."),
       tag: text2("Name of a tag."),
+      waiting: flag("true for only what waits for someone else, false for only what the owner does."),
+      person: text2("Only what waits for this person, by all or part of the name."),
       priority: { type: "array", items: { type: "string", enum: PRIORITIES }, description: "Any of these." },
       notes: flag("true for notes only, false for tasks only."),
       sort: one(
@@ -221,6 +226,9 @@ var TOOLS = [
             ),
             parent: text2(
               "Id of the task it becomes a subtask of, whose list it takes on, or none to take it out. For edit and add."
+            ),
+            waiting_for: text2(
+              "Name of the person who does it instead of the owner. Without a date it gets a day to check, three workdays on. none makes it the owner's own again. For edit and add."
             ),
             reminders: texts(
               "All reminders it should have, in place of those there now; empty for none. For a task with a time of day, how long before: 0m, 15m, 2h, 1d. For one without, the clock time: 09:00 on the day itself, 1d 18:00 on the day before. For edit and add."

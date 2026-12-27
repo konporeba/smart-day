@@ -9,7 +9,8 @@ export type PutOff = { all: Move[]; now: Move[] };
 /**
  * Reads postponements from one task's activity. Changes made on one day count as one, by where
  * the date began and ended that day, so putting a slip right costs nothing. A cleared date is
- * remembered: a later one still counts. A repeating task starts anew with each next date.
+ * remembered: a later one still counts. A repeating task starts anew with each next date. While someone
+ * else had the task, another day only meant to ask again.
  */
 export function putOffs(events: TaskEvent[]): PutOff {
   const days: { on: string; from: string | null; to: string | null }[] = [];
@@ -17,7 +18,7 @@ export function putOffs(events: TaskEvent[]): PutOff {
   const past = events.filter((e) => !e.deleted_at);
   for (const e of past.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     if (e.action === 'skipped' || e.detail.next) start = days.length;
-    if (e.action !== 'date' || e.detail.plan) continue;
+    if (e.action !== 'date' || e.detail.plan || e.detail.ask) continue;
     const { from = null, to = null } = e.detail as { from?: string | null; to?: string | null };
     const on = dayKey(new Date(e.created_at));
     const last = days.slice(start).at(-1);

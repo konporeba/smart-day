@@ -15,7 +15,7 @@ import { displayName } from './list-icons';
 import type { TaskRule, List, Priority, Section, Tag, Task } from './types';
 
 export type Group = { key: string; title: string; tasks: Task[]; tone?: 'late'; drop?: Partial<Task> };
-export type GroupBy = 'date' | 'priority' | 'list' | 'tag' | 'section' | 'none';
+export type GroupBy = 'date' | 'priority' | 'list' | 'tag' | 'section' | 'person' | 'none';
 export type SortBy = 'manual' | 'date' | 'priority' | 'title' | 'tag' | 'created' | 'modified';
 export type Lookup = { lists: Map<string, List>; tags: Map<string, Tag>; sections: Section[]; today: string };
 
@@ -218,6 +218,16 @@ export function groupTasks(
     rest
       .filter((t) => !look.tags.has(t.tag_ids[0] ?? ''))
       .forEach((t) => add('none', 'No tags', t, { drop: { tag_ids: [] } }));
+  }
+  if (by === 'person') {
+    const who = (t: Task) => t.waiting_for?.trim() ?? '';
+    const named = rest.filter(who).sort((a, b) => text.compare(who(a), who(b)));
+    // Sorted by name only to put the groups in order; inside one, tasks stay as they came.
+    for (const name of new Map(named.map((t) => [fold(who(t)), who(t)])).values())
+      rest
+        .filter((t) => fold(who(t)) === fold(name))
+        .forEach((t) => add(`who:${fold(name)}`, name, t, { drop: { waiting_for: name } }));
+    rest.filter((t) => !who(t)).forEach((t) => add('mine', 'Mine', t, { drop: { waiting_for: null } }));
   }
   if (by === 'section') {
     const mine = look.sections

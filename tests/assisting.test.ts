@@ -30,6 +30,10 @@ function giving(said: unknown, stop_reason = 'end_turn', status = 200) {
   return { client, sent };
 }
 const file: Ask = { kind: 'file', lists: [], tags: [], past: [], tasks: [{ task: 't1', title: 'Mleko' }] };
+const steps: Ask = {
+  ...{ kind: 'steps', today: 'Sun 2026-12-27', me: 'Jo Miller', topics: [], lists: [], tags: [], past: [] },
+  meeting: { title: 'Shop floor', day: 'Sat 2026-12-26', notes: '- (Austin) Send the floor plan' },
+};
 const improve: Ask = { kind: 'improve', task: { title: 'Poster', list: 'Home' } };
 
 describe('help with tasks', () => {
@@ -61,6 +65,14 @@ describe('help with tasks', () => {
     expect(beta).toContain('server-side-fallback');
     expect(body.output_config.format.schema.required).toEqual(['title', 'notes', 'keywords', 'checklist']);
   });
+  it('thinks longer about the steps of a meeting', async () => {
+    const { client, sent } = giving({ topics: [], steps: [], done: [] });
+    await assist(client, steps);
+    const [{ body }] = sent as [(typeof sent)[0]];
+    expect(body.model).toBe('claude-opus-5-6');
+    expect(body.output_config.effort).toBe('medium');
+    expect(body.output_config.format.schema.required).toEqual(['topics', 'steps', 'done']);
+  });
   it('says why there is no help', async () => {
     const trouble = (client: Anthropic) =>
       assist(client, improve).then(
@@ -83,6 +95,9 @@ describe('help with tasks', () => {
     expect(is({ ...file, kind: 'tidy' })).toBe(false);
     expect(is({ kind: 'improve', task: {} })).toBe(false);
     expect(is({ kind: 'other' })).toBe(false);
+    expect(is(steps)).toBe(true);
+    expect(is({ ...steps, topics: undefined })).toBe(false);
+    expect(is({ ...steps, meeting: { title: 'Shop floor', notes: '' } })).toBe(false);
     expect(is(null)).toBe(false);
     expect(askOf('{')).toBeNull();
   });

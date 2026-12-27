@@ -20,6 +20,7 @@ import {
   Paperclip,
   Pencil,
   Repeat,
+  UserRoundClock,
 } from 'lucide-react';
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { ListIcon } from '@/components/item-icon';
@@ -45,6 +46,7 @@ import {
   quadrantOf,
   sortTasks,
 } from '@/lib/views';
+import { isWaiting, personOf } from '@/lib/waiting';
 import { Modal, type Point, Seg, Title, toast } from '@/ui';
 
 const TONES = ['q1', 'q2', 'q3', 'q4'];
@@ -154,6 +156,13 @@ function Line({ t, kids, hasFile }: { t: Task } & Pick<RowProps, 'kids' | 'hasFi
         <span className="clip">{list ? displayName(list.name) : 'Inbox'}</span>
       </span>
       <span className="signs">
+        {isWaiting(t) && (
+          <UserRoundClock
+            size={12}
+            aria-label={`Waiting for ${personOf(t)}`}
+            style={{ color: 'var(--q4)' }}
+          />
+        )}
         {hasFile && <Paperclip size={12} aria-label="Has files" />}
         {!!kids && <ListTree size={12} aria-label={`${kids} subtasks`} />}
         {t.items.length > 0 && <ListChecks size={12} aria-label="Has a checklist" />}
