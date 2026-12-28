@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useEscape } from '@/ui';
 import { TaskDetail } from './task-detail';
@@ -5,9 +6,16 @@ import { TaskDetail } from './task-detail';
 /** A task opened over any page; the address keeps it, so Back closes it. */
 export function usePeek(): [string | null, (id: string | null, fresh?: boolean) => void] {
   const [params, setParams] = useSearchParams();
+  const address = params.get('task');
+  // The router changes the address a moment later. What opens or closes does not wait for that, or it would be
+  // seen once more in between, in another place.
+  const [ahead, setAhead] = useState<{ from: string | null; to: string | null } | null>(null);
+  if (ahead && ahead.from !== address) setAhead(null);
   return [
-    params.get('task'),
-    (id, fresh) =>
+    ahead?.from === address ? ahead.to : address,
+    (id, fresh) => {
+      // A fresh one takes its caret from what comes with the address.
+      setAhead(fresh || id === address ? null : { from: address, to: id });
       setParams(
         (q) => {
           if (id) q.set('task', id);
@@ -15,7 +23,8 @@ export function usePeek(): [string | null, (id: string | null, fresh?: boolean) 
           return q;
         },
         { state: fresh && { fresh: id } },
-      ),
+      );
+    },
   ];
 }
 type Place = {
