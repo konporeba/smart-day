@@ -31,7 +31,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 - **Matrix:** four boxes by urgency and importance, each with its tasks on one line under Overdue, Today, Tomorrow, Next 7 days and Later. Groups fold, and a task dragged to another box takes on what that box asks for. The boxes only sort; new tasks are written elsewhere, or anywhere with N.
 - **Habits, focus, progress, recap:** habits as a list of the week or as cards with their last months, and charts of what was done, by priority, list, tag and day of the year. A task shows how much focus it took, its subtasks included, and when.
 - **Light and dark:** light from 07:00 and dark from 19:00 by default. Change the times, or choose always light, always dark or the device's own setting, under Settings, Look. "Switch to light" or "Switch to dark" in Search lasts until the next scheduled change. Each device keeps its own choice.
-- **Import and backup:** imports a TickTick backup; saves and restores everything as one file; exports tasks as CSV.
+- **Import and backup:** imports the backup file of another task app; saves and restores everything as one file; exports tasks as CSV.
 
 ## How it works
 
@@ -58,12 +58,12 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 | Wispr Flow | `src/components/wispr.tsx` and `src/lib/wispr.ts` in the app; `server/notetaker.ts` signs in there and reads the meetings, built with `server/wispr.ts` into `supabase/functions/wispr/`. The keys are in the table `private.wispr` |
 | Asking about a task | `src/components/task-talk.tsx`, with the same conversation as Ask: `src/lib/ask.ts` keeps one for its page and one for each task. The part about the web is in `server/chat.ts` |
 | Rich text notes, stored as Markdown | `src/components/notes.tsx`, `src/lib/richtext.ts` |
-| TickTick import | `src/lib/ticktick.ts`, `src/views/import.tsx` |
+| Import from another task app | `src/views/import.tsx` |
 | Colours, type and shapes (the Daylight design system, shared with Kairos) | `src/styles.css` |
 | Light and dark by time of day | `src/lib/appearance.ts`; `public/theme.js` repeats the rule for the first paint |
 | Icons for lists and tags | `src/lib/list-icons.ts`, `src/components/item-icon.tsx` |
 
-Lists, tags and habits show an interface icon: the one picked in their editor, else one guessed from an emoji or a word in the name. Stored names and emoji are left as they are, because a later TickTick import finds lists and tags by them.
+Lists, tags and habits show an interface icon: the one picked in their editor, else one guessed from an emoji or a word in the name. Stored names and emoji are left as they are, because a later import finds lists and tags by them.
 
 Every change is saved on the device first, then sent to Supabase. When two devices change the same task, each field keeps its latest value. All rows are private to their owner through row-level security.
 
@@ -124,3 +124,7 @@ Add their address in the Supabase SQL editor:
 ```sql
 insert into private.allowed_emails values ('name@example.com');
 ```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The Geist fonts in `public/fonts/` have a licence of their own, the SIL Open Font License in `public/fonts/OFL.txt`.
