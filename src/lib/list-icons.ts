@@ -1,7 +1,7 @@
 /**
  * Interface icons for lists, tags and habits: the one that was picked, else one guessed from an emoji or
- * from words in the name, else a plain default. Stored names and emoji stay as they are, because a later
- * TickTick import finds lists and tags by them; screens show the name without its emoji, next to the icon.
+ * from words in the name, else a plain default. Stored names and emoji stay as they are; screens show the
+ * name without its emoji, next to the icon.
  */
 // prettier-ignore
 export const ICON_NAMES = [
@@ -19,7 +19,7 @@ export const ICON_NAMES = [
   'brush', 'shower', 'eye', 'gamepad', 'handHeart', 'cigaretteOff', 'wineOff',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
-export const isIconName = (x: string | null | undefined): x is IconName =>
+const isIconName = (x: string | null | undefined): x is IconName =>
   (ICON_NAMES as readonly string[]).includes(x ?? '');
 
 /** Each icon with the emoji it stands in for, written without variation selectors. */

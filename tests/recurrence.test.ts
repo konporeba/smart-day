@@ -129,7 +129,7 @@ describe('reminders', () => {
     expect(reminderAmong(chosen, -5)).toBe('TRIGGER:-PT5M');
     expect(reminderAmong(chosen, -15)).toBe(reminderText(-15));
   });
-  it('reads every form TickTick exports', () => {
+  it('reads every form a reminder can have', () => {
     expect(reminderMinutes('TRIGGER:-PT5M')).toBe(-5);
     expect(reminderMinutes('PT0S')).toBe(0);
     expect(reminderMinutes('TRIGGER:P0DT9H0M0S')).toBe(540);

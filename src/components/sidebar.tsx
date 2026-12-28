@@ -380,7 +380,7 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
               />
               <span className="small muted">Claude reads this when it chooses a list.</span>
             </label>
-            {/* Only a TickTick backup still brings folders. */}
+            {/* Folders cannot be made here any more; lists can still leave or change the ones there are. */}
             {folders.length > 0 && (
               <div className="row">
                 Folder

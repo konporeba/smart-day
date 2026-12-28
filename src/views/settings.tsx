@@ -1,15 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Bell, Download, FileText, LogOut, Pencil, Plus, Trash2, Upload } from 'lucide-react';
-import {
-  type FormEvent,
-  lazy,
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AppearanceSettings } from '@/components/appearance-settings';
 import { type Choice, Select } from '@/components/fields';
@@ -33,7 +25,6 @@ import { PRIORITIES } from '@/lib/views';
 import { clockText, parseClock } from '@/lib/when';
 import { ask, at, Modal, type Point, Seg, Stepper, Title, toast } from '@/ui';
 
-const ImportPanel = lazy(async () => ({ default: (await import('./import')).ImportPanel }));
 const PARTS: [string, string][] = [
   ['look', 'Look'],
   ['screens', 'Screens'],
@@ -43,7 +34,7 @@ const PARTS: [string, string][] = [
   ['focus', 'Focus'],
   ['templates', 'Templates'],
   ['keys', 'Shortcuts'],
-  ['data', 'Import and backup'],
+  ['data', 'Backup'],
   ['account', 'Account'],
 ];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -647,10 +638,6 @@ function DataPart() {
   };
   return (
     <>
-      <Suspense fallback={null}>
-        <ImportPanel />
-      </Suspense>
-      <h2 style={{ margin: '30px 0 4px' }}>Backup</h2>
       <Opt
         name="Save everything to a file"
         hint="Tasks, habits, focus and settings. Attached files are listed but not included."
