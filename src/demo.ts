@@ -233,6 +233,7 @@ export async function seedDemo() {
             start_at: at(addDays(now, -i), 10),
             end_at: at(addDays(now, -i), 10, 25),
             title: 'Sketch the poster',
+            task_id: tasks.find((x) => x.title === 'Sketch the poster')?.id ?? null,
           }),
         ),
       ),

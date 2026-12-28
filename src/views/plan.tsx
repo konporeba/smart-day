@@ -24,7 +24,7 @@ import {
   useState,
 } from 'react';
 import { DayCount, Select } from '@/components/fields';
-import { PriorityFlag } from '@/components/item-icon';
+import { PriorityMark } from '@/components/item-icon';
 import { Meters } from '@/components/meters';
 import { OutlookModal, picturesIn } from '@/components/outlook';
 import { Peek, usePeek } from '@/components/peek';
@@ -785,7 +785,7 @@ function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | nul
                   title={d.loose.includes(t) ? `${t.title}: no time yet` : `${t.title}: all day`}
                   onClick={() => act.open(t.id)}
                 >
-                  <PriorityFlag task={t} />
+                  <PriorityMark task={t} />
                   {t.title}
                 </button>
               ))}
@@ -854,7 +854,7 @@ function Days({ days, act, lit }: { days: DayPlan[]; act: Act; lit: string | nul
                             WebkitLineClamp: Math.max(1, Math.floor((height - (tall ? 22 : 4)) / 17)),
                           }}
                         >
-                          <PriorityFlag task={b.task} />
+                          <PriorityMark task={b.task} />
                           <BlockIcon block={b} />
                           <b>{b.title}</b> {!tall && <small>{clockText(b.from)}</small>}
                         </span>
@@ -1038,7 +1038,7 @@ function DayList({ day: d, title, mine, act }: { day: DayPlan; title: string; mi
               {b.to > b.from && `–${clockText(b.to)}`}
             </time>
             <span>
-              <PriorityFlag task={b.task} />
+              <PriorityMark task={b.task} />
               <BlockIcon block={b} />
               {b.title}
             </span>
@@ -1048,7 +1048,7 @@ function DayList({ day: d, title, mine, act }: { day: DayPlan; title: string; mi
           <button key={t.id} data-task={t.id} style={inks(t, look.lists)} onClick={() => act.open(t.id)}>
             <time>{d.loose.includes(t) ? 'No time' : 'All day'}</time>
             <span>
-              <PriorityFlag task={t} />
+              <PriorityMark task={t} />
               {t.title}
             </span>
           </button>

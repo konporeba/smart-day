@@ -7,7 +7,7 @@ import { db } from '@/lib/db';
 import { naming } from '@/lib/lookups';
 import { create } from '@/lib/store';
 import type { Task } from '@/lib/types';
-import { toast } from '@/ui';
+import { toast, useLoading } from '@/ui';
 import { Exchange, useSteps, useTalk } from './exchange';
 import { SayBox } from './say-box';
 
@@ -37,7 +37,11 @@ export function TaskTalk({
   const [all, setAll] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const place = useRef<HTMLElement>(null);
-  useEffect(() => void restore(t.id), [t.id]);
+  const [back, setBack] = useState(false);
+  useLoading(!back);
+  useEffect(() => {
+    void restore(t.id).finally(() => setBack(true));
+  }, [t.id]);
   const shown = start || chat.turns.length > 0;
   useEffect(() => {
     if (!start) return;

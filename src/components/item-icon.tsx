@@ -97,8 +97,9 @@ import {
   Zap,
   UserRoundClock,
 } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import { ICON_NAMES, iconFor, type IconName } from '@/lib/list-icons';
-import type { Habit, List, Tag, Task } from '@/lib/types';
+import type { Habit, List, Priority, Tag, Task } from '@/lib/types';
 import { PRIORITIES } from '@/lib/views';
 import { personOf } from '@/lib/waiting';
 
@@ -214,8 +215,56 @@ export function TagIcon({ tag, size = 18 }: { tag: Pick<Tag, 'name' | 'icon' | '
   const Shape = SHAPES[iconFor(tag, 'tag')];
   return <Shape size={size} className="glyph" style={{ color: tag.color ?? undefined }} aria-hidden />;
 }
+const BARS = [
+  [1, 5],
+  [6.25, 9],
+  [11.5, 13],
+] as const;
+/** How high a priority is, as signal bars: three for high, one for low, and dashes for none. */
+export function PriorityIcon({
+  level,
+  size = 16,
+  named,
+  button,
+  style,
+}: {
+  level: Priority;
+  size?: number;
+  /** Says what it is, where no word beside it does. */
+  named?: boolean;
+  /** On a button, none is three faint bars: dashes would look like the button for more. */
+  button?: boolean;
+  style?: CSSProperties;
+}) {
+  const full = { 5: 3, 3: 2, 1: 1, 0: 0 }[level];
+  const name = `${PRIORITIES.find((p) => p.value === level)!.name} priority`;
+  return (
+    <svg
+      className="priority"
+      viewBox="0 0 16 16"
+      width={size}
+      height={size}
+      fill="currentColor"
+      style={style}
+      {...(named ? { role: 'img', 'aria-label': name } : { 'aria-hidden': true })}
+    >
+      {named && <title>{name}</title>}
+      {BARS.map(([x, height], i) =>
+        level || button ? (
+          <rect
+            key={x}
+            {...{ x, height, y: 14.5 - height, width: 3.5, rx: 1.1 }}
+            opacity={i < full ? 1 : 0.3}
+          />
+        ) : (
+          <rect key={x} {...{ x, y: 7.1, width: 3.5, height: 1.8, rx: 0.9 }} />
+        ),
+      )}
+    </svg>
+  );
+}
 /** Where a task's block has the colour of its list: its priority, and whether someone else has it. */
-export function PriorityFlag({
+export function PriorityMark({
   task: t,
   size = 11,
 }: {
@@ -227,13 +276,9 @@ export function PriorityFlag({
     <>
       {who && <UserRoundClock size={size} className="flagged" aria-label={`Waiting for ${who}`} />}
       {t.priority > 0 && (
-        <Flag
-          size={size}
-          className="flagged"
-          style={{ color: `var(--p${t.priority})` }}
-          fill="currentColor"
-          aria-label={`${PRIORITIES.find((p) => p.value === t.priority)!.name} priority`}
-        />
+        <span className="flagged">
+          <PriorityIcon level={t.priority} size={size + 1} named />
+        </span>
       )}
     </>
   );

@@ -888,6 +888,114 @@ label:has(> :is(input[type='checkbox'], .switch)) {
   user-select: none;
   -webkit-touch-callout: none;
 }
+/* A task in the calendar: a box to close it, its title, and when it begins and ends. */
+.cal-block {
+  container-type: inline-size;
+}
+.cal-block > b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.closer {
+  position: relative;
+  z-index: 1;
+}
+.cal-block .closer {
+  float: left;
+  margin: 2px 6px 0 0;
+}
+.cal-block .at {
+  display: block;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  white-space: nowrap;
+}
+/* A short one has a single line for all of it. */
+.cal-block.one-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-block.one-line > b {
+  display: block;
+  min-width: 0;
+  line-height: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-block.one-line .closer {
+  float: none;
+  margin: 0;
+}
+.cal-block.one-line .at {
+  flex: none;
+  font-size: 0.9em;
+  line-height: inherit;
+}
+/* Beside others it is narrow: then its title matters more. */
+@container (max-width: 135px) {
+  .cal-block.one-line .at {
+    display: none;
+  }
+}
+/* Too narrow for both hours: the box, the title and the start. Pointing at it shows the rest. */
+@container (max-width: 64px) {
+  .cal-block .until,
+  .cal-block .flagged {
+    display: none;
+  }
+}
+@container (max-width: 26px) {
+  .cal-block .closer {
+    display: none;
+  }
+}
+.cal-bar {
+  cursor: pointer;
+  line-height: 23px;
+}
+.cal-bar .at {
+  font-variant-numeric: tabular-nums;
+}
+.closer {
+  display: inline-flex;
+  flex: none;
+}
+.closer .tick {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  border-width: 1.5px;
+  border-color: var(--soft);
+  background: var(--card);
+}
+.closer .tick.done {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+.closer .tick svg {
+  width: 9px;
+  height: 9px;
+}
+/* A little larger than it looks, but never as large as a short task: that is there to be opened. */
+.closer .tick::after {
+  inset: -4px;
+}
+.cal-bar .closer {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+@media (pointer: coarse) {
+  .closer .tick::after {
+    inset: -5px -8px;
+  }
+}
 /* The lower end of a task, to make it longer. Of a short one the upper part is left to move it by. */
 .time-grid .end {
   position: absolute;
@@ -1020,7 +1128,13 @@ label:has(> :is(input[type='checkbox'], .switch)) {
 }
 .flagged {
   vertical-align: -1px;
-  margin-right: 3px;
+  margin-right: 4px;
+}
+span.flagged {
+  display: inline-flex;
+}
+.priority {
+  flex: none;
 }
 .group {
   margin-top: 14px;
@@ -1203,9 +1317,49 @@ button.wait:hover {
   gap: 6px;
   text-align: left;
 }
+.focus-time {
+  font-size: 0.9rem;
+}
+.focus-time .total {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+.focus-time .total > svg:first-child {
+  color: var(--brand);
+}
+.focus-time p {
+  margin: 4px 0 0 21px;
+}
+.focus-time ol {
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0 0 0 21px;
+  font-variant-numeric: tabular-nums;
+}
+.focus-time li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.focus-time li .day {
+  min-width: 5.5em;
+}
+.focus-time li .long {
+  margin-left: auto;
+  font-weight: 600;
+}
+.focus-time li small {
+  flex-basis: 100%;
+}
+.focus-time .fold-mark,
 .put-offs .fold-mark {
   transition: rotate 0.15s;
 }
+.focus-time [aria-expanded='true'] .fold-mark,
 .put-offs [aria-expanded='true'] .fold-mark {
   rotate: 180deg;
 }
@@ -1254,13 +1408,12 @@ button.wait:hover {
 .tick {
   width: 21px;
   height: 21px;
-  border: 2px solid var(--c, var(--p0));
+  border: 2px solid var(--faint);
   border-radius: 50%;
   flex: none;
   display: grid;
   place-items: center;
   margin-top: 1px;
-  background: color-mix(in srgb, var(--c, transparent) 10%, transparent);
   color: transparent;
   position: relative;
 }
@@ -1270,7 +1423,8 @@ button.wait:hover {
   inset: -11px;
 }
 .tick:hover {
-  color: var(--c);
+  border-color: var(--brand);
+  color: var(--brand);
 }
 /* What a subtask says about itself, below its title. */
 .step-meta {
@@ -2384,7 +2538,8 @@ button.wait:hover {
     padding-bottom: 90px;
   }
   /* The days of a month are too narrow for more than the time. */
-  .bars .flagged {
+  .bars .flagged,
+  .bars .closer {
     display: none;
   }
   .scroll {
@@ -2716,6 +2871,9 @@ button.wait:hover {
   vertical-align: -1px;
   color: var(--brand);
 }
+.line .name .priority {
+  color: var(--soft);
+}
 .line :is(.tags, .list, .signs) {
   flex: none;
   display: flex;
@@ -2809,7 +2967,8 @@ button.wait:hover {
     font-size: 0.8rem;
   }
 }
-.bars button {
+.bars button,
+.bars .cal-bar {
   pointer-events: auto;
 }
 .habits {

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Plus, Repeat, SlidersHorizontal } from 'lucide-react';
 import {
   type CSSProperties,
+  type KeyboardEvent,
   type PointerEvent,
   useEffect,
   useLayoutEffect,
@@ -10,7 +11,7 @@ import {
   useState,
 } from 'react';
 import { DayCount, Select } from '@/components/fields';
-import { HabitIcon, PriorityFlag } from '@/components/item-icon';
+import { HabitIcon, PriorityMark } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
 import { useNewTaskPage } from '@/components/new-task-page';
 import { TaskCard, useDraftTask } from '@/components/task-card';
@@ -18,7 +19,18 @@ import { QuickAdd, presetDay } from '@/components/quick-add';
 import { saveDates } from '@/components/reach';
 import { Meta, TaskMenu, Tick } from '@/components/task-bits';
 import { useData } from '@/data';
-import { atMinute, type Bar, type Block, colorOf, columns, SNAP, spread, stack, tint } from '@/lib/calendar';
+import {
+  atMinute,
+  type Bar,
+  type Block,
+  colorOf,
+  columns,
+  hoursOf,
+  SNAP,
+  spread,
+  stack,
+  tint,
+} from '@/lib/calendar';
 import {
   addDays,
   dayKey,
@@ -129,7 +141,8 @@ export function CalendarPage() {
   const extras = useExtras(from, to);
   const tasks = useMemo(
     () =>
-      [...d.tasks.filter((t) => t.kind !== 'note'), ...done].filter(
+      // One that was just closed or opened again may be in both for a moment.
+      [...d.tasks.filter((t) => t.kind !== 'note'), ...done.filter((t) => !d.taskById.has(t.id))].filter(
         (t) => !hide.includes(t.list_id ?? 'inbox'),
       ),
     [d.tasks, done, hide],
@@ -408,6 +421,14 @@ type Act = {
 
 /** The day a block or a bar is on; one that is longer begins there. */
 const dayIn = (b: Block | Bar) => ('day' in b ? b.day : b.from);
+/** Enter on the task itself, not on what is in it. */
+const opens = (e: KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget;
+/** Closes a task where it stands, on the day it stands on. Pressing it neither opens nor drags the task. */
+const Closer = ({ b }: { b: Block | Bar }) => (
+  <span className="closer" onPointerDown={(e) => e.stopPropagation()}>
+    <Tick task={b.ghost ? onDay(b.task, dayIn(b)) : b.task} />
+  </span>
+);
 /** Puts what was dropped on a day there. */
 function dropOn(day: string, key: string, all: (Block | Bar)[]) {
   const b = all.find((x) => x.key === key);
@@ -423,7 +444,10 @@ function BarStrip({
   lit,
   max = 99,
   onMore,
-}: { days: string[]; bars: Bar[]; max?: number; onMore?: (day: string) => void } & Omit<Act, 'onAdd'>) {
+}: { days: string[]; bars: (Bar & { time?: string })[]; max?: number; onMore?: (day: string) => void } & Omit<
+  Act,
+  'onAdd'
+>) {
   const { look } = useData();
   const first = days[0]!;
   const last = days.at(-1)!;
@@ -443,11 +467,15 @@ function BarStrip({
         const a = b.from < first ? first : b.from;
         const z = b.to > last ? last : b.to;
         return (
-          <button
+          <div
             key={b.key}
+            role="button"
+            tabIndex={0}
+            className="cal-bar"
             data-task={b.task.id}
             data-key={b.key}
             draggable
+            onKeyDown={(e) => opens(e) && open(b.task.id, b.key)}
             onDragStart={(e) => e.dataTransfer.setData('text/task', b.key)}
             onClick={(e) => {
               e.stopPropagation();
@@ -457,14 +485,14 @@ function BarStrip({
               e.preventDefault();
               onMenu(b, { x: e.clientX, y: e.clientY });
             }}
-            title={b.task.title}
+            title={b.time ? `${b.task.title}, ${hoursOf(b.task)}` : b.task.title}
             style={{
               ...tint(b.task, look.lists, b.key === lit),
               gridColumn: `${daysBetween(first, a) + 1} / span ${daysBetween(a, z) + 1}`,
               gridRow: rows.get(b.key)! + 1,
               borderRadius: 'var(--r-block)',
               margin: '0 2px',
-              padding: '0 6px',
+              padding: '0 6px 0 4px',
               fontSize: '.78rem',
               textAlign: 'left',
               whiteSpace: 'nowrap',
@@ -474,9 +502,11 @@ function BarStrip({
               textDecoration: b.task.status ? 'line-through' : undefined,
             }}
           >
-            <PriorityFlag task={b.task} />
-            {b.task.title}
-          </button>
+            <Closer b={b} />
+            <PriorityMark task={b.task} />
+            {b.time && <span className="at">{b.time} </span>}
+            <span>{b.task.title}</span>
+          </div>
         );
       })}
       {onMore &&
@@ -505,6 +535,8 @@ function sizeOf(minutes: number, hour: number): CSSProperties {
     ? { height, padding: '0 6px', lineHeight: `${height}px`, fontSize: height < 16 ? '.66rem' : '.8rem' }
     : { height, padding: '2px 6px', fontSize: '.8rem' };
 }
+/** How many lines of its title a block has room for above its hours. One that has none for both has them side by side. */
+const linesOf = (height: number) => Math.floor((height - 2 - 16) / 18);
 function Grid({
   days,
   blocks,
@@ -851,15 +883,20 @@ function Grid({
                   {/* What a finger holds has to stay on the page, or the browser forgets the finger. */}
                   {(held && drag?.touch ? all : mine).map((b) => {
                     const on = [lit, drag?.block?.key, pick?.key].includes(b.key);
+                    const size = sizeOf(b.to - b.from, hour);
+                    const lines = linesOf(size.height as number);
+                    const hours = hoursOf(b.task);
                     return (
                       <div
                         key={b.key}
                         role="button"
                         tabIndex={0}
-                        aria-label={b.task.title}
+                        className={`cal-block${lines > 0 ? '' : ' one-line'}`}
+                        aria-label={`${b.task.title}, ${hours}`}
+                        title={`${b.task.title}, ${hours}`}
                         data-task={b.task.id}
                         data-key={b.key}
-                        onKeyDown={(e) => e.key === 'Enter' && open(b.task.id, b.key)}
+                        onKeyDown={(e) => opens(e) && open(b.task.id, b.key)}
                         onPointerDown={(e) => down(e, b)}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -884,29 +921,28 @@ function Grid({
                           position: 'absolute',
                           ...across(b.key),
                           top: top(b.from),
-                          ...sizeOf(b.to - b.from, hour),
+                          ...size,
                           borderRadius: 'var(--r-block)',
                           overflow: 'hidden',
-                          ...(b.to - b.from < 45 && {
-                            whiteSpace: 'nowrap' as const,
-                            textOverflow: 'ellipsis',
-                          }),
                           cursor: 'pointer',
                           opacity: b.key === held?.key ? 0 : (b.ghost || b.task.status) && !on ? 0.55 : 1,
                         }}
                       >
+                        <Closer b={b} />
                         <b
                           style={{
                             fontWeight: 600,
                             textDecoration: b.task.status ? 'line-through' : undefined,
+                            WebkitLineClamp: Math.max(1, lines),
                           }}
                         >
-                          <PriorityFlag task={b.task} />
+                          <PriorityMark task={b.task} />
                           {b.task.repeat_rule && <Repeat size={11} />} {b.task.title}
                         </b>
-                        {b.to - b.from >= 45 && (
-                          <div className="muted small">{time(atMinute(day, b.from))}</div>
-                        )}
+                        <span className="at">
+                          {hours.slice(0, 5)}
+                          <span className="until">{hours.slice(5)}</span>
+                        </span>
                         {!b.task.status && b !== pick && (
                           <span className="end" onPointerDown={(e) => down(e, b, 'end')} />
                         )}
@@ -987,11 +1023,12 @@ function Month({
 }: { days: string[]; month: string; blocks: Block[]; bars: Bar[] } & Act) {
   const { today, prefs, look } = useData();
   const [more, setMore] = useState<string | null>(null);
-  const all: Bar[] = [
+  const all: (Bar & { time?: string })[] = [
     ...bars,
     ...blocks.map((b) => ({
       key: b.key,
-      task: { ...b.task, title: `${time(toLocal(b.task.start_at!, b.task))} ${b.task.title}` },
+      task: b.task,
+      time: time(toLocal(b.task.start_at!, b.task)),
       from: b.day,
       to: b.day,
       ghost: b.ghost,
@@ -1069,7 +1106,8 @@ function Month({
               >
                 <span className="swatch" style={{ background: colorOf(b.task, look.lists) }} />
                 <span>
-                  <PriorityFlag task={b.task} />
+                  <PriorityMark task={b.task} />
+                  {b.time && <span className="muted">{hoursOf(b.task)} </span>}
                   {b.task.title}
                 </span>
               </button>

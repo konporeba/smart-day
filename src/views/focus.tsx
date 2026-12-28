@@ -116,7 +116,8 @@ export function FocusPage() {
     const saved = await keep(run, end);
     setLink({ task_id: run.task_id, habit_id: run.habit_id, title: run.title });
     await change(() => null);
-    if (saved) toast('Focus saved');
+    if (saved)
+      toast(`${hours(elapsed(run, end) / 60_000)} of focus saved${run.task_id ? ' to the task' : ''}`);
     else if (short) toast('Under a minute, so nothing was saved');
   };
   const skip = () =>

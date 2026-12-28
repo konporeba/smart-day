@@ -9,7 +9,6 @@ import {
   Check,
   CircleCheck,
   Clock,
-  Flag,
   type LucideIcon,
   Plus,
   SlidersHorizontal,
@@ -43,7 +42,7 @@ import type { Task } from '@/lib/types';
 import { lengthText } from '@/lib/when';
 import { at, Menu, type Point, toast } from '@/ui';
 import { DayChart } from './day-chart';
-import { ListIcon } from './item-icon';
+import { ListIcon, PriorityIcon } from './item-icon';
 import { DetailParts, detailBits } from './offer-details';
 import { Meta, Tick, whenText } from './task-bits';
 
@@ -254,7 +253,7 @@ function Facts({ o, was }: { o: Offer; was: Task | undefined }) {
   if (level !== undefined && (level || o.kind === 'edit'))
     bits.push(
       <span key="level">
-        <Flag size={14} style={{ color: `var(--p${level})` }} aria-hidden />
+        <PriorityIcon level={level} size={14} />
         {capital(PRIORITY[level])} priority
       </span>,
     );

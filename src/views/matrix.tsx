@@ -23,7 +23,7 @@ import {
   UserRoundClock,
 } from 'lucide-react';
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { ListIcon } from '@/components/item-icon';
+import { ListIcon, PriorityIcon } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
 import { saveDates } from '@/components/reach';
 import { PutOffBit, TagChip, TaskMenu, Tick, whenText } from '@/components/task-bits';
@@ -133,6 +133,7 @@ function Line({ t, kids, hasFile }: { t: Task } & Pick<RowProps, 'kids' | 'hasFi
       <Tick task={t} />
       <span className="name clip" title={t.title}>
         {parent && <CornerDownRight size={13} strokeWidth={2.5} aria-label={`Subtask of ${parent.title}`} />}
+        {t.priority > 0 && <PriorityIcon level={t.priority} size={13} named />}
         {t.title || 'Untitled'}
       </span>
       <span className="tags">

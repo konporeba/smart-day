@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { PriorityFlag } from '@/components/item-icon';
+import { PriorityMark } from '@/components/item-icon';
 import { saveDates } from '@/components/reach';
 import { useData } from '@/data';
 import { colorOf } from '@/lib/calendar';
@@ -177,7 +177,7 @@ export function Timeline({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string
                         }}
                       >
                         <span style={{ position: 'sticky', left: 12 }}>
-                          <PriorityFlag task={t} />
+                          <PriorityMark task={t} />
                           {t.title}
                         </span>
                         <span
