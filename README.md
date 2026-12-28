@@ -91,7 +91,7 @@ The address and key in `.env` are the public ones that every browser receives. E
 
 ### Putting it live
 
-Every merge to `main` is built and published by Cloudflare. The connection is set in the Cloudflare dashboard, on the `smartday` Worker under Settings, Builds: repository `konporeba/SmartDay`, branch `main`, build command `npm run build`, deploy command `npx wrangler deploy`. The build's log is there too.
+Every merge to `main` is built and published by Cloudflare. The connection is set in the Cloudflare dashboard, on the `smartday` Worker under Settings, Builds: repository `konporeba/smart-day`, branch `main`, build command `npm run build`, deploy command `npx wrangler deploy`. The build's log is there too.
 
 `server/site.ts` runs on that Worker too. It answers "not found" when a file is missing. For a moment after an update some files are, and without it a browser would get the app's page in their place and keep it, so the app would stay blank.
 
