@@ -1,12 +1,13 @@
 import { CopyCheck } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { type Data, useData } from '@/data';
-import { TROUBLES } from '@/lib/ask';
+import { type NoAnswer, TROUBLES } from '@/lib/ask';
 import { type Open, polish, type Put } from '@/lib/filing';
 import { displayName } from '@/lib/list-icons';
 import { undoStep } from '@/lib/store';
 import { twinsOf } from '@/lib/twins';
 import type { Task } from '@/lib/types';
+import { askedAbout, askingAbout, stillUnsorted } from '@/lib/unsorted';
 import { toast } from '@/ui';
 import { whenText } from './task-bits';
 
@@ -24,15 +25,52 @@ function outcome({ tasks, placed }: Put, { look, prefs }: Data, wanted: Open[]):
   return said && said[0]!.toUpperCase() + said.slice(1);
 }
 /** Has new tasks polished and put away. They are saved already; this follows a moment later, and can be taken back. */
-export async function finishNew(open: (Open | null)[], data: Data) {
+export async function finishNew(open: (Open | null)[], data: Data, again = false) {
   const wanted = open.filter((x) => !!x);
   if (!wanted.length) return;
-  const put = await polish(wanted, data, (why) => {
-    // Without a connection there is nothing to be done about it.
-    if (data.prefs.autoWord && why !== 'offline')
+  await askingAbout(wanted);
+  let left: string[] = [];
+  let trouble: NoAnswer['trouble'] | undefined;
+  const put = await polish(wanted, data, (why, without) => {
+    [trouble, left] = [why, without];
+    if (again) return;
+    const { autoFile, autoWord } = data.prefs;
+    if (why === 'offline') {
+      if (autoFile && wanted.some((w) => w.list)) toast('Added. AI sorts it when the connection is back');
+    } else if (autoFile || autoWord)
       toast(`Claude left it as it is. ${why === 'stopped' ? TROUBLES.slow.split('. ')[0] : TROUBLES[why]}`);
-  }).catch((e) => (console.error(e), null));
+  }).catch((e) => {
+    console.error(e);
+    [trouble, left] = ['failed', wanted.map((w) => w.id)];
+    return null;
+  });
+  askedAbout(wanted, left, trouble);
   if (put) toast(outcome(put, data, wanted), () => undoStep(put.step));
+}
+
+const EVERY = 5 * 60_000;
+/** Asks again about new tasks that got no answer: at the start, when the connection or the owner is back, and now and then. */
+export function useUnsorted() {
+  const data = useData();
+  const live = useRef(data);
+  live.current = data;
+  useEffect(() => {
+    const look = async () => {
+      if (!navigator.onLine || document.hidden) return;
+      const left = await stillUnsorted();
+      if (left.length) await finishNew(left, live.current, true);
+    };
+    const wake = () => void look().catch(console.error);
+    wake();
+    const timer = setInterval(wake, EVERY);
+    addEventListener('online', wake);
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      clearInterval(timer);
+      removeEventListener('online', wake);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, []);
 }
 
 /** Says that a task like the one being written is there already. */

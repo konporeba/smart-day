@@ -1,4 +1,4 @@
-import { CalendarDays, FileText, Plus } from 'lucide-react';
+import { CalendarDays, FileText, Plus, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useData } from '@/data';
@@ -9,7 +9,7 @@ import { openOf } from '@/lib/filing';
 import { addNew, readNew } from '@/lib/new-task';
 import { commit } from '@/lib/store';
 import type { Priority, Task, Template } from '@/lib/types';
-import { ask, at, Menu, type Point, toast } from '@/ui';
+import { ask, at, Menu, type Point, toast, useMedia } from '@/ui';
 import { DatePicker, type When } from './date-picker';
 import { ListIcon, PriorityIcon } from './item-icon';
 import { finishNew, Twins } from './new-task-help';
@@ -52,6 +52,8 @@ export function QuickAdd({
   const [open, setOpen] = useState<{ kind: 'date' | 'list' | 'priority' | 'template'; point: Point } | null>(
     null,
   );
+  // The longer words do not fit there.
+  const phone = useMedia('(max-width: 760px)');
   const input = useRef<HTMLInputElement>(null);
   const templates = useTemplates();
   useEffect(() => {
@@ -98,6 +100,8 @@ export function QuickAdd({
     setOpen({ kind, point: at(e) });
   const into = lists.find((l) => l.id === chosen.list_id);
   const listName = into ? displayName(into.name) : 'Inbox';
+  /** Nobody has said where it goes, so Claude does once it is added. */
+  const auto = data.prefs.autoFile && lists.length > 0 && !listed && chosen.kind !== 'note';
   const preview = chosen.start_at ? whenText(build('tasks', chosen), today) : '';
   return (
     <>
@@ -113,7 +117,10 @@ export function QuickAdd({
           ref={input}
           value={text}
           aria-label="New task"
-          placeholder={placeholder ?? `Add to ${listName}`}
+          placeholder={
+            placeholder ??
+            (auto ? (phone ? 'Add a task' : 'Add a task, AI picks the details') : `Add to ${listName}`)
+          }
           title="Try: Call Anna tomorrow 15:00 #home !high"
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => {
@@ -152,11 +159,11 @@ export function QuickAdd({
         <button
           type="button"
           className="icon-btn"
-          aria-label={`List: ${listName}`}
-          title={listName}
+          aria-label={auto ? 'List: AI picks it' : `List: ${listName}`}
+          title={auto ? 'AI picks the list. Click to choose it yourself.' : listName}
           onClick={show('list')}
         >
-          <ListIcon list={into} size={17} />
+          {auto ? <Sparkles size={17} /> : <ListIcon list={into} size={17} />}
         </button>
         {templates.length > 0 && (
           <button type="button" className="icon-btn" aria-label="Use a template" onClick={show('template')}>
@@ -196,7 +203,12 @@ export function QuickAdd({
         />
       )}
       {open?.kind === 'list' && (
-        <ListPicker point={open.point} onClose={() => setOpen(null)} onPick={setList} />
+        <ListPicker
+          point={open.point}
+          onClose={() => setOpen(null)}
+          onPick={setList}
+          onAuto={data.prefs.autoFile && !preset.list_id ? () => setList(undefined) : undefined}
+        />
       )}
       {open?.kind === 'priority' && (
         <Menu

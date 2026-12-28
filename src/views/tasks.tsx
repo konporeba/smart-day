@@ -278,7 +278,10 @@ export function TasksPage() {
         .slice(0, 100);
     }, [scope, prefs.showDone, today]) ?? [];
   /** Offered from a few tasks on: fewer are sorted sooner by hand. */
-  const old = useMemo(() => (scope === 'inbox' ? oldTasks(d) : []), [scope, d.tasks, d.today, tidying]);
+  const old = useMemo(
+    () => (['inbox', 'all', 'today'].includes(scope) ? oldTasks(d) : []),
+    [scope, d.tasks, d.today, tidying],
+  );
   const { top, children } = useMemo(() => nest(sortTasks(list, sort, look)), [list, sort, look]);
   const groups = useMemo(() => {
     const g = groupTasks(top, group, look, kind === 'list' ? id : null);
@@ -508,7 +511,7 @@ export function TasksPage() {
                 ) : undefined
               }
             />
-            {old.length > 2 && (
+            {scope !== 'today' && old.length > 2 && (
               <button
                 className="btn small"
                 title="Suggests a list for each old task, or to let it go"
@@ -656,6 +659,13 @@ export function TasksPage() {
           point={opts}
           onClose={() => setOpts(null)}
           items={[
+            scope === 'today' &&
+              old.length > 0 && {
+                label: `Tidy up ${old.length} old ${old.length === 1 ? 'task' : 'tasks'}…`,
+                icon: <Sparkles size={16} />,
+                onPick: () => setTidying(true),
+              },
+            scope === 'today' && old.length > 0 && 'line',
             ...(['list', 'board', 'timeline'] as ViewMode[]).map((v) => ({
               label: { list: 'List', board: 'Board', timeline: 'Timeline' }[v],
               on: view === v,

@@ -20,7 +20,7 @@ import { FocusEngine } from './components/focus-run';
 import { Palette } from './components/palette';
 import { QuickAdd } from './components/quick-add';
 import { NewTaskPage, placeOf, useNewTaskPage } from './components/new-task-page';
-import { finishNew } from './components/new-task-help';
+import { finishNew, useUnsorted } from './components/new-task-help';
 import { Reminders } from './components/reminders';
 import { DataProvider, useData } from './data';
 import { useAppearance } from './lib/appearance-store';
@@ -102,6 +102,7 @@ function Shell() {
       );
     });
   }, [userId]);
+  useUnsorted();
   const go = useNavigate();
   const place = useLocation();
   const path = place.pathname;

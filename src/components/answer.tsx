@@ -12,6 +12,7 @@ import {
   type LucideIcon,
   Plus,
   SlidersHorizontal,
+  Sparkles,
   Timer,
   TriangleAlert,
   Undo2,
@@ -25,6 +26,7 @@ import { approve, canTakeBack, changeSuggestion, retime, stateNow, takeBack, typ
 import { FROM, hostOf, type Source, UNTIL } from '@/lib/chat';
 import { dayLabel } from '@/lib/dates';
 import { db } from '@/lib/db';
+import type { Open as Unplaced } from '@/lib/filing';
 import { displayName } from '@/lib/list-icons';
 import { naming } from '@/lib/lookups';
 import {
@@ -43,6 +45,7 @@ import { lengthText } from '@/lib/when';
 import { at, Menu, type Point, toast } from '@/ui';
 import { DayChart } from './day-chart';
 import { ListIcon, PriorityIcon } from './item-icon';
+import { finishNew } from './new-task-help';
 import { DetailParts, detailBits } from './offer-details';
 import { Meta, Tick, whenText } from './task-bits';
 
@@ -221,9 +224,14 @@ const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 /** A time stays on one line. */
 const whole = (s: string) => s.replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2');
 
+/** A new task without a list, for Claude to find one. */
+const homeless = (o: Offer): Unplaced | null =>
+  o.kind === 'add' && !o.list && !o.parent
+    ? { id: o.task, list: true, tags: !o.tags?.add.length, titled: true }
+    : null;
 /** What a change does, in small labels: from when to when, which list, which priority. */
 function Facts({ o, was }: { o: Offer; was: Task | undefined }) {
-  const { today, look, taskById } = useData();
+  const { today, look, taskById, prefs } = useData();
   const when = (o.kind === 'move' || o.kind === 'add') && o.span;
   const listed = 'list' in o && o.list !== undefined;
   const list = listed && o.list ? look.lists.get(o.list) : undefined;
@@ -265,11 +273,12 @@ function Facts({ o, was }: { o: Offer; was: Task | undefined }) {
         {lengthText(minutes)}
       </span>,
     );
+  const auto = prefs.autoFile && !!homeless(o);
   if (listed)
     bits.push(
       <span key="list">
-        <ListIcon list={list} size={14} />
-        {displayName(list?.name ?? 'Inbox')}
+        {auto ? <Sparkles size={14} aria-hidden /> : <ListIcon list={list} size={14} />}
+        {auto ? 'AI picks the list' : displayName(list?.name ?? 'Inbox')}
       </span>,
     );
   const details = o.kind === 'edit' || o.kind === 'add' ? o : null;
@@ -407,7 +416,12 @@ function Suggested({ s, open }: { s: Suggestion; open: Open }) {
             onClick={() => {
               setSaving(true);
               void approve(s, data)
-                .then((ok) => ok || toast('Nothing left to change'))
+                .then((ok) => {
+                  if (!ok) return toast('Nothing left to change');
+                  // Its words are approved as they are; only its place is still open.
+                  const place = { ...data, prefs: { ...data.prefs, autoWord: false } };
+                  void finishNew(chosen.map(homeless), place);
+                })
                 .finally(() => setSaving(false));
             }}
           >
