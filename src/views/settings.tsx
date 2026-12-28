@@ -244,7 +244,14 @@ function Tasks() {
   return (
     <>
       <p className="muted">What a new task starts with, unless you say otherwise.</p>
-      <Opt name="List" hint="Used from Today, the calendar and other smart places">
+      <Opt
+        name="List"
+        hint={
+          prefs.autoFile
+            ? 'Where a new task stays when Claude finds no list for it or cannot be reached'
+            : 'Used from Today, the calendar and other smart places'
+        }
+      >
         <button className="btn" onClick={(e) => setList(at(e))}>
           <ListIcon list={look.lists.get(prefs.defaultList ?? '')} size={16} />
           {displayName(look.lists.get(prefs.defaultList ?? '')?.name ?? 'Inbox')}

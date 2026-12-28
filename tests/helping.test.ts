@@ -269,7 +269,7 @@ describe('the wording of a new task', () => {
     const context = new Response('{"trouble":"no-credit"}', { status: 502 });
     invoke.mockResolvedValueOnce({ data: null, error: { context } });
     expect(await polish(both(t), data, why)).toBeNull();
-    expect(why).toHaveBeenCalledWith('no-credit');
+    expect(why).toHaveBeenCalledWith('no-credit', [t.id]);
     expect(sent()).toMatchObject({ lists: [], tags: [], past: [] });
     expect(polishing().size).toBe(0);
   });

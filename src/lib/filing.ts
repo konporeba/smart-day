@@ -165,12 +165,12 @@ export type Put = { step: Step; tasks: Task[]; placed: string[] };
 type Said = Choice & { patch: Pick<Partial<Task>, 'title' | 'content'> };
 /**
  * Chooses lists and tags for tasks that were just added, words them better, and saves it as one step. When it cannot,
- * the task stays as it is and `onTrouble` hears why. What the owner has changed in the meantime is left alone.
+ * the task stays as it is and `onTrouble` hears why, and for which. What the owner has changed in the meantime is left alone.
  */
 export async function polish(
   wanted: Open[],
   data: Data,
-  onTrouble?: (why: NoAnswer['trouble']) => void,
+  onTrouble?: (why: NoAnswer['trouble'], left: string[]) => void,
 ): Promise<Put | null> {
   const { autoFile, autoWord } = data.prefs;
   // Without the choice of a place, none of the owner's lists, tags and earlier titles are sent.
@@ -245,7 +245,10 @@ export async function polish(
     setBusy(ids, false);
     // What is known from before still counts.
     const failed = answers.find((a) => a.status === 'rejected')?.reason as unknown;
-    if (failed) onTrouble?.(failed instanceof NoAnswer ? failed.trouble : 'failed');
+    const without = parts.flatMap((part, i) =>
+      answers[i]!.status === 'rejected' ? part.map((t) => t.id) : [],
+    );
+    if (failed) onTrouble?.(failed instanceof NoAnswer ? failed.trouble : 'failed', without);
   }
   const changes: Change[] = [];
   const done: Task[] = [];

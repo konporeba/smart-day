@@ -19,6 +19,7 @@ import {
   Play,
   Repeat,
   SkipForward,
+  Sparkles,
   StickyNote,
   Trash2,
   Undo2,
@@ -252,10 +253,13 @@ export function Meta({ task: t, hideList, act }: { task: Task; hideList?: boolea
 export function ListPicker({
   point,
   onPick,
+  onAuto,
   onClose,
 }: {
   point: Point;
   onPick: (id: string | null) => void;
+  /** Leaves the choice to Claude. */
+  onAuto?: () => void;
   onClose: () => void;
 }) {
   const { lists } = useData();
@@ -279,6 +283,18 @@ export function ListPicker({
           }
         }}
       />
+      {onAuto && !q && (
+        <button
+          className="item"
+          onClick={() => {
+            onAuto();
+            onClose();
+          }}
+        >
+          <Sparkles size={18} />
+          AI picks the list
+        </button>
+      )}
       {all.map((l) => (
         <button
           key={l.id ?? 'inbox'}

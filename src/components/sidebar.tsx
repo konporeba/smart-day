@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  FolderPlus,
   Inbox,
   Layers,
   NotebookText,
@@ -92,8 +91,10 @@ export function Sidebar({ shown }: { shown: boolean }) {
   const counts = useMemo(() => {
     const out: Record<string, number> = {};
     const todo = tasks.filter((t) => t.kind !== 'note');
-    for (const id of ['today', 'tomorrow', 'week', 'all', 'inbox', 'waiting'])
+    for (const id of ['today', 'tomorrow', 'week', 'all', 'waiting'])
       out[id] = todo.filter((t) => inScope(t, id, d)).length;
+    // Nothing in it may go unseen, so notes count as well.
+    out.inbox = tasks.filter((t) => inScope(t, 'inbox', d)).length;
     for (const t of tasks) {
       if (t.list_id) out[t.list_id] = (out[t.list_id] ?? 0) + 1;
       for (const x of t.tag_ids) out[x] = (out[x] ?? 0) + 1;
@@ -171,9 +172,6 @@ export function Sidebar({ shown }: { shown: boolean }) {
       )}
       <div className="title">
         <h3>Lists</h3>
-        <button className="icon-btn" aria-label="New folder" onClick={() => setEditing({ kind: 'folder' })}>
-          <FolderPlus size={16} />
-        </button>
         <button className="icon-btn" aria-label="New list" onClick={() => setEditing({ kind: 'list' })}>
           <Plus size={17} />
         </button>
@@ -382,16 +380,19 @@ export function Editor({ editing, onClose }: { editing: NonNullable<Editing>; on
               />
               <span className="small muted">Claude reads this when it chooses a list.</span>
             </label>
-            <div className="row">
-              Folder
-              <Select
-                grow
-                label="Folder"
-                value={(v.folder_id as string) ?? ''}
-                options={[['', 'None'], ...folders.map((x) => [x.id, x.name] as const)]}
-                onChange={(id) => set({ folder_id: id || null })}
-              />
-            </div>
+            {/* Only a TickTick backup still brings folders. */}
+            {folders.length > 0 && (
+              <div className="row">
+                Folder
+                <Select
+                  grow
+                  label="Folder"
+                  value={(v.folder_id as string) ?? ''}
+                  options={[['', 'None'], ...folders.map((x) => [x.id, x.name] as const)]}
+                  onChange={(id) => set({ folder_id: id || null })}
+                />
+              </div>
+            )}
             <div className="row">
               Holds
               <Seg

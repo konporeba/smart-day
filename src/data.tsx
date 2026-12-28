@@ -94,7 +94,8 @@ export const DEFAULT_PREFS: Prefs = {
     tomorrow: 'show',
     week: 'show',
     all: 'hide',
-    inbox: 'show',
+    // Claude gives new tasks a list, so it holds only what found none.
+    inbox: 'auto',
     waiting: 'auto',
     completed: 'show',
     wontdo: 'auto',
