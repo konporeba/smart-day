@@ -6,7 +6,6 @@ import {
   ChevronsRight,
   CircleCheck,
   FileText,
-  Flag,
   Hash,
   History,
   ListChecks,
@@ -37,20 +36,21 @@ import { type Move, putOffLevel, putOffText } from '@/lib/postpone';
 import { commit, create, remove, update, write } from '@/lib/store';
 import { supabase } from '@/lib/sync';
 import { comesOn, moveToList, onDay, setMany, withItems } from '@/lib/tasks';
-import type { Priority, Task } from '@/lib/types';
+import type { Task } from '@/lib/types';
 import { PRIORITIES, sortTasks } from '@/lib/views';
 import { allClosed, isWaiting, personOf, stepsBy, stepsText } from '@/lib/waiting';
-import { at, Menu, type Point, toast } from '@/ui';
+import { at, Menu, type Point, StillLoading, toast, useLoading } from '@/ui';
 import { Checklist } from './checklist';
 import { DatePicker } from './date-picker';
 import { finish } from './finish';
-import { ListIcon } from './item-icon';
+import { FocusTime } from './focus-time';
+import { ListIcon, PriorityIcon } from './item-icon';
 import { Markdown } from './markdown';
 import { Twins } from './new-task-help';
 import { ProgressLine } from './progress-line';
 import { fromTemplate, useTemplates } from './quick-add';
 import { saveDates, type Spot } from './reach';
-import { ListPicker, pColor, StepMeta, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
+import { ListPicker, StepMeta, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
 import type { Draft } from './task-card';
 import { Improvement, Unstick, useImprove } from './task-help';
 import { TaskTalk } from './task-talk';
@@ -119,6 +119,7 @@ export function TaskDetail({ id, draft, ...place }: Place & { id: string }) {
   const { onClose } = place;
   const stored = useLiveQuery(() => db.rows('tasks').get(id), [id]);
   const task = stored ?? draft?.task;
+  useLoading(!task);
   if (!task)
     return place.card ? null : (
       <aside className="detail">
@@ -153,15 +154,16 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
   const [title, setTitle, flushTitle] = useDraft(t.title, (v) => save({ title: v.replace(/\n/g, ' ') }));
   const [text, setText, flushText] = useDraft(t.content, (v) => save({ content: v }));
   const parent = useLiveQuery(
-    async () => (t.parent_id ? db.rows('tasks').get(t.parent_id) : undefined),
+    async () => (t.parent_id && (await db.rows('tasks').get(t.parent_id))) || null,
     [t.parent_id],
   );
-  const kids =
-    useLiveQuery(
-      async () =>
-        (await db.rows('tasks').where('parent_id').equals(t.id).toArray()).filter((k) => !k.deleted_at),
-      [t.id],
-    ) ?? [];
+  const below = useLiveQuery(
+    async () =>
+      (await db.rows('tasks').where('parent_id').equals(t.id).toArray()).filter((k) => !k.deleted_at),
+    [t.id],
+  );
+  useLoading(parent === undefined || !below);
+  const kids = below ?? [];
   const steps = stepsBy(kids).get(t.id);
   const list = listOf(t);
   const later = !!day && comesOn(t, day);
@@ -207,7 +209,7 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
             <X size={20} />
           </button>
         ) : draft ? (
-          <span className="tick" style={{ ['--c' as string]: pColor(t.priority) }} />
+          <span className="tick" />
         ) : (
           <Tick task={then} onDone={later ? onClose : undefined} />
         )}
@@ -232,8 +234,13 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
           </button>
         )}
         <span className="grow" />
-        <button className="icon-btn" aria-label="Priority" onClick={show('priority')}>
-          <Flag size={18} style={{ color: pColor(t.priority) }} fill={t.priority ? 'currentColor' : 'none'} />
+        <button
+          className="icon-btn"
+          aria-label="Priority"
+          title={`Priority: ${PRIORITIES.find((p) => p.value === t.priority)!.name}`}
+          onClick={show('priority')}
+        >
+          <PriorityIcon level={t.priority} size={18} button />
         </button>
         {page && (
           <button className="btn main small" onClick={() => stored(onClose)}>
@@ -339,7 +346,13 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
             </button>
           </p>
         )}
-        <Suspense fallback={<Markdown text={text} />}>
+        <Suspense
+          fallback={
+            <StillLoading>
+              <Markdown text={text} />
+            </StillLoading>
+          }
+        >
           <Notes
             value={draft ? t.content : text}
             onChange={draft ? (content) => draft.set({ content }) : setText}
@@ -467,6 +480,7 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
             </button>
           )}
         </div>
+        {prefs.features.focus && !draft && t.kind !== 'note' && <FocusTime task={t} kids={kids} />}
         <Files taskId={t.id} picker={picker} />
         <Comments taskId={t.id} start={adding === 'comment'} onLeave={() => setAdding(null)} />
         {talks && (
@@ -620,7 +634,7 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
           items={PRIORITIES.map((p) => ({
             label: p.name,
             on: p.value === t.priority,
-            icon: <Flag size={16} style={{ color: pColor(p.value as Priority) }} />,
+            icon: <PriorityIcon level={p.value} />,
             onPick: () => save({ priority: p.value }),
           }))}
         />
@@ -764,14 +778,15 @@ function LineInput({
   );
 }
 function Comments({ taskId, start, onLeave }: { taskId: string; start: boolean; onLeave: () => void }) {
-  const rows =
-    useLiveQuery(
-      async () =>
-        (await db.rows('comments').where('task_id').equals(taskId).toArray())
-          .filter((c) => !c.deleted_at)
-          .sort((a, b) => a.created_at.localeCompare(b.created_at)),
-      [taskId],
-    ) ?? [];
+  const found = useLiveQuery(
+    async () =>
+      (await db.rows('comments').where('task_id').equals(taskId).toArray())
+        .filter((c) => !c.deleted_at)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    [taskId],
+  );
+  useLoading(!found);
+  const rows = found ?? [];
   if (!rows.length && !start) return null;
   return (
     <section>
@@ -810,12 +825,13 @@ function Comments({ taskId, start, onLeave }: { taskId: string; start: boolean; 
 const MAX_FILE = 20 * 1024 * 1024;
 function Files({ taskId, picker }: { taskId: string; picker: RefObject<HTMLInputElement | null> }) {
   const { userId } = useData();
-  const rows =
-    useLiveQuery(
-      async () =>
-        (await db.rows('attachments').where('task_id').equals(taskId).toArray()).filter((a) => !a.deleted_at),
-      [taskId],
-    ) ?? [];
+  const found = useLiveQuery(
+    async () =>
+      (await db.rows('attachments').where('task_id').equals(taskId).toArray()).filter((a) => !a.deleted_at),
+    [taskId],
+  );
+  useLoading(!found);
+  const rows = found ?? [];
   const [urls, setUrls] = useState<Record<string, string>>({});
   const paths = rows.map((r) => r.path).join();
   useEffect(() => {

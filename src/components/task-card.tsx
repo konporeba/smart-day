@@ -6,7 +6,7 @@ import { openOf, SETTLE } from '@/lib/filing';
 import { addNew, dropAside, type NewTask, readNew, setAside } from '@/lib/new-task';
 import { commit, update } from '@/lib/store';
 import type { Task } from '@/lib/types';
-import { type Point, toast, useEscape, usePlaced } from '@/ui';
+import { type Point, toast, useEscape, usePlaced, useReady } from '@/ui';
 import { finishNew } from './new-task-help';
 import { TaskDetail } from './task-detail';
 
@@ -134,15 +134,11 @@ async function finish({ row, listed, stored }: Added, data: Data) {
   await finishNew([{ ...open, list, tags: open.tags && now.tag_ids.join() === row.tag_ids.join() }], data);
 }
 /** A task beside its place on the page. A click on another task turns to it, any other click closes the card. */
-export function TaskCard({
-  id,
-  day,
-  draft,
-  point,
-  low,
-  onClose,
-  onOpen,
-}: {
+export function TaskCard(props: CardProps) {
+  // Another task is another card, so it also waits until it can be shown in its place.
+  return <Card key={props.id} {...props} />;
+}
+type CardProps = {
   id: string;
   /** The later day of a repeating task that it was opened on. */
   day?: string;
@@ -152,9 +148,11 @@ export function TaskCard({
   low?: boolean;
   onClose: () => void;
   onOpen: (id: string, key?: string) => void;
-}) {
+};
+function Card({ id, day, draft, point, low, onClose, onOpen }: CardProps) {
   useEscape(onClose);
-  const placed = usePlaced(point);
+  const { ready, Provider, begin } = useReady();
+  const placed = usePlaced(point, ready);
   return (
     <>
       <div
@@ -185,7 +183,9 @@ export function TaskCard({
             <X size={20} aria-hidden />
           </button>
         )}
-        <TaskDetail id={id} day={day} draft={draft} card onClose={onClose} onOpen={onOpen} />
+        <Provider value={begin}>
+          <TaskDetail id={id} day={day} draft={draft} card onClose={onClose} onOpen={onOpen} />
+        </Provider>
       </div>
     </>
   );

@@ -1,15 +1,17 @@
 import { Minus, Plus, X } from 'lucide-react';
 import {
   type CSSProperties,
+  createContext,
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { undo } from '@/lib/store';
 
 /** Where a pop-up opens. With no room to the right of `x` it ends at `flip`, and with none below `y`, at `above`. */
@@ -98,28 +100,80 @@ export function Modal({
     document.body,
   );
 }
-/** Keeps a box at its point and on the screen, also while it grows. */
-export function usePlaced(point: Point) {
+/** Tells that something in a pop-up is still loading; the answer ends that. */
+const Loading = createContext<(() => () => void) | null>(null);
+/** While `on`, the pop-up this is in waits to be shown, so that it opens in its full size. */
+export function useLoading(on: boolean) {
+  const begin = useContext(Loading);
+  useLayoutEffect(() => (on && begin ? begin() : undefined), [on, begin]);
+}
+/** In place of something that is still loading. */
+export function StillLoading({ children }: { children?: ReactNode }) {
+  useLoading(true);
+  return children;
+}
+/** The longest a pop-up waits, in milliseconds. */
+const PATIENCE = 600;
+/** What is in a pop-up tells here when it has loaded. `ready` once all of it has. */
+export function useReady() {
+  const [ready, setReady] = useState(false);
+  const open = useRef(0);
+  const [begin] = useState(() => {
+    // What has loaded may show more that loads, so it is looked at after that is drawn.
+    const look = () => queueMicrotask(() => !open.current && setReady(true));
+    return () => {
+      open.current += 1;
+      return () => {
+        open.current -= 1;
+        look();
+      };
+    };
+  });
+  useLayoutEffect(() => {
+    if (!open.current) setReady(true);
+    const enough = setTimeout(() => setReady(true), PATIENCE);
+    return () => clearTimeout(enough);
+  }, []);
+  return { ready, Provider: Loading.Provider, begin };
+}
+/** Where a box of this size goes. Once `side` is chosen it stays, however much the box grows. */
+export function placeOf(
+  point: Point,
+  size: { width: number; height: number },
+  screen: { width: number; height: number },
+  side?: { flip: boolean; above: boolean },
+) {
+  const left = (point.flip ?? 0) - size.width;
+  const top = (point.above ?? 0) - size.height;
+  const flip = side ? side.flip : point.x + size.width > screen.width - 8 && left >= 8;
+  const above = side ? side.above : point.y + size.height > screen.height - 8 && top >= 8;
+  const within = (at: number, length: number, room: number) => Math.max(8, Math.min(at, room - length - 8));
+  return {
+    x: within(flip ? left : point.x, size.width, screen.width),
+    y: within(above ? top : point.y, size.height, screen.height),
+    side: { flip, above },
+  };
+}
+/** Keeps a box at its point and on the screen, also while it grows. It is not seen before it is `ready`. */
+export function usePlaced(point: Point, ready = true) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Point>(point);
   useLayoutEffect(() => {
+    let side: { flip: boolean; above: boolean } | undefined;
     const place = () => {
-      const r = box.current!.getBoundingClientRect();
-      const left = (point.flip ?? 0) - r.width;
-      const x = point.x + r.width > innerWidth - 8 && left >= 8 ? left : point.x;
-      const top = (point.above ?? 0) - r.height;
-      const y = point.y + r.height > innerHeight - 8 && top >= 8 ? top : point.y;
-      setPos({
-        x: Math.max(8, Math.min(x, innerWidth - r.width - 8)),
-        y: Math.max(8, Math.min(y, innerHeight - r.height - 8)),
-      });
+      const { width, height } = box.current!.getBoundingClientRect();
+      const to = placeOf(point, { width, height }, { width: innerWidth, height: innerHeight }, side);
+      if (ready) side = to.side;
+      setPos((was) => (was.x === to.x && was.y === to.y ? was : { x: to.x, y: to.y }));
     };
     place();
-    const seen = new ResizeObserver(place);
+    // Before the larger box is painted, not after.
+    const seen = new ResizeObserver(() => flushSync(place));
     seen.observe(box.current!);
     return () => seen.disconnect();
-  }, [point.x, point.y, point.flip, point.above]);
-  return { box, style: { left: pos.x, top: pos.y } };
+  }, [point.x, point.y, point.flip, point.above, ready]);
+  // Not hidden, only invisible: what takes the caret in it can have it already.
+  return { box, style: { left: pos.x, top: pos.y, opacity: ready ? undefined : 0 } };
 }
 export function Popover({
   point,

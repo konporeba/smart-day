@@ -10,7 +10,6 @@ import {
   ChevronsRight,
   Copy,
   CornerDownRight,
-  Flag,
   FolderInput,
   Hash,
   Link,
@@ -63,11 +62,10 @@ import { allClosed, isWaiting, personOf, samePerson, stepsText } from '@/lib/wai
 import { beside, Menu, type MenuItem, MenuItems, type Point, Popover, toast } from '@/ui';
 import { DatePicker, DayMore, quickDays } from './date-picker';
 import { finish, letGo } from './finish';
-import { ListIcon, TagIcon } from './item-icon';
+import { ListIcon, PriorityIcon, TagIcon } from './item-icon';
 import { deleteTasks, saveDates, type Spot } from './reach';
 import { handTo, PersonPicker, WaitingBit } from './waiting';
 
-export const pColor = (p: Priority) => `var(--p${p})`;
 /** Notes as one plain line, without the marks that only make sense when formatted. */
 const preview = (text: string) =>
   text
@@ -87,7 +85,6 @@ export function Tick({ task, onDone }: { task: Task; onDone?: () => void }) {
   return (
     <button
       className={`tick${done ? ' done' : ''}`}
-      style={{ ['--c' as string]: pColor(task.priority) }}
       aria-label={done ? `Reopen ${task.title}` : `Complete ${task.title}`}
       onClick={(e) => {
         e.stopPropagation();
@@ -165,6 +162,14 @@ function ParentBit({ id }: { id: string }) {
     </span>
   );
 }
+/** A priority in a word, with its bars. */
+const PriorityBit = ({ level }: { level: Priority }) => (
+  <span className="row level" style={{ gap: 4 }} title={`${nameOf(level)} priority`}>
+    <PriorityIcon level={level} size={13} />
+    {nameOf(level)}
+  </span>
+);
+const nameOf = (level: Priority) => PRIORITIES.find((p) => p.value === level)!.name;
 /** How much of the checklist is ticked. */
 const PartsBit = ({ task: t }: { task: Task }) => (
   <span className="row" style={{ gap: 4 }}>
@@ -176,9 +181,10 @@ const PartsBit = ({ task: t }: { task: Task }) => (
 export function StepMeta({ task: t }: { task: Task }) {
   const { look } = useData();
   const tags = t.tag_ids.flatMap((id) => look.tags.get(id) ?? []);
-  if (!tags.length && !t.items.length) return null;
+  if (!tags.length && !t.items.length && !t.priority) return null;
   return (
     <span className="step-meta">
+      {t.priority > 0 && <PriorityBit level={t.priority} />}
       {t.items.length > 0 && <PartsBit task={t} />}
       {tags.map((tag) => (
         <TagChip key={tag.id} tag={tag} />
@@ -192,6 +198,7 @@ export function Meta({ task: t, hideList, act }: { task: Task; hideList?: boolea
   const steps = all.get(t.id);
   const list = listOf(t);
   const bits: ReactNode[] = [];
+  if (t.priority) bits.push(<PriorityBit key="i" level={t.priority} />);
   if (t.parent_id) bits.push(<ParentBit key="u" id={t.parent_id} />);
   if (isWaiting(t)) bits.push(<WaitingBit key="f" task={t} act={act} />);
   if (t.start_at)
@@ -532,11 +539,7 @@ export function TaskMenu({
                     onClose();
                   }}
                 >
-                  <Flag
-                    size={19}
-                    style={{ color: pColor(p.value) }}
-                    fill={p.value ? 'currentColor' : 'none'}
-                  />
+                  <PriorityIcon level={p.value} size={19} />
                 </button>
               );
             })}

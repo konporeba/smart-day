@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Bell, Download, FileText, Flag, LogOut, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { Bell, Download, FileText, LogOut, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import {
   type FormEvent,
   lazy,
@@ -13,10 +13,10 @@ import {
 import { useLocation } from 'react-router-dom';
 import { AppearanceSettings } from '@/components/appearance-settings';
 import { type Choice, Select } from '@/components/fields';
-import { ListIcon } from '@/components/item-icon';
+import { ListIcon, PriorityIcon } from '@/components/item-icon';
 import { Check, Opt } from '@/components/options';
 import { PlanRulesForm } from '@/components/plan-rules';
-import { ListPicker, pColor, TagPicker } from '@/components/task-bits';
+import { ListPicker, TagPicker } from '@/components/task-bits';
 import { TimeField } from '@/components/time-field';
 import { type Prefs, type Show, SMART, type SmartId, useData } from '@/data';
 import { today as todayKey } from '@/lib/dates';
@@ -50,12 +50,7 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const PRIORITY_CHOICES = PRIORITIES.map((p): Choice<Priority> => [
   p.value,
   p.name,
-  <Flag
-    key={p.value}
-    size={16}
-    style={{ color: pColor(p.value) }}
-    fill={p.value ? 'currentColor' : 'none'}
-  />,
+  <PriorityIcon key={p.value} level={p.value} />,
 ]);
 const KEYS: [string, string][] = [
   ['⌘K or /', 'Search everything'],

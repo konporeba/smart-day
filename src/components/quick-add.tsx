@@ -1,4 +1,4 @@
-import { CalendarDays, FileText, Flag, Plus } from 'lucide-react';
+import { CalendarDays, FileText, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useData } from '@/data';
@@ -11,9 +11,9 @@ import { commit } from '@/lib/store';
 import type { Priority, Task, Template } from '@/lib/types';
 import { ask, at, Menu, type Point, toast } from '@/ui';
 import { DatePicker, type When } from './date-picker';
-import { ListIcon } from './item-icon';
+import { ListIcon, PriorityIcon } from './item-icon';
 import { finishNew, Twins } from './new-task-help';
-import { ListPicker, pColor, whenText } from './task-bits';
+import { ListPicker, whenText } from './task-bits';
 
 export const useTemplates = () =>
   useLiveQuery(
@@ -147,11 +147,7 @@ export function QuickAdd({
           {preview && <span className="small">{preview}</span>}
         </button>
         <button type="button" className="icon-btn" aria-label="Priority" onClick={show('priority')}>
-          <Flag
-            size={17}
-            style={{ color: pColor(chosen.priority ?? 0) }}
-            fill={chosen.priority ? 'currentColor' : 'none'}
-          />
+          <PriorityIcon level={chosen.priority ?? 0} size={17} button />
         </button>
         <button
           type="button"
@@ -208,7 +204,7 @@ export function QuickAdd({
           onClose={() => setOpen(null)}
           items={([5, 3, 1, 0] as Priority[]).map((p) => ({
             label: { 5: 'High', 3: 'Medium', 1: 'Low', 0: 'None' }[p],
-            icon: <Flag size={16} style={{ color: pColor(p) }} fill={p ? 'currentColor' : 'none'} />,
+            icon: <PriorityIcon level={p} />,
             onPick: () => setPriority(p),
           }))}
         />

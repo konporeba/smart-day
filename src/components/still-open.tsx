@@ -6,6 +6,7 @@ import { stillOpen } from '@/lib/next-steps';
 import type { Task } from '@/lib/types';
 import { isWaiting, stepsText } from '@/lib/waiting';
 import { Empty } from '@/ui';
+import { PriorityIcon } from './item-icon';
 import { usePeek } from './peek';
 import { Tick, whenText } from './task-bits';
 import { WaitingBit } from './waiting';
@@ -38,6 +39,7 @@ export function StillOpen({ alone }: { alone: boolean }) {
           {t.title}
         </button>
         <span className="who-when">
+          {t.priority > 0 && <PriorityIcon level={t.priority} size={14} named />}
           <WaitingBit task={t} act short />
           {when && (
             <span className={`check-day${day && day <= today ? (day < today ? ' late' : ' now') : ''}`}>

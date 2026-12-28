@@ -29,7 +29,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { ListFilter, NameModal } from '@/components/fields';
 import { finish } from '@/components/finish';
 import { QuickAdd, presetDay } from '@/components/quick-add';
-import { ListIcon, TagIcon } from '@/components/item-icon';
+import { ListIcon, PriorityIcon, TagIcon } from '@/components/item-icon';
 import { inScope } from '@/components/scope';
 import { Sidebar } from '@/components/sidebar';
 import { saveDates } from '@/components/reach';
@@ -43,7 +43,7 @@ import { displayName } from '@/lib/list-icons';
 import { create, remove, update } from '@/lib/store';
 import { moveToList, postpone, setMany, setParent, setTag } from '@/lib/tasks';
 import { oldTasks } from '@/lib/tidying';
-import type { Task, ViewMode, ViewOptions } from '@/lib/types';
+import type { Priority, Task, ViewMode, ViewOptions } from '@/lib/types';
 import {
   between,
   entering,
@@ -435,6 +435,8 @@ export function TasksPage() {
           <ListIcon list={look.lists.get(g.key)} size={16} />
         ) : group === 'tag' && look.tags.has(g.key) ? (
           <TagIcon tag={look.tags.get(g.key)!} size={16} />
+        ) : group === 'priority' ? (
+          <PriorityIcon level={Number(g.key.slice(1)) as Priority} />
         ) : undefined
       }
       board={view === 'board'}

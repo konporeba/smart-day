@@ -1,4 +1,14 @@
-import { addDays, dayKey, daysBetween, fromDay, hasDuration, lastDay, startDay, toLocal } from './dates';
+import {
+  addDays,
+  dayKey,
+  daysBetween,
+  fromDay,
+  hasDuration,
+  lastDay,
+  startDay,
+  time,
+  toLocal,
+} from './dates';
 import { daysWithin } from './recurrence';
 import type { Task } from './types';
 
@@ -34,6 +44,11 @@ export function spread(tasks: Task[], from: string, to: string): { blocks: Block
   }
   return { blocks, bars };
 }
+/** When a task begins and ends. One without a length only begins. */
+export const hoursOf = (t: Task) =>
+  t.start_at && t.due_at
+    ? `${time(toLocal(t.start_at, t))}${hasDuration(t) ? `–${time(toLocal(t.due_at, t))}` : ''}`
+    : '';
 type Placed = Pick<Block, 'key' | 'from' | 'to'>;
 /** Side-by-side columns for blocks that overlap. */
 export function columns(blocks: Placed[]): Map<string, { col: number; of: number }> {
@@ -81,7 +96,7 @@ export const atMinute = (day: string, m: number) => {
 type Colors = Map<string, { color: string | null }>;
 export const colorOf = (t: Pick<Task, 'list_id'>, lists: Colors) =>
   lists.get(t.list_id ?? '')?.color ?? 'var(--brand)';
-/** A task's block, all in its list's colour; its priority is a flag beside the title. The chosen one is denser. */
+/** A task's block, all in its list's colour; its priority is signal bars beside the title. The chosen one is denser. */
 export const tint = (t: Task, lists: Colors, chosen = false) => {
   const color = colorOf(t, lists);
   return {

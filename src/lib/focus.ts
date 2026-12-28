@@ -87,6 +87,15 @@ export function record(r: Run, end: number): Partial<FocusSession> | null {
 }
 export const sessionMinutes = (s: Pick<FocusSession, 'start_at' | 'end_at' | 'pause_seconds'>) =>
   Math.max(0, (Date.parse(s.end_at) - Date.parse(s.start_at)) / MIN - s.pause_seconds / 60);
+/** The focus time a task took, its subtasks included. `below` is the part of the subtasks. */
+export function focusOn(
+  id: string,
+  sessions: Pick<FocusSession, 'task_id' | 'start_at' | 'end_at' | 'pause_seconds' | 'deleted_at'>[],
+) {
+  const own = sessions.filter((s) => !s.deleted_at);
+  const sum = (list: typeof own) => list.reduce((n, s) => n + sessionMinutes(s), 0);
+  return { minutes: sum(own), below: sum(own.filter((s) => s.task_id !== id)), times: own.length };
+}
 export const clock = (ms: number, up = false) => {
   const s = up ? Math.floor(ms / 1000) : Math.ceil(ms / 1000);
   const mm = `${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;

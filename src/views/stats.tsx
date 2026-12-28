@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Flag } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { type BarRow, Bars, Columns, Panel, Split, YearMap } from '@/components/charts';
-import { HabitIcon, ListIcon, TagIcon } from '@/components/item-icon';
+import { HabitIcon, ListIcon, PriorityIcon, TagIcon } from '@/components/item-icon';
 import { Peek, usePeek } from '@/components/peek';
 import { useData } from '@/data';
 import { addDays, dayKey, dayLabel, fromDay } from '@/lib/dates';
@@ -236,7 +236,7 @@ export function StatsPage() {
                   name: x.name,
                   value: mine.length,
                   color,
-                  icon: <Flag size={14} fill={x.value ? color : 'none'} style={{ color, flex: 'none' }} />,
+                  icon: <PriorityIcon level={x.value} size={14} style={{ color, flex: 'none' }} />,
                   note: rate === null ? 'no dates' : `${rate}% on time`,
                 };
               })}

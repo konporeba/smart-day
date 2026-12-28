@@ -6,6 +6,7 @@ import {
   clock,
   elapsed,
   endsAt,
+  focusOn,
   follow,
   hours,
   left,
@@ -17,6 +18,26 @@ import { buckets, period, shiftPeriod, tally, timing, yearFacts } from '@/lib/st
 
 const M = 60_000;
 const P = { work: 20, short: 5, long: 15, every: 4, auto: false, sound: 'none' };
+describe('focus time of a task', () => {
+  const at = (task_id: string, from: number, to: number, more = {}) => ({
+    task_id,
+    start_at: new Date(from * M).toISOString(),
+    end_at: new Date(to * M).toISOString(),
+    pause_seconds: 0,
+    deleted_at: null,
+    ...more,
+  });
+  it('adds up its own time and that of its subtasks, without pauses and deleted ones', () => {
+    const all = [
+      at('a', 0, 25),
+      at('a', 60, 90, { pause_seconds: 300 }),
+      at('step', 100, 110),
+      at('a', 200, 260, { deleted_at: new Date(0).toISOString() }),
+    ];
+    expect(focusOn('a', all)).toEqual({ minutes: 60, below: 10, times: 3 });
+    expect(focusOn('a', [])).toEqual({ minutes: 0, below: 0, times: 0 });
+  });
+});
 describe('focus timer', () => {
   const r = begin({ mode: 'pomo', minutes: 20, title: 'Poster' }, 0);
   it('does not count paused time', () => {
