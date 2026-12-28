@@ -12,7 +12,7 @@ export type Appearance = {
   dayStart: string;
   /** "HH:MM", when auto turns dark. */
   nightStart: string;
-  /** From the sun and moon button: this scheme until `until`, then the schedule again. */
+  /** From the switch in Search: this scheme until `until`, then the schedule again. */
   override: { scheme: Scheme; until: string } | null;
 };
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -78,7 +78,7 @@ export function nextSwitch(a: Appearance, now: Date): Date | null {
     .sort((x, y) => x.getTime() - y.getTime());
   return first!;
 }
-/** After the sun and moon button. A fixed mode swaps; otherwise the flip lasts until the next switch. */
+/** After the switch in Search. A fixed mode swaps; otherwise the flip lasts until the next switch. */
 export function toggled(a: Appearance, now: Date, system: Scheme): Appearance {
   const flip = schemeAt(a, now, system) === 'dark' ? 'light' : 'dark';
   if (a.mode === 'light' || a.mode === 'dark') return { ...a, mode: flip, override: null };

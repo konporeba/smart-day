@@ -30,7 +30,7 @@ Live at https://smartday.konporeba.workers.dev. Sign-up is limited to approved e
 - **Similar tasks:** while you write a new task, SmartDay shows a task like it that is already there. This is worked out on the device.
 - **Matrix:** four boxes by urgency and importance, each with its tasks on one line under Overdue, Today, Tomorrow, Next 7 days and Later. Groups fold, and a task dragged to another box takes on what that box asks for. The boxes only sort; new tasks are written elsewhere, or anywhere with N.
 - **Habits, focus, progress, recap:** habits as a list of the week or as cards with their last months, and charts of what was done, by priority, list, tag and day of the year. A task shows how much focus it took, its subtasks included, and when.
-- **Light and dark:** light from 07:00 and dark from 19:00 by default. Change the times, or choose always light, always dark or the device's own setting, under Settings, Look. The sun and moon button switches until the next scheduled change. Each device keeps its own choice.
+- **Light and dark:** light from 07:00 and dark from 19:00 by default. Change the times, or choose always light, always dark or the device's own setting, under Settings, Look. "Switch to light" or "Switch to dark" in Search lasts until the next scheduled change. Each device keeps its own choice.
 - **Import and backup:** imports a TickTick backup; saves and restores everything as one file; exports tasks as CSV.
 
 ## How it works

@@ -7,13 +7,10 @@ import {
   Leaf,
   ListTodo,
   MessageCircle,
-  Moon,
   NotebookPen,
   Plus,
-  RefreshCw,
   Search,
   Settings,
-  Sun,
   TrendingUp,
 } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -26,7 +23,7 @@ import { NewTaskPage, placeOf, useNewTaskPage } from './components/new-task-page
 import { finishNew } from './components/new-task-help';
 import { Reminders } from './components/reminders';
 import { DataProvider, useData } from './data';
-import { toggleScheme, useAppearance } from './lib/appearance-store';
+import { useAppearance } from './lib/appearance-store';
 import { openOf } from './lib/filing';
 import { takeAside } from './lib/new-task';
 import { commit, redo, undo } from './lib/store';
@@ -113,7 +110,6 @@ function Shell() {
   const toPage = useNewTaskPage();
   const addOne = () => (toPage ? toPage() : setAdd(true));
   const s = useSyncExternalStore(onSyncState, getSyncState);
-  const { scheme } = useAppearance();
   const f = prefs.features;
   const links = (
     [
@@ -206,13 +202,14 @@ function Shell() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [go]);
+  const waiting = `${s.pending} ${s.pending === 1 ? 'change' : 'changes'} waiting`;
   const status =
     s.phase === 'error'
       ? `Could not sync: ${s.error}`
       : s.phase === 'offline'
-        ? `Offline${s.pending ? `, ${s.pending} changes waiting` : ''}`
+        ? `Offline${s.pending ? `, ${waiting}` : ''}`
         : s.pending
-          ? `${s.pending} changes waiting`
+          ? waiting
           : s.phase === 'syncing'
             ? 'Syncing'
             : 'Synced';
@@ -240,36 +237,25 @@ function Shell() {
         <img src="/icon.svg" alt="SmartDay" />
         {links.map(link)}
         <span className="gap" />
+        {/* Syncing goes by itself, so it shows only when it cannot. */}
+        {(s.phase === 'offline' || s.phase === 'error') && (
+          <button
+            className={`no-sync${s.phase === 'error' ? ' bad' : ''}`}
+            aria-label={`${status}. Try again`}
+            title={`${status}. Click to try again.`}
+            onClick={() => {
+              void sync();
+              toast(status);
+            }}
+          >
+            <CloudOff size={21} />
+            {s.phase === 'error' ? 'Not synced' : 'Offline'}
+          </button>
+        )}
         {f.ask && link(askLink)}
         <button title="Search (⌘K)" onClick={() => setFind(true)}>
           <Search size={21} />
           Search
-        </button>
-        <button
-          aria-label={status}
-          title={status}
-          onClick={() => {
-            void sync();
-            toast(status);
-          }}
-        >
-          {s.phase === 'offline' ? (
-            <CloudOff size={21} />
-          ) : (
-            <RefreshCw size={21} style={{ opacity: s.phase === 'syncing' ? 0.5 : 1 }} />
-          )}
-          {(s.pending > 0 || s.phase === 'error') && (
-            <span className={`dot${s.phase === 'error' ? ' bad' : ''}`} />
-          )}
-          Sync
-        </button>
-        <button
-          aria-label={`Switch to ${scheme === 'dark' ? 'light' : 'dark'}`}
-          title={`Switch to ${scheme === 'dark' ? 'light' : 'dark'}`}
-          onClick={toggleScheme}
-        >
-          {scheme === 'dark' ? <Sun size={21} /> : <Moon size={21} />}
-          {scheme === 'dark' ? 'Light' : 'Dark'}
         </button>
         {link(['/settings', 'Settings', <Settings key="i" size={21} />, true])}
       </nav>
