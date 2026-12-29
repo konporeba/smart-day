@@ -42,9 +42,11 @@
 | Add a task | Click a free time | Hold a free time, then drag |
 | Add one for any date | New task | New task, on a page of its own |
 | Move it | Drag it | Hold it, then drag |
-| Change its length, down to 15 minutes | Drag its end | Hold its lower end, then drag; or hold the task and let go for two handles |
+| Change its length, down to 15 minutes | Drag its upper or lower edge | Hold its lower end, then drag; or hold the task and let go for two handles |
 | Open it | Click it, for a card beside it | Tap it |
 | See its menu | Right-click it | Hold it, let go, then hold once more |
+
+A completed task stays where it is, but its length can still be changed.
 
 On the phone's page for a new task, Add or Back adds it, and the cross discards it.
 

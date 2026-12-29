@@ -1002,16 +1002,23 @@ label:has(> :is(input[type='checkbox'], .switch)) {
     inset: -5px -8px;
   }
 }
-/* The lower end of a task, to make it longer. Of a short one the upper part is left to move it by. */
+/* The ends of a task, to change when it begins and ends. Of a short one the middle is left to move it by. */
 .time-grid .end {
   position: absolute;
   inset: auto 0 0;
-  height: min(7px, 40%);
+  height: min(7px, 30%);
   cursor: ns-resize;
+}
+.time-grid .end.up {
+  inset: 0 0 auto;
 }
 @media (pointer: coarse) {
   .time-grid .end {
     height: min(14px, 40%);
+  }
+  /* A finger has the upper grip for that, and holds a task by its upper part to move it. */
+  .time-grid .end.up {
+    display: none;
   }
 }
 /* Around a task that was held and let go. Lies over it, so only its grips are for the finger. */
