@@ -241,7 +241,7 @@ describe('suggesting a change', () => {
     const data = await store(t);
     const { suggestion } = await suggest(data, [t], { kind: 'complete', task: 't1' });
     expect(effects(suggestion!.offers, data).map((e) => e.day)).not.toContain(SAT);
-    await applyOffers(suggestion!.offers, data);
+    await applyOffers(suggestion!.offers, data, new Date(NOON));
     const open = (await db.rows('tasks').toArray()).filter((x) => x.status === 0);
     expect(open.map((x) => x.start_at)).toEqual([allDayIso(MON)]);
   });
