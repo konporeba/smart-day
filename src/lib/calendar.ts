@@ -16,6 +16,9 @@ export type Block = { key: string; task: Task; day: string; from: number; to: nu
 export type Bar = { key: string; task: Task; from: string; to: string; ghost: boolean };
 /** The shortest a task is, in minutes, and what times snap to when it is dragged. */
 export const SNAP = 15;
+/** How tall an hour is. On a phone twice as tall: there 15 minutes have to fit a line and a finger. */
+export const HOUR = 52;
+export const PHONE_HOUR = 104;
 const minutes = (d: Date) => d.getHours() * 60 + d.getMinutes();
 
 /** Timed tasks as blocks within a day; all-day and several-day tasks as bars. Repeats show as ghosts. */

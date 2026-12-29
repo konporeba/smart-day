@@ -1,18 +1,12 @@
 import { ChevronLeft, ChevronRight, Repeat, TriangleAlert } from 'lucide-react';
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '@/data';
-import { columns, tint } from '@/lib/calendar';
+import { columns, HOUR, PHONE_HOUR, tint } from '@/lib/calendar';
 import { addDays, dayLabel, fromDay } from '@/lib/dates';
 import { beginAt, clashes, clockText, dayLoad, lengthOf, lengthText, SNAP, type Span } from '@/lib/when';
+import { useMedia } from '@/ui';
 import { PriorityMark } from './item-icon';
 
-const HOUR = 52;
-const top = (m: number) => (m / 60) * HOUR;
-/** As tall as it is long; the shortest ones in smaller letters. */
-const tall = (m: number) => {
-  const height = Math.max(11, top(m) - 2);
-  return { height, ...(height < 18 && { padding: '0 6px', fontSize: '.64rem', lineHeight: `${height}px` }) };
-};
 /** Close enough to an edge that dragging there scrolls. */
 const EDGE = 28;
 type Mode = 'move' | 'start' | 'end';
@@ -31,6 +25,16 @@ export function DayPlan({
   onChange: (s: Span) => void;
 }) {
   const { tasks, today, now, look } = useData();
+  const hour = useMedia('(max-width: 760px)') ? PHONE_HOUR : HOUR;
+  const top = (m: number) => (m / 60) * hour;
+  /** As tall as it is long; the shortest ones in smaller letters. */
+  const tall = (m: number) => {
+    const height = Math.max(11, top(m) - 2);
+    return {
+      height,
+      ...(height < 18 && { padding: '0 6px', fontSize: '.64rem', lineHeight: `${height}px` }),
+    };
+  };
   const day = span.from;
   const start = span.clock[0];
   const length = lengthOf(span);
@@ -47,7 +51,7 @@ export function DayPlan({
   const minuteAt = (y: number) => {
     const r = box.current!.getBoundingClientRect();
     const inside = Math.max(r.top, Math.min(r.bottom, y));
-    return ((inside - grid.current!.getBoundingClientRect().top) / HOUR) * 60;
+    return ((inside - grid.current!.getBoundingClientRect().top) / hour) * 60;
   };
   const snap = (m: number, min: number, max: number) =>
     Math.max(min, Math.min(max, Math.round(m / SNAP) * SNAP));
@@ -148,7 +152,7 @@ export function DayPlan({
         <div
           ref={grid}
           className="grid"
-          style={{ height: 24 * HOUR, ['--hour' as string]: `${HOUR}px` }}
+          style={{ height: 24 * hour, ['--hour' as string]: `${hour}px` }}
           onPointerMove={(e) => {
             if (!mode) return;
             const h = held.current;

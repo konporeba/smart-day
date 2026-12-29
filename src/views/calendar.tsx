@@ -25,7 +25,9 @@ import {
   type Block,
   colorOf,
   columns,
+  HOUR,
   hoursOf,
+  PHONE_HOUR,
   SNAP,
   spread,
   stack,
@@ -75,9 +77,6 @@ type Drag = {
 const HOLD = 350;
 /** Dragging this close to the upper or lower edge scrolls. */
 const EDGE = 56;
-/** How tall an hour is. On a phone twice as tall: there 15 minutes have to fit a line and a finger. */
-const HOUR = 52;
-const PHONE_HOUR = 104;
 
 export function CalendarPage() {
   const d = useData();
