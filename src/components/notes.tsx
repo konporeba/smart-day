@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { shownNotes } from '@/lib/keywords';
 import { readNotes, type Rich, writeNotes } from '@/lib/richtext';
 import { Menu, type Point } from '@/ui';
 
@@ -175,7 +176,7 @@ export default function Notes({
   const latest = useRef({ onChange, onLeave });
   latest.current = { onChange, onLeave };
   const load = (text: string) => {
-    const doc = readNotes(text);
+    const doc = readNotes(shownNotes(text));
     known.current = { value: text, written: writeNotes(doc) };
     return doc;
   };

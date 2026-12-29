@@ -17,7 +17,7 @@ import { type Data, useData } from '@/data';
 import { NoAnswer, TROUBLES } from '@/lib/ask';
 import { addStep, type Better, bettering, type FirstStep, improve, smaller, timesFor } from '@/lib/assistant';
 import { db } from '@/lib/db';
-import { ownNotes } from '@/lib/keywords';
+import { ownNotes, wordsLine } from '@/lib/keywords';
 import { spanName } from '@/lib/offers';
 import { update } from '@/lib/store';
 import type { Task } from '@/lib/types';
@@ -112,7 +112,7 @@ export function Improvement({ task: t, help }: { task: Task; help: ReturnType<ty
   if (better.words)
     parts.push({
       ...{ key: 'words', Icon: Search, name: 'Key words for the search' },
-      what: better.words.join(', '),
+      what: wordsLine(better.words),
     });
   if (better.items.length)
     parts.push({

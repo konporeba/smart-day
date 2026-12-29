@@ -4,6 +4,7 @@ import type { Data } from '@/data';
 import { allDayIso } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { reminderFrom, reminderWords } from '@/lib/edits';
+import { joinNotes } from '@/lib/keywords';
 import { lookUp } from '@/lib/lookups';
 import { applyOffers, offerName, snags } from '@/lib/offers';
 import { undo } from '@/lib/store';
@@ -72,7 +73,10 @@ describe('changing the words of a task', () => {
   it('writes a title and a description anew, and keeps its key words for the search', async () => {
     const a = task('Tap', home, { content: 'Old\n\n---\n🔎 plumber, water' });
     const [o] = await apply([a], edit({ title: ' Fix the\ntap ', notes: 'New' }));
-    expect(await now(a)).toMatchObject({ title: 'Fix the tap', content: 'New\n\n---\n🔎 plumber, water' });
+    expect(await now(a)).toMatchObject({
+      title: 'Fix the tap',
+      content: joinNotes('New', ['plumber', 'water']),
+    });
     expect(offerName(o!, await dataAt(NOON))).toBe(
       'Change “Fix the tap”: the title “Fix the tap”; a new description',
     );
@@ -82,7 +86,7 @@ describe('changing the words of a task', () => {
   it('adds below what is there', async () => {
     const [a, b] = [task('A', home, { content: 'One\n\n---\n🔎 x' }), task('B', home)];
     await apply([a, b], edit({ add_to_notes: 'Two' }), edit({ add_to_notes: 'Two' }, 't2'));
-    expect((await now(a)).content).toBe('One\n\nTwo\n\n---\n🔎 x');
+    expect((await now(a)).content).toBe(joinNotes('One\n\nTwo', ['x']));
     expect((await now(b)).content).toBe('Two');
   });
   it('warns when links or numbers would go, or when the description has changed since', async () => {

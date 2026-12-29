@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { build, db } from '@/lib/db';
 import { addStep, bettering, improve, shelvesOf, smaller, timesFor } from '@/lib/assistant';
 import { holdNotes, isVague, openOf, pastOf, polish, polishing, sameAsBefore, SETTLE } from '@/lib/filing';
+import { joinNotes, ownNotes, shownNotes, splitNotes } from '@/lib/keywords';
 import { addNew } from '@/lib/new-task';
 import { readNotes, writeNotes } from '@/lib/richtext';
 import { redo, undo, undoStep, update } from '@/lib/store';
@@ -205,7 +206,7 @@ describe('the wording of a new task', () => {
     says(said({ title: '🦷 Umów dentystę', notes, keywords: ['stomatolog', 'Zęby', 'zęby', ' '] }));
     const put = await polish(words(t), data);
     expect(sent()).toMatchObject({ word: true, tasks: [{ title: 'umow dentyste', notes: t.content }] });
-    const content = `${notes}\n\n---\n🔎 stomatolog, Zęby`;
+    const content = joinNotes(notes, ['stomatolog', 'Zęby']);
     expect(await now(t)).toMatchObject({ title: '🦷 Umów dentystę', content });
     // The search looks there, and the editor leaves it as it is.
     expect(matchesRule(await now(t), { keyword: 'stomatolog' }, SUN)).toBe(true);
@@ -218,10 +219,13 @@ describe('the wording of a new task', () => {
     const data = await desk(a, b);
     says(said({ title: '🧾 Faktura', notes: 'Zapłać.', keywords: ['rachunek'] }));
     await polish(words(a), data);
-    expect(await now(a)).toMatchObject({ title: a.title, content: 'https://a.pl/1\n\n---\n🔎 rachunek' });
+    expect(await now(a)).toMatchObject({
+      title: a.title,
+      content: joinNotes('https://a.pl/1', ['rachunek']),
+    });
     says(said({ title: '🥛 Mleko', notes: 'Kup dwa litry.', keywords: ['nabiał'] }));
     await polish(words(b), data);
-    expect(await now(b)).toMatchObject({ title: '🥛 Mleko', content: '---\n🔎 nabiał' });
+    expect(await now(b)).toMatchObject({ title: '🥛 Mleko', content: joinNotes('', ['nabiał']) });
     expect(isVague(await now(b), {})).toBe(true);
   });
   it('leaves alone what was changed in the meantime, and looks again at a new description', async () => {
@@ -234,7 +238,7 @@ describe('the wording of a new task', () => {
     says(said({ title: '🍞 Chleb', notes: 'Z ziarnami.', keywords: ['pieczywo'] }));
     expect(await polish(words(t), data)).toBeNull();
     await vi.waitFor(async () =>
-      expect(await now(t)).toMatchObject({ title: 'Chleb', content: 'Z ziarnami.\n\n---\n🔎 pieczywo' }),
+      expect(await now(t)).toMatchObject({ title: 'Chleb', content: joinNotes('Z ziarnami.', ['pieczywo']) }),
     );
     expect(invoke).toHaveBeenCalledTimes(2);
   });
@@ -246,7 +250,7 @@ describe('the wording of a new task', () => {
     await polish(words(t), data);
     expect(await now(t)).toMatchObject({ title: '🥛 Mleko', content: '' });
     leave();
-    await vi.waitFor(async () => expect((await now(t)).content).toBe('---\n🔎 nabiał'));
+    await vi.waitFor(async () => expect((await now(t)).content).toBe(joinNotes('', ['nabiał'])));
     expect(invoke).toHaveBeenCalledTimes(1);
   });
   it('adds no key words when the owner took the rest back', async () => {
@@ -288,6 +292,34 @@ describe('the wording of a new task', () => {
   });
 });
 
+describe('key words below a description', () => {
+  /** What the owner sees: a word joiner has no width. */
+  const seen = (s: string) => s.replaceAll('\u2060', '');
+  it('stand on a line of their own with a dot between them, and no icon', () => {
+    const content = joinNotes('Text', ['one', 'two words', 'three']);
+    expect(seen(content)).toBe('Text\n\n---\none · two words · three');
+    expect(splitNotes(content)).toEqual({ own: 'Text', words: ['one', 'two words', 'three'] });
+    expect(seen(joinNotes('', ['one']))).toBe('---\none');
+    expect(joinNotes('Text', [])).toBe('Text');
+  });
+  it('are still known after the owner changed them', () => {
+    const content = joinNotes('Text', ['one', 'two']);
+    expect(splitNotes(content.replace('\u2060one', 'new')).words).toEqual(['new', 'two']);
+    expect(splitNotes(content.replace('---\n', '---\nfirst · ')).words).toEqual(['first', 'one', 'two']);
+    expect(splitNotes(`${content}, three`).words).toEqual(['one', 'two', 'three']);
+  });
+  it('from before are read, and shown the new way', () => {
+    const old = 'Text\n\n---\n🔎 one, two';
+    expect(splitNotes(old)).toEqual({ own: 'Text', words: ['one', 'two'] });
+    expect(shownNotes(old)).toBe(joinNotes('Text', ['one', 'two']));
+    expect(shownNotes(shownNotes(old))).toBe(shownNotes(old));
+    expect(shownNotes('🔎 Look, here')).toBe('🔎 Look, here');
+  });
+  it("are not mistaken for the owner's own last line", () => {
+    for (const own of ['Text\n\n---\nKonrad', 'Text\n\n---\nbread · milk']) expect(ownNotes(own)).toBe(own);
+  });
+});
+
 describe('a clearer task', () => {
   it('offers new key words apart from the description', async () => {
     const t = task('🎨 Poster', home, { content: 'For May.\n\n---\n🔎 plakat' });
@@ -296,8 +328,8 @@ describe('a clearer task', () => {
     const better = await improve(t, data);
     expect(sent().task).toMatchObject({ notes: 'For May.', keywords: 'plakat' });
     expect(better).toEqual({ words: ['plakat', 'druk'], items: [] });
-    expect(bettering(t, better)).toEqual({ content: 'For May.\n\n---\n🔎 plakat, druk' });
-    expect(bettering(t, { notes: 'For June.', items: [] }).content).toBe('For June.\n\n---\n🔎 plakat');
+    expect(bettering(t, better)).toEqual({ content: joinNotes('For May.', ['plakat', 'druk']) });
+    expect(bettering(t, { notes: 'For June.', items: [] }).content).toBe(joinNotes('For June.', ['plakat']));
   });
 
   it('offers only what is new and loses nothing', async () => {
