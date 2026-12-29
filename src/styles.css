@@ -85,7 +85,7 @@
   --on-ink-link: #0f766e;
   --sun: #f5c470;
   --late: #ff8fa3;
-  /* The red for text is a pink here. Filled, it has to be a red. */
+  /* The red for text is a pink here. A bar has to be a red. */
   --put3: #d0324b;
   --late-soft: #3a1b27;
   --q1: #ff9bae;
@@ -1217,24 +1217,25 @@ span.flagged {
 }
 /* How often a task was postponed. Red is left to what is overdue. */
 .put-off {
+  /* One label at every level. Its colour and its number say which. */
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: var(--put1);
+  padding: 1px 8px 1px 5px;
+  border-radius: 6px;
+  background: var(--sunk);
+  color: var(--soft);
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 .put-off[data-level='2'] {
-  color: var(--put2);
-  font-weight: 650;
+  background: var(--q3-soft);
+  color: var(--sun);
 }
 .put-off[data-level='3'] {
-  /* Filled, so that the last level does not depend on telling two colours apart. */
-  padding: 1px 8px 1px 5px;
-  border-radius: 6px;
-  background: var(--put3);
-  color: #fff;
-  font-weight: 650;
+  background: var(--late-soft);
+  color: var(--late);
 }
 .line .put-off {
   font-size: 0.76rem;
@@ -1330,6 +1331,7 @@ button.wait:hover {
 }
 .put-offs .put-off {
   gap: 6px;
+  padding: 3px 10px 3px 8px;
   text-align: left;
 }
 .focus-time {
@@ -1377,9 +1379,6 @@ button.wait:hover {
 .focus-time [aria-expanded='true'] .fold-mark,
 .put-offs [aria-expanded='true'] .fold-mark {
   rotate: 180deg;
-}
-.put-offs [data-level='3'] {
-  padding: 3px 10px 3px 8px;
 }
 .put-offs p {
   margin: 8px 0 0;
