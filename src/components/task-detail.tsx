@@ -31,6 +31,7 @@ import { dateText, isOverdue } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { forgetTask } from '@/lib/ask';
 import { holdNotes, isVague, onPolishing, onVague, polishing, vagueOnes } from '@/lib/filing';
+import { shownNotes } from '@/lib/keywords';
 import { displayName } from '@/lib/list-icons';
 import { type Move, putOffLevel, putOffText } from '@/lib/postpone';
 import { commit, create, remove, update, write } from '@/lib/store';
@@ -349,7 +350,7 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
         <Suspense
           fallback={
             <StillLoading>
-              <Markdown text={text} />
+              <Markdown text={shownNotes(text)} />
             </StillLoading>
           }
         >
