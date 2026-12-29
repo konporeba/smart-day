@@ -262,7 +262,7 @@ describe('what needs a decision', () => {
     const t = on('Books', 'private', '2026-12-24', 30);
     const p = plan([t], {}, { putOffs: slipped(t, 4) });
     expect(pick(p)).toEqual(['Books: late move [Mon 17:00 | Already done | Drop it]']);
-    expect(p.decisions[0]!.why).toBe('Due 24 Dec, postponed 4 times');
+    expect(p.decisions[0]!.why).toBe('Due 24 Dec, postponed 4×');
     expect(plan([t], { [t.id]: 'drop' }).actions).toEqual([{ kind: 'close', task: t, status: -1 }]);
     expect(table(plan([t], { [t.id]: `day:${WED}` }))).toEqual(['30 17:00-17:30 Books']);
     expect(plan([t], { [t.id]: 'leave' }).actions).toEqual([]);

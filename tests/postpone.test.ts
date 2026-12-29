@@ -69,16 +69,16 @@ describe('reading postponements', () => {
   });
   it('says it in words', () => {
     const m = { on: '2026-12-12', from: '2026-12-12', to: '2026-12-14' };
-    expect(putOffText([m], '2026-12-20')).toBe('Postponed once, first due 12 Dec');
-    expect(putOffText([m, m], '2027-01-02')).toBe('Postponed twice, first due 12 Dec 2026');
-    expect(putOffText([m, m, m], '2026-12-20')).toBe('Postponed 3 times, first due 12 Dec');
+    expect(putOffText([m], '2026-12-20')).toBe('Postponed 1×, first due 12 Dec');
+    expect(putOffText([m, m], '2027-01-02')).toBe('Postponed 2×, first due 12 Dec 2026');
+    expect(putOffText([m, m, m], '2026-12-20')).toBe('Postponed 3×, first due 12 Dec');
   });
   it('has three levels, and asks for a rethink at the last', () => {
     expect([1, 2, 3, 4, 5, 9].map(putOffLevel)).toEqual([1, 1, 2, 2, 3, 3]);
     const m = { on: '2026-12-12', from: '2026-12-12', to: '2026-12-14' };
     const nudge = (n: number) => putOffNudge(Array(n).fill(m), '2026-12-20');
-    expect(nudge(4)).toBe('Postponed 4 times, first due 12 Dec');
-    expect(nudge(5)).toBe('Postponed 5 times, first due 12 Dec. Time to rethink it');
+    expect(nudge(4)).toBe('Postponed 4×, first due 12 Dec');
+    expect(nudge(5)).toBe('Postponed 5×, first due 12 Dec. Time to rethink it');
   });
 });
 
@@ -105,11 +105,11 @@ describe('postponing a task', () => {
     expect(await count(t.id)).toBe(0);
     await postpone([t]);
     expect(await count(t.id)).toBe(1);
-    expect(await putOffNote(t)).toBe('Postponed once, first due 4 Dec');
+    expect(await putOffNote(t)).toBe('Postponed 1×, first due 4 Dec');
     later('2026-12-08');
     const next = await now(t.id);
     await postpone([next]);
-    expect(await putOffNote(next)).toBe('Postponed twice, first due 4 Dec');
+    expect(await putOffNote(next)).toBe('Postponed 2×, first due 4 Dec');
   });
   it('goes back with undo and returns with redo', async () => {
     const t = await add('2026-12-07');

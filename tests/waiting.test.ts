@@ -64,7 +64,7 @@ describe('a task that waits for someone', () => {
   it('says who has it and when to check', () => {
     const t = task('A', { waiting_for: 'Austin', ...dated('2026-12-30') });
     expect(waitingText(t, 0, '2026-12-28')).toBe('Waiting for Austin, check on 30 Dec');
-    expect(waitingText(t, 2, '2026-12-30')).toBe('Waiting for Austin, asked twice, time to check');
+    expect(waitingText(t, 2, '2026-12-30')).toBe('Waiting for Austin, asked 2×, time to check');
   });
 });
 
@@ -97,7 +97,7 @@ describe('asking again', () => {
   it('is told after the date changed', async () => {
     const [t] = await put(task('A', { waiting_for: 'Austin', ...dated('2026-12-20') }));
     await setDay([t!], '2026-12-29');
-    expect(await putOffNote(t!)).toBe('Asked Austin once');
+    expect(await putOffNote(t!)).toBe('Asked Austin 1×');
   });
   it('starts to count as postponed again once it is the owner’s', async () => {
     const [t] = await put(task('A', { waiting_for: 'Austin', ...dated('2026-12-20') }));

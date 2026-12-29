@@ -45,11 +45,12 @@ export function putOffsByTask(events: TaskEvent[]): Map<string, PutOff> {
   return out;
 }
 
-/** Where the count turns amber, and where the task itself should be thought over again. */
+/** Where the count turns amber, and where it turns red: the task itself should be thought over again. */
 export const OFTEN = 3;
 export const RETHINK = 5;
 export const putOffLevel = (n: number): 1 | 2 | 3 => (n >= RETHINK ? 3 : n >= OFTEN ? 2 : 1);
-export const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+/** How often, as on the labels in the lists. */
+export const times = (n: number) => `${n}×`;
 export const putOffText = (moves: Move[], today?: string) =>
   `Postponed ${times(moves.length)}, first due ${dateText(moves[0]!.from, today)}`;
 /** The same, with a nudge at the last level. */
