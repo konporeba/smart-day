@@ -35,7 +35,7 @@ export function FocusTime({ task: t, kids }: { task: Task; kids: Task[] }) {
           <button className="total" aria-expanded={open} onClick={() => setOpen(!open)}>
             <Hourglass size={15} aria-hidden />
             <b>{hours(minutes)}</b> of focus
-            <span className="muted">{times === 1 ? 'once' : `${times} times`}</span>
+            <span className="muted">{times}×</span>
             <ChevronDown size={14} className="fold-mark" aria-hidden />
           </button>
         ) : (

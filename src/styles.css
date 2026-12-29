@@ -42,7 +42,7 @@
   --p0: var(--faint);
   --put1: var(--soft);
   --put2: var(--sun);
-  --put3: var(--q2);
+  --put3: var(--late);
   --chart: #14857b;
   --glow-a: #9ff0dd80;
   --glow-b: #d8ccff66;
@@ -85,6 +85,8 @@
   --on-ink-link: #0f766e;
   --sun: #f5c470;
   --late: #ff8fa3;
+  /* The red for text is a pink here. Filled, it has to be a red. */
+  --put3: #d0324b;
   --late-soft: #3a1b27;
   --q1: #ff9bae;
   --q2: #bcadff;
@@ -1231,7 +1233,7 @@ span.flagged {
   padding: 1px 8px 1px 5px;
   border-radius: 6px;
   background: var(--put3);
-  color: var(--card);
+  color: #fff;
   font-weight: 650;
 }
 .line .put-off {

@@ -105,9 +105,9 @@ A task counts how often its due date moved to a later day:
 
 | Colour | Postponed |
 | --- | --- |
-| Grey | Once or twice |
-| Amber | From 3 times |
-| Violet | From 5 times: time to rethink the task |
+| Grey | 1× or 2× |
+| Amber | From 3× |
+| Red | From 5×: time to rethink the task |
 
 Moves made on one day count as one, the first hour of a new task is planning, and a repeating task starts anew with each date. Progress shows how often tasks were postponed, and which open ones the most.
 

@@ -269,7 +269,7 @@ export function StatsPage() {
                   }))}
                 />
                 <p className="muted small" style={{ marginTop: 10 }}>
-                  Amber from {OFTEN} times. Violet from {RETHINK}: time to rethink the task.
+                  Amber from {OFTEN}×. Red from {RETHINK}×: time to rethink the task.
                 </p>
               </>
             ) : (
