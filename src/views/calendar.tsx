@@ -554,7 +554,7 @@ function Grid({
   const [all, setAll] = useState(false);
   /** The key of the task a finger marked. It has grips to change its times with. */
   const [marked, setMarked] = useState<string>();
-  const pick = blocks.find((b) => b.key === marked && !b.task.status);
+  const pick = blocks.find((b) => b.key === marked);
   const box = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const live = useRef<Drag | null>(null);
@@ -564,6 +564,8 @@ function Grid({
   const holding = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** A finger took hold of something. Its lifting is no tap, even when nothing moved. */
   const took = useRef(false);
+  /** The pointer left where it was pressed. A closed task does not follow it. */
+  const strayed = useRef(false);
   /** Where the finger is, for scrolling while it rests near an edge. */
   const finger = useRef({ clientX: 0, clientY: 0 });
   useEffect(() => {
@@ -616,12 +618,14 @@ function Grid({
     if (!e.isPrimary) return letGo();
     touch.current = e.pointerType === 'touch';
     took.current = false;
+    strayed.current = false;
     from.current = { clientX: e.clientX, clientY: e.clientY };
     // Also for a block that stays put: the time under it is not for a new task.
     e.stopPropagation();
     clearTimeout(holding.current);
     const own = block && touch.current && !grip && beside(e.currentTarget) ? undefined : block;
-    if (e.button || own?.task.status) return;
+    // A closed task stays where it is, but its ends can still be dragged. A finger marks it first, for its grips.
+    if (e.button || (own?.task.status && mode === 'move' && !touch.current)) return;
     const { pointerId } = e;
     if (!touch.current) {
       e.preventDefault();
@@ -667,6 +671,7 @@ function Grid({
   };
   const move = (e: PointerEvent) => {
     const far = Math.hypot(e.clientX - from.current.clientX, e.clientY - from.current.clientY);
+    if (far >= 5) strayed.current = true;
     // It scrolls, or swipes.
     if (touch.current && far > 8 && !took.current) clearTimeout(holding.current);
     finger.current = { clientX: e.clientX, clientY: e.clientY };
@@ -678,6 +683,7 @@ function Grid({
     if (!g) return;
     const s = spot(at);
     if (g.mode === 'move') {
+      if (g.block!.task.status) return;
       const f = Math.max(0, Math.min(1440 - (g.to - g.from), snap(s.m - g.grab)));
       if (f !== g.from || s.day !== g.day)
         put({ ...g, day: s.day, from: f, to: f + g.to - g.from, moved: true });
@@ -732,7 +738,8 @@ function Grid({
       if (!g.touch) open(t.id, g.block!.key);
       // Held and let go, it is marked. Once more: what a right click does on a computer.
       else if (g.block!.key !== marked) setMarked(g.block!.key);
-      else if (g.mode === 'move') onMenu(g.block!, { x: from.current.clientX, y: from.current.clientY });
+      else if (g.mode === 'move' && !strayed.current)
+        onMenu(g.block!, { x: from.current.clientX, y: from.current.clientY });
       return;
     }
     if (g.block!.key === marked) setMarked(`${t.id}/${g.day}`);
@@ -943,8 +950,11 @@ function Grid({
                           {hours.slice(0, 5)}
                           <span className="until">{hours.slice(5)}</span>
                         </span>
-                        {!b.task.status && b !== pick && (
-                          <span className="end" onPointerDown={(e) => down(e, b, 'end')} />
+                        {b !== pick && (
+                          <>
+                            <span className="end up" onPointerDown={(e) => down(e, b, 'start')} />
+                            <span className="end" onPointerDown={(e) => down(e, b, 'end')} />
+                          </>
                         )}
                       </div>
                     );
