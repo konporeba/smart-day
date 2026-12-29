@@ -25,7 +25,9 @@ import {
   type Block,
   colorOf,
   columns,
+  HOUR,
   hoursOf,
+  PHONE_HOUR,
   SNAP,
   spread,
   stack,
@@ -549,7 +551,10 @@ function Grid({
 }: { days: string[]; blocks: Block[]; bars: Bar[]; extras: Extra[] } & Act) {
   const { today, now, prefs, look } = useData();
   const { from: h0, to: h1 } = prefs.calendar;
-  const [hour, setHour] = useState(() => Number(localStorage.getItem('sd-hour')) || 52);
+  const usual = useMedia('(max-width: 760px)') ? PHONE_HOUR : HOUR;
+  /** What the wheel was last turned to, if ever. */
+  const [zoom, setZoom] = useState(() => Number(localStorage.getItem('sd-hour')));
+  const hour = zoom || usual;
   const [drag, setDrag] = useState<Drag | null>(null);
   const [all, setAll] = useState(false);
   /** The key of the task a finger marked. It has grips to change its times with. */
@@ -581,22 +586,22 @@ function Grid({
     };
   }, []);
   useEffect(() => {
-    box.current?.scrollTo({ top: Math.max(0, (new Date().getHours() - 2 - h0) * hour) });
+    box.current?.scrollTo({ top: Math.max(0, (new Date().getHours() - h0) * hour - 2 * HOUR) });
   }, []);
   useEffect(() => {
     const el = box.current!;
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      setHour((x) => {
-        const n = Math.max(30, Math.min(140, x - Math.sign(e.deltaY) * 6));
+      setZoom((x) => {
+        const n = Math.max(30, Math.min(140, (x || usual) - Math.sign(e.deltaY) * 6));
         localStorage.setItem('sd-hour', String(n));
         return n;
       });
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  }, []);
+  }, [usual]);
   const put = (x: Drag | null) => {
     live.current = x;
     setDrag(x);
