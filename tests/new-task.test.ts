@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFS } from '@/data';
 import { build } from '@/lib/db';
-import { addNew, type NewTask, readNew, setAside, takeAside } from '@/lib/new-task';
+import { addNew, type NewTask, readNew, setAside, subtaskOf, takeAside } from '@/lib/new-task';
 
 const garden = build('lists', { name: 'Garden' });
 const errand = build('tags', { name: 'errand' });
@@ -46,6 +46,27 @@ describe('a new task', () => {
     expect(row.tag_ids).toEqual(['x', errand.id, changes[0]!.id]);
   });
 });
+describe('a new subtask', () => {
+  const parent = build('tasks', { title: 'Plant the beds', list_id: garden.id, section_id: 'beds' });
+  const usual = { defaultDate: 'today' as const, defaultPriority: 3 as const, defaultTags: ['x'] };
+  const at = { ...ground, prefs: { ...ground.prefs, ...usual } };
+  const add = (text: string) => addNew(subtaskOf(parent, text, 5120), at).row;
+  const place = { parent_id: parent.id, list_id: garden.id, section_id: 'beds', sort_order: 5120 };
+  it('gets a day, a priority and tags from its words, and none without them', () => {
+    expect(add('Buy seeds')).toMatchObject({
+      ...{ ...place, title: 'Buy seeds', start_at: null, priority: 0, tag_ids: [], reminders: [] },
+    });
+    const row = add('Kupić nasiona jutro 15:00 #errand !high');
+    expect(row).toMatchObject({ ...place, title: 'Kupić nasiona', priority: 5, tag_ids: [errand.id] });
+    expect(row).toMatchObject({ all_day: false, reminders: ['TRIGGER:PT0S'] });
+    expect(row.start_at).not.toBeNull();
+  });
+  it('stays in the list of its task, and always has a title', () => {
+    expect(add('Dig ~5 holes ~Garden')).toMatchObject({ ...place, title: 'Dig ~5 holes ~Garden' });
+    expect(add('jutro').title).toBe('jutro');
+  });
+});
+
 describe('a task left while the page closes', () => {
   beforeEach(() => {
     const kept = new Map<string, string>();

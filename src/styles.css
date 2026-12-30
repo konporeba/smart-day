@@ -1507,13 +1507,20 @@ button.wait:hover {
   color: var(--faint);
 }
 .subs form {
-  gap: 11px;
+  flex-wrap: wrap;
+  gap: 0 11px;
   padding: 3px 10px 3px 13px;
 }
 .subs form > svg {
   /* As wide as a tick, so that both texts begin at the same place. */
   width: 21px;
   flex: none;
+}
+.subs form .hint {
+  flex-basis: 100%;
+  padding: 0 0 8px 32px;
+  color: var(--brand);
+  overflow-wrap: anywhere;
 }
 .subs form:focus-within > svg {
   color: var(--brand);

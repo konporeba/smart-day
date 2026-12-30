@@ -16,7 +16,7 @@
 - **Write:** rich text notes and comments. Type `/` in a note for headings, lists, check items and quotes.
 - **Look:** list, board and timeline views.
 - **Prioritise:** signal bars show the priority: three for high, two for medium, one for low.
-- **Type dates** in English or Polish: "tomorrow 9:15", "jutro o 15".
+- **Type dates** in English or Polish: "tomorrow 9:15", "jutro o 15". A new subtask understands them too, with `#tag` and `!high`.
 - **Go back:** progress, history, Trash and undo.
 - **No doubles:** while you write a new task, SmartDay shows a task like it that is already there. This is worked out on the device.
 
