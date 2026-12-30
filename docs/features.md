@@ -173,8 +173,8 @@ All of it by Claude, in the language of the task.
 
 | Help | Where | What it does |
 | --- | --- | --- |
-| **Polish** | New tasks | Corrects the title and adds an emoji, improves a description you wrote, and adds key words for the search |
-| **List and tags** | New tasks | Chooses from the ones you have, going by your own tasks |
+| **Polish** | New tasks and subtasks | Corrects the title and adds an emoji, improves a description you wrote, and adds key words for the search |
+| **List and tags** | New tasks; tags for new subtasks | Chooses from the ones you have, going by your own tasks |
 | **Improve** | A button in a task | Suggests a clearer title, a description, key words and a checklist; you choose which to use |
 | **A first step** | A task postponed five times | Offers a start of 15 minutes or less in the next free time, or to let the task go |
 | **Tidy up** | All, Inbox, the view menu of Today | One list of suggestions: a list and tags, let it go, or leave it |
@@ -183,6 +183,7 @@ All of it by Claude, in the language of the task.
 **New tasks** are saved at once and polished when you leave them.
 
 - One tap takes the polish back. Numbers and links always stay, no description is made up, and what you change in the meantime is left alone.
+- A subtask you add is polished too, with the title of its task in mind. It always stays in the list of its task.
 - A list or tags you chose yourself stay, and so does the list you add a task in.
 - A task that no list fits stays in the Inbox, which shows only while something is in it. Without a connection a task waits there too, and is sorted once the connection is back.
 - Polishing and sorting can both be switched off under Settings, New tasks.
@@ -207,8 +208,8 @@ Claude is a paid service of Anthropic. This is what each feature sends there:
 | Outlook screenshot | The picture |
 | Meetings | The notes, your name in them, the titles of your open topics and their steps, your lists and tags, and similar earlier titles |
 | Ask | The question and the tasks it needs |
-| Polish a new task | Its title and description |
-| List and tags for a new task | Its title, your lists and tags, and up to 60 earlier titles |
+| Polish a new task | Its title and description, and for a subtask the title of its task |
+| List and tags for a new task | Its title, for a subtask that of its task, your lists and tags, and up to 60 earlier titles |
 | Ask about a task | The conversation and the task, with its description and comments. Only here are search terms sent to the web |
 | Improve, A first step | The task |
 | Tidy up | The tasks, with the start of their descriptions, your lists and tags, and similar earlier titles |

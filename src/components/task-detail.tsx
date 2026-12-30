@@ -30,7 +30,7 @@ import { useData } from '@/data';
 import { dateText, isOverdue } from '@/lib/dates';
 import { build, db } from '@/lib/db';
 import { forgetTask } from '@/lib/ask';
-import { holdNotes, isVague, onPolishing, onVague, polishing, vagueOnes } from '@/lib/filing';
+import { holdNotes, isVague, onPolishing, onVague, openOf, polishing, vagueOnes } from '@/lib/filing';
 import { shownNotes } from '@/lib/keywords';
 import { displayName } from '@/lib/list-icons';
 import { type Move, putOffLevel, putOffText } from '@/lib/postpone';
@@ -38,8 +38,8 @@ import { commit, create, remove, update, write } from '@/lib/store';
 import { supabase } from '@/lib/sync';
 import { comesOn, moveToList, onDay, setMany, withItems } from '@/lib/tasks';
 import type { Task } from '@/lib/types';
-import { PRIORITIES, sortTasks } from '@/lib/views';
-import { allClosed, isWaiting, personOf, stepsBy, stepsText } from '@/lib/waiting';
+import { PRIORITIES } from '@/lib/views';
+import { isWaiting, personOf } from '@/lib/waiting';
 import { at, Menu, type Point, StillLoading, toast, useLoading } from '@/ui';
 import { Checklist } from './checklist';
 import { DatePicker } from './date-picker';
@@ -47,15 +47,16 @@ import { finish } from './finish';
 import { FocusTime } from './focus-time';
 import { ListIcon, PriorityIcon } from './item-icon';
 import { Markdown } from './markdown';
-import { Twins } from './new-task-help';
+import { finishNew, Twins } from './new-task-help';
 import { ProgressLine } from './progress-line';
 import { fromTemplate, useTemplates } from './quick-add';
 import { saveDates, type Spot } from './reach';
-import { ListPicker, StepMeta, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
+import { Subtasks } from './subtasks';
+import { ListPicker, TagChip, TagPicker, TaskMenu, Tick, whenText } from './task-bits';
 import type { Draft } from './task-card';
 import { Improvement, Unstick, useImprove } from './task-help';
 import { TaskTalk } from './task-talk';
-import { handTo, PersonPicker, WaitingBanner, WaitingBit, waits } from './waiting';
+import { handTo, PersonPicker, WaitingBanner, waits } from './waiting';
 
 /** Loaded with the first opened task: the editor is a third of the app's code. */
 const Notes = lazy(() => import('./notes'));
@@ -165,7 +166,6 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
   );
   useLoading(parent === undefined || !below);
   const kids = below ?? [];
-  const steps = stepsBy(kids).get(t.id);
   const list = listOf(t);
   const later = !!day && comesOn(t, day);
   /** The task as it is on the day it was opened on. */
@@ -186,13 +186,14 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
   const show = (kind: NonNullable<Open>['kind']) => (e: { currentTarget: Element }) =>
     setOpen({ kind, point: at(e) });
   const addKid = async (name: string) => {
-    await create('tasks', {
+    const row = await create('tasks', {
       title: name,
       parent_id: t.id,
       list_id: t.list_id,
       section_id: t.section_id,
       sort_order: Math.max(0, ...kids.map((k) => k.sort_order)) + 1024,
     });
+    void finishNew([openOf(row, true, prefs)], data);
   };
   const close = () => setOpen(null);
   const name = useRef<HTMLTextAreaElement>(null);
@@ -371,46 +372,23 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
           />
         )}
         {(kids.length > 0 || adding === 'subtask') && (
-          <section>
-            <h3>
-              Subtasks
-              {steps && <span className="muted small steps">{stepsText(steps)}</span>}
-            </h3>
-            {sortTasks(kids, 'manual', look).map((k) => (
-              <div
-                key={k.id}
-                className={`row${k.status ? ' muted' : ''}`}
-                style={{ padding: '6px 0', cursor: 'pointer' }}
-                onClick={() => onOpen(k.id)}
-              >
-                <Tick task={k} />
-                <span className="grow">
-                  <span style={{ textDecoration: k.status ? 'line-through' : undefined }}>{k.title}</span>
-                  <StepMeta task={k} />
-                </span>
-                <WaitingBit task={k} act short />
-                <span className="small muted">{whenText(k, today)}</span>
-              </div>
-            ))}
-            {alive && allClosed(steps) && !t.repeat_rule && (
-              <div className="all-done" role="status">
-                <CircleCheck size={17} />
-                <span className="grow">Every step is closed</span>
-                <button
-                  className="btn small main"
-                  onClick={() => void finish([then], data).then((yes) => yes && later && onClose())}
-                >
-                  Close it
-                </button>
-              </div>
-            )}
+          <Subtasks
+            task={t}
+            kids={kids}
+            onOpen={onOpen}
+            onFinish={
+              alive && !t.repeat_rule
+                ? () => void finish([then], data).then((yes) => yes && later && onClose())
+                : undefined
+            }
+          >
             <LineInput
               placeholder="Add a subtask"
               onAdd={addKid}
               start={adding === 'subtask'}
               onLeave={() => setAdding(null)}
             />
-          </section>
+          </Subtasks>
         )}
         <div className="row wrap chip-row">
           {t.tag_ids

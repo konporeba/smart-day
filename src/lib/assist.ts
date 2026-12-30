@@ -7,7 +7,8 @@ export type Place = { id: string; name: string; about?: string };
 /** A task the owner has put away before, to learn from. */
 /** Without `tags` when it has none: many tasks were just never given any. */
 export type Past = { title: string; list: string | null; tags?: string[] };
-export type New = { task: string; title: string; notes?: string };
+/** `under`: the title of the task it is a subtask of. */
+export type New = { task: string; title: string; under?: string; notes?: string };
 export type Old = New & {
   list: string | null;
   tags: string[];

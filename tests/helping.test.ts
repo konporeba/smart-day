@@ -160,6 +160,22 @@ describe('a new task', () => {
     expect(open('Milk #errand', { list_id: home.id })).toEqual({ list: false, tags: false });
     expect(open('A thought', { kind: 'note' })).toBeNull();
   });
+  it('is polished as a subtask too, with its task in mind, and stays in the list of that task', async () => {
+    const app = task('📱 Aplikacja eParagon', work);
+    const step = task('logowanie', work, { parent_id: app.id });
+    const data = await desk(app, step);
+    const open = openOf(step, false, data.prefs)!;
+    expect(open).toEqual({ id: step.id, list: false, tags: true });
+    const said = { list: 'l1', tags: ['g1'], vague: false, notes: null, keywords: ['login'] };
+    says({ tasks: [{ task: 't1', title: '🔐 Logowanie', ...said }] });
+    // Also when it was a task of its own at first, and was put under another one since.
+    await polish([{ ...open, list: true }], data);
+    expect(sent().tasks).toEqual([{ task: 't1', title: 'logowanie', under: '📱 Aplikacja eParagon' }]);
+    expect(await now(step)).toMatchObject({
+      ...{ title: '🔐 Logowanie', content: joinNotes('', ['login']) },
+      ...{ parent_id: app.id, list_id: work.id, tag_ids: [errand.id] },
+    });
+  });
   it('is compared with the alike ones first, each title once as it was last', async () => {
     const data = await desk();
     const past = pastOf(

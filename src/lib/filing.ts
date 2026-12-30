@@ -24,9 +24,10 @@ export type Open = {
   titled?: boolean;
 };
 export function openOf(t: Task, listed: boolean, { defaultTags }: Pick<Data['prefs'], 'defaultTags'>) {
-  if (t.kind === 'note' || t.parent_id || !t.title.trim()) return null;
+  if (t.kind === 'note' || !t.title.trim()) return null;
   const tags = t.tag_ids.every((id) => defaultTags.includes(id));
-  return { id: t.id, list: !listed, tags } satisfies Open;
+  // A subtask is always in the list of its task.
+  return { id: t.id, list: !listed && !t.parent_id, tags } satisfies Open;
 }
 /** A title to compare by: the emoji before it says nothing new. */
 const keyOf = (title: string) => fold(displayName(title));
@@ -187,6 +188,12 @@ export async function polish(
   const past = autoFile
     ? [...data.tasks, ...(await table.where('status').equals(2).toArray())].filter((t) => !fresh.has(t.id))
     : [];
+  /** What a subtask is a step of. Its own title often says little without it. */
+  const above = new Map(
+    (await table.bulkGet([...before.values()].flatMap((t) => t.parent_id ?? []))).flatMap((p) =>
+      p?.title.trim() ? [[p.id, p.title] as const] : [],
+    ),
+  );
   const choices = new Map<string, Said>();
   const known = new Map<string, Choice>();
   for (const t of before.values()) {
@@ -212,7 +219,12 @@ export async function polish(
         ),
         tasks: part.map((t, i) => {
           const notes = ownNotes(t.content).slice(0, autoWord ? LONG : 300);
-          return { ...{ task: `t${i + 1}`, title: t.title }, ...(notes && { notes }) };
+          const under = above.get(t.parent_id ?? '');
+          return {
+            ...{ task: `t${i + 1}`, title: t.title },
+            ...(under && { under }),
+            ...(notes && { notes }),
+          };
         }),
       },
       AbortSignal.timeout(autoWord ? WORDING : PATIENCE),
@@ -258,7 +270,8 @@ export async function polish(
     const [was, choice] = [before.get(w.id), choices.get(w.id)];
     const now = was && (await table.get(w.id));
     if (!choice || !now || now.deleted_at || now.status !== 0) continue;
-    const list = w.list && now.list_id === was.list_id && choice.list !== now.list_id ? choice.list : null;
+    const free = w.list && !now.parent_id && now.list_id === was.list_id;
+    const list = free && choice.list !== now.list_id ? choice.list : null;
     const same = now.tag_ids.join() === was.tag_ids.join();
     const tag_ids = w.tags && same ? [...new Set([...now.tag_ids, ...choice.tags])] : now.tag_ids;
     const more = tag_ids.length > now.tag_ids.length;
