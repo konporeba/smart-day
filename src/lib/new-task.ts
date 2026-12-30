@@ -11,6 +11,19 @@ import { fold } from './views';
 export type NewTask = { text: string; preset: Partial<Task>; own: Partial<Task> };
 type Ground = Pick<Data, 'prefs' | 'lists' | 'tags' | 'tasks' | 'today'>;
 
+/**
+ * A subtask from one typed line. It is in the list of its task, and has a day, a priority and tags only when the line
+ * says so: the usual ones are for tasks of their own. A line of nothing but such words is its title.
+ */
+export const subtaskOf = (
+  { id, list_id, section_id }: Pick<Task, 'id' | 'list_id' | 'section_id'>,
+  text: string,
+  sort_order: number,
+): NewTask => ({
+  text,
+  preset: { title: text, parent_id: id, start_at: null, due_at: null, priority: 0, tag_ids: [] },
+  own: { list_id, section_id, sort_order },
+});
 export const tagNamed = (t: Tag, name: string) =>
   fold(t.name) === fold(name) || fold(displayName(t.name)) === fold(name);
 
@@ -22,6 +35,7 @@ export function readNew(
   const parsed = parseQuickAdd(text, new Date(), {
     dates: prefs.dateWords,
     keepDateText: prefs.keepDateText,
+    lists: !preset.parent_id,
   });
   const day =
     prefs.defaultDate === 'today' ? today : prefs.defaultDate === 'tomorrow' ? addDays(today, 1) : null;

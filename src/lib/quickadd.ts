@@ -62,7 +62,8 @@ function dateFrom(d: number, m: number, y: number | null, now: string): string |
 export function parseQuickAdd(
   text: string,
   now = new Date(),
-  opts = { dates: true, keepDateText: false },
+  /** `lists`: false where it cannot be put in a list, so that ~ is a sign like any other. */
+  opts: { dates: boolean; keepDateText: boolean; lists?: boolean } = { dates: true, keepDateText: false },
 ): Parsed {
   const today = dayKey(now);
   let rest = ` ${text} `;
@@ -96,9 +97,10 @@ export function parseQuickAdd(
       out.tags.push(m[1]!);
     })
   );
-  take(/(?<=\s)~(?:"([^"]+)"|(\S+))/u, (m) => {
-    out.list = m[1] ?? m[2]!;
-  });
+  if (opts.lists !== false)
+    take(/(?<=\s)~(?:"([^"]+)"|(\S+))/u, (m) => {
+      out.list = m[1] ?? m[2]!;
+    });
   take(/(?<=\s)!(high|medium|med|low|none|[0-3])(?=\s)/iu, (m) => {
     out.priority = (
       { high: 5, '3': 5, medium: 3, med: 3, '2': 3, low: 1, '1': 1, none: 0, '0': 0 } as Record<

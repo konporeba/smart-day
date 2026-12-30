@@ -33,6 +33,7 @@ import { forgetTask } from '@/lib/ask';
 import { holdNotes, isVague, onPolishing, onVague, openOf, polishing, vagueOnes } from '@/lib/filing';
 import { shownNotes } from '@/lib/keywords';
 import { displayName } from '@/lib/list-icons';
+import { addNew, readNew, subtaskOf } from '@/lib/new-task';
 import { type Move, putOffLevel, putOffText } from '@/lib/postpone';
 import { commit, create, remove, update, write } from '@/lib/store';
 import { supabase } from '@/lib/sync';
@@ -185,15 +186,22 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
   const unclear = isVague(t, useSyncExternalStore(onVague, vagueOnes));
   const show = (kind: NonNullable<Open>['kind']) => (e: { currentTarget: Element }) =>
     setOpen({ kind, point: at(e) });
-  const addKid = async (name: string) => {
-    const row = await create('tasks', {
-      title: name,
-      parent_id: t.id,
-      list_id: t.list_id,
-      section_id: t.section_id,
-      sort_order: Math.max(0, ...kids.map((k) => k.sort_order)) + 1024,
-    });
+  const kidOf = (line: string) => subtaskOf(t, line, Math.max(0, ...kids.map((k) => k.sort_order)) + 1024);
+  const addKid = async (line: string) => {
+    const { row, changes } = addNew(kidOf(line), data);
+    await commit('Added', changes);
     void finishNew([openOf(row, true, prefs)], data);
+  };
+  /** What the line for a new subtask is understood to say besides its title. */
+  const kidHint = (line: string) => {
+    const { fields, tags } = readNew(kidOf(line), data);
+    return [
+      whenText(build('tasks', fields), today),
+      fields.priority ? PRIORITIES.find((p) => p.value === fields.priority)!.name : '',
+      ...tags.map((name) => `#${name}`),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   };
   const close = () => setOpen(null);
   const name = useRef<HTMLTextAreaElement>(null);
@@ -384,6 +392,8 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
           >
             <LineInput
               placeholder="Add a subtask"
+              title="Try: Call Anna tomorrow 15:00 #home !high"
+              hint={kidHint}
               onAdd={addKid}
               start={adding === 'subtask'}
               onLeave={() => setAdding(null)}
@@ -715,11 +725,16 @@ function Editor({ task: t, day, draft, card, onClose, onCancel, onOpen }: Place 
 }
 function LineInput({
   placeholder,
+  title,
+  hint,
   onAdd,
   start,
   onLeave,
 }: {
   placeholder: string;
+  title?: string;
+  /** What is understood of the words typed so far. */
+  hint?: (v: string) => string;
   onAdd: (v: string) => void | Promise<void>;
   /** Just chosen under Add, so it takes the caret. */
   start: boolean;
@@ -728,6 +743,7 @@ function LineInput({
 }) {
   const [v, setV] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  const said = v.trim() && hint?.(v.trim());
   useEffect(() => {
     if (start) input.current?.focus();
   }, [start]);
@@ -748,11 +764,13 @@ function LineInput({
         className="grow"
         style={{ border: 0, background: 'none', outline: 0, padding: '7px 0' }}
         aria-label={placeholder}
+        title={title}
         placeholder={placeholder}
         value={v}
         onChange={(e) => setV(e.target.value)}
         onBlur={() => !v.trim() && onLeave()}
       />
+      {said && <span className="hint small">{said}</span>}
     </form>
   );
 }
