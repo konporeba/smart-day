@@ -1311,13 +1311,6 @@ button.wait:hover {
 .waiting > .row {
   gap: 6px;
 }
-.detail h3 .steps {
-  font: inherit;
-  font-weight: 500;
-  margin-left: 8px;
-  letter-spacing: 0;
-  text-transform: none;
-}
 .all-done {
   display: flex;
   align-items: center;
@@ -1440,12 +1433,97 @@ button.wait:hover {
   border-color: var(--brand);
   color: var(--brand);
 }
+/* The subtasks of a task, on its page. */
+.subs h3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.subs .count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.subs .count i {
+  width: 48px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+.subs .count b {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--brand);
+  transition: width 0.2s;
+}
+.subs .box {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--sunk) 45%, transparent);
+  overflow: hidden;
+}
+.sub {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 10px 11px 13px;
+  cursor: pointer;
+}
+.subs .box > * + * {
+  border-top: 1px solid var(--line);
+}
+.sub:hover {
+  background: var(--sunk);
+}
+.sub .name {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-weight: 550;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.sub.done .name {
+  color: var(--faint);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+.sub.done .step-meta {
+  opacity: 0.65;
+}
+.sub .busy {
+  margin-top: 4px;
+}
+.sub .go {
+  flex: none;
+  margin-top: 4px;
+  color: var(--faint);
+}
+.subs form {
+  gap: 11px;
+  padding: 3px 10px 3px 13px;
+}
+.subs form > svg {
+  /* As wide as a tick, so that both texts begin at the same place. */
+  width: 21px;
+  flex: none;
+}
+.subs form:focus-within > svg {
+  color: var(--brand);
+}
 /* What a subtask says about itself, below its title. */
 .step-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px 10px;
   margin-top: 4px;
   color: var(--soft);
   font-size: 12.5px;

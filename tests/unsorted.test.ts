@@ -62,4 +62,10 @@ describe('new tasks without an answer', () => {
     await remove('tasks', bread.id);
     expect(await stillUnsorted(NOW)).toEqual([{ id: milk.id, list: false, tags: true, titled: true }]);
   });
+  it('are asked about as subtasks too, but never moved to another list', async () => {
+    const step = task('Paragon', home, { parent_id: milk.id });
+    await db.rows('tasks').bulkPut([milk, step]);
+    await ask([step], [step], 'offline');
+    expect(await stillUnsorted(NOW)).toEqual([{ id: step.id, list: false, tags: true }]);
+  });
 });

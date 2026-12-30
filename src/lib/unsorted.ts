@@ -66,12 +66,12 @@ export async function stillUnsorted(now = Date.now()): Promise<Open[]> {
   ids.forEach((id, i) => {
     const [t, row] = [tasks[i], fresh[id]];
     if (!row || asking.has(id)) return;
-    if (!t || t.deleted_at || t.status !== 0 || t.kind === 'note' || t.parent_id || row.tries >= MOST_TRIES)
+    if (!t || t.deleted_at || t.status !== 0 || t.kind === 'note' || row.tries >= MOST_TRIES)
       return void delete fresh[id];
     if (row.after > now) return;
     out.push({
       id,
-      list: row.list && t.list_id === row.was.list_id,
+      list: row.list && !t.parent_id && t.list_id === row.was.list_id,
       tags: row.tags && t.tag_ids.join() === row.was.tag_ids.join(),
       ...((row.titled || t.title !== row.was.title) && { titled: true }),
     });

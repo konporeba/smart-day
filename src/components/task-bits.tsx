@@ -59,7 +59,7 @@ import {
 } from '@/lib/tasks';
 import type { List, Priority, Tag, Task } from '@/lib/types';
 import { fold, PRIORITIES } from '@/lib/views';
-import { allClosed, isWaiting, personOf, samePerson, stepsText } from '@/lib/waiting';
+import { allClosed, isWaiting, personOf, samePerson, type Steps, stepsText } from '@/lib/waiting';
 import { beside, Menu, type MenuItem, MenuItems, type Point, Popover, toast } from '@/ui';
 import { DatePicker, DayMore, quickDays } from './date-picker';
 import { finish, letGo } from './finish';
@@ -178,15 +178,38 @@ const PartsBit = ({ task: t }: { task: Task }) => (
     {t.items.filter((i) => i.done).length}/{t.items.length}
   </span>
 );
-/** What a subtask says about itself below its title. Who has it and when stands beside it. */
-export function StepMeta({ task: t }: { task: Task }) {
-  const { look } = useData();
-  const tags = t.tag_ids.flatMap((id) => look.tags.get(id) ?? []);
-  if (!tags.length && !t.items.length && !t.priority) return null;
+const WhenBit = ({ task: t }: { task: Task }) => {
+  const { today, now } = useData();
+  return (
+    <span className={`row${isOverdue(t, new Date(now)) ? ' late' : ''}`} style={{ gap: 4 }}>
+      <CalendarDays size={13} />
+      {whenText(t, today)}
+      {t.repeat_rule && <Repeat size={12} aria-label="Repeats" />}
+      {t.reminders.length > 0 && <AlarmClock size={12} aria-label="Has a reminder" />}
+    </span>
+  );
+};
+const StepsBit = ({ task: t, steps }: { task: Task; steps: Steps }) => (
+  <span className={`row${t.status === 0 && allClosed(steps) ? ' all-closed' : ''}`} style={{ gap: 4 }}>
+    <ListTree size={13} aria-label="Subtasks" />
+    {stepsText(steps)}
+  </span>
+);
+/** What a subtask says about itself below its title. Tags it shares with its task are said there already. */
+export function StepMeta({ task: t, parent }: { task: Task; parent: Task }) {
+  const { look, steps: all } = useData();
+  const steps = all.get(t.id);
+  const tags = t.tag_ids
+    .filter((id) => !parent.tag_ids.includes(id))
+    .flatMap((id) => look.tags.get(id) ?? []);
+  if (!t.start_at && !isWaiting(t) && !t.priority && !t.items.length && !steps && !tags.length) return null;
   return (
     <span className="step-meta">
+      {t.start_at && <WhenBit task={t} />}
+      <WaitingBit task={t} act short />
       {t.priority > 0 && <PriorityBit level={t.priority} />}
       {t.items.length > 0 && <PartsBit task={t} />}
+      {steps && <StepsBit task={t} steps={steps} />}
       {tags.map((tag) => (
         <TagChip key={tag.id} tag={tag} />
       ))}
@@ -195,35 +218,17 @@ export function StepMeta({ task: t }: { task: Task }) {
 }
 /** `act`: in a row that is not a button itself, so that what is in it can be pressed. */
 export function Meta({ task: t, hideList, act }: { task: Task; hideList?: boolean; act?: boolean }) {
-  const { look, today, now, listOf, prefs, putOffs, steps: all } = useData();
+  const { look, listOf, prefs, putOffs, steps: all } = useData();
   const steps = all.get(t.id);
   const list = listOf(t);
   const bits: ReactNode[] = [];
   if (t.priority) bits.push(<PriorityBit key="i" level={t.priority} />);
   if (t.parent_id) bits.push(<ParentBit key="u" id={t.parent_id} />);
   if (isWaiting(t)) bits.push(<WaitingBit key="f" task={t} act={act} />);
-  if (t.start_at)
-    bits.push(
-      <span key="w" className={`row${isOverdue(t, new Date(now)) ? ' late' : ''}`} style={{ gap: 4 }}>
-        <CalendarDays size={13} />
-        {whenText(t, today)}
-        {t.repeat_rule && <Repeat size={12} aria-label="Repeats" />}
-        {t.reminders.length > 0 && <AlarmClock size={12} aria-label="Has a reminder" />}
-      </span>,
-    );
+  if (t.start_at) bits.push(<WhenBit key="w" task={t} />);
   if (putOffs.get(t.id)?.now.length && t.status === 0) bits.push(<PutOffBit key="o" task={t} />);
   if (t.items.length) bits.push(<PartsBit key="c" task={t} />);
-  if (steps)
-    bits.push(
-      <span
-        key="k"
-        className={`row${t.status === 0 && allClosed(steps) ? ' all-closed' : ''}`}
-        style={{ gap: 4 }}
-      >
-        <ListTree size={13} aria-label="Subtasks" />
-        {stepsText(steps)}
-      </span>,
-    );
+  if (steps) bits.push(<StepsBit key="k" task={t} steps={steps} />);
   if (t.progress > 0 && (t.progress < 100 || (!t.status && !t.items.length)))
     bits.push(<span key="p">{t.progress}%</span>);
   if (!hideList)
